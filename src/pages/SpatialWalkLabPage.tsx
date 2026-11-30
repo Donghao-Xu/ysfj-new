@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Unlock,
 } from "lucide-react";
@@ -76,6 +77,7 @@ export function SpatialWalkLabPage() {
       pitchDeg: SPATIAL_LAB_SCENES[0].navigation.initialPose.pitchDeg,
     },
     boundaryNotice: null,
+    collision: null,
     contextLost: false,
     capabilities: probeSpatialWebCapabilities(),
   }));
@@ -85,6 +87,7 @@ export function SpatialWalkLabPage() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showAnchors, setShowAnchors] = useState(false);
+  const [debugCollision, setDebugCollision] = useState(false);
   const [selectedAnchor, setSelectedAnchor] =
     useState<SpatialInteractiveAnchor | null>(null);
 
@@ -174,7 +177,7 @@ export function SpatialWalkLabPage() {
       {/* Minimal Top Header */}
       <header className="border-b border-[#dfd4c4] bg-[#fbf8f3] px-4 py-3 sm:px-6 dark:border-[#2e2621] dark:bg-[#191412]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => navigate("/worlds/buddhist")}
@@ -183,13 +186,20 @@ export function SpatialWalkLabPage() {
               <ArrowLeft size={14} />
               <span>返回云上梵境</span>
             </button>
+            <button
+              type="button"
+              onClick={() => navigate("/temple-spatial")}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#922e25] px-3 text-xs font-semibold text-[#fff8eb] hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>寺院 V4.0 原型入口</span>
+            </button>
             <div>
               <h1 className="font-serif-display text-base font-bold sm:text-lg">
                 云上梵境 · 真实空间漫游实验室（SpatialWalkLab）
               </h1>
               <p className="text-xs text-[#6f5e50] dark:text-[#a89989]">
-                V3.0 技术验证原型 · Three.js + @sparkjsdev/spark 3D Gaussian
-                Splatting
+                V3.1 真实空间碰撞与地面约束实验室 · Three.js + @sparkjsdev/spark
+                3DGS
               </p>
             </div>
           </div>
@@ -298,6 +308,7 @@ export function SpatialWalkLabPage() {
               paused={paused}
               speedMetersPerSec={speedValue}
               showInteractionAnchors={showAnchors}
+              debugCollision={debugCollision}
               onStatusChange={setStatus}
               onMetricsUpdate={setMetrics}
               onPointerLockChange={setPointerLocked}
@@ -351,10 +362,88 @@ export function SpatialWalkLabPage() {
               </div>
             </div>
 
-            {/* Boundary / Restricted Zone Notice */}
+            {/* Boundary / Collision Notice */}
             {metrics.boundaryNotice && status.state === "ready" && (
-              <div className="pointer-events-none absolute top-20 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[#e5c17c]/35 bg-[#161210]/92 px-3 py-1.5 text-xs text-[#e5c17c]">
+              <div className="pointer-events-none absolute top-20 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[#e5c17c]/35 bg-[#161210]/94 px-3 py-1.5 text-xs text-[#e5c17c]">
                 {metrics.boundaryNotice}
+              </div>
+            )}
+
+            {/* Collision Debug HUD (Only rendered when Collision Debug Mode is ON; zero backdrop-blur) */}
+            {debugCollision && status.state === "ready" && (
+              <div className="pointer-events-none absolute right-3 bottom-3 z-20 w-[300px] max-w-[calc(100%-24px)] rounded-lg border border-[#72d59b]/40 bg-[#161210]/95 p-3 text-[11px] leading-relaxed text-[#ece2d3] tabular-nums">
+                <div className="flex items-center justify-between border-b border-white/12 pb-1.5">
+                  <span className="font-semibold text-[#72d59b]">
+                    碰撞调试面板（测试代理体已显示）
+                  </span>
+                  <span className="text-[10px] text-[#cbbba8]">
+                    {activeSpec.navigation.collisionConfig.proxies.length} 个代理体
+                  </span>
+                </div>
+                <div className="mt-1.5 space-y-1">
+                  <div>
+                    <span className="text-[#a89989]">胶囊碰撞体：</span>
+                    半径 {activeSpec.navigation.collisionConfig.walker.radius}m ·
+                    高 {activeSpec.navigation.collisionConfig.walker.height}m ·
+                    眼高 {activeSpec.navigation.collisionConfig.walker.eyeHeight}m
+                  </div>
+                  <div>
+                    <span className="text-[#a89989]">碰撞状态：</span>
+                    <span
+                      className={
+                        metrics.collision?.isColliding
+                          ? metrics.collision.slideActive
+                            ? "font-semibold text-[#f2c166]"
+                            : "font-semibold text-[#ff7b6b]"
+                          : "font-semibold text-[#72d59b]"
+                      }
+                    >
+                      {metrics.collision?.isColliding
+                        ? metrics.collision.slideActive
+                          ? "接触滑行绕过中"
+                          : "正前方阻挡停驻"
+                        : "自由通行中"}
+                    </span>
+                    {metrics.collision
+                      ? `（子步 ${metrics.collision.substepsUsed}）`
+                      : ""}
+                  </div>
+                  {metrics.collision && metrics.collision.contacts.length > 0 && (
+                    <div className="text-[#f2c166]">
+                      接触对象：
+                      {metrics.collision.contacts
+                        .map((c) => `${c.label}[${c.kind}]`)
+                        .join("，")}
+                    </div>
+                  )}
+                  {metrics.collision?.primaryNormal && (
+                    <div>
+                      <span className="text-[#a89989]">接触法线：</span>(
+                      {metrics.collision.primaryNormal
+                        .map((v) => v.toFixed(2))
+                        .join(", ")}
+                      )
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-[#a89989]">地面检测：</span>
+                    {metrics.collision?.ground.effectiveModeLabel ?? "--"}
+                  </div>
+                  <div>
+                    <span className="text-[#a89989]">地面高度：</span>
+                    {metrics.collision
+                      ? `footY=${metrics.collision.ground.groundY.toFixed(2)}m（${metrics.collision.ground.surfaceLabel}）`
+                      : "--"}
+                  </div>
+                  <div>
+                    <span className="text-[#a89989]">移动向量：</span>
+                    {metrics.collision
+                      ? `(${metrics.collision.intendedMoveVec
+                          .map((v) => v.toFixed(3))
+                          .join(", ")})`
+                      : "--"}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -495,6 +584,21 @@ export function SpatialWalkLabPage() {
                     未来互动锚点层：{showAnchors ? "显示" : "隐藏"}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDebugCollision((v) => !v)}
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                    debugCollision
+                      ? "border-[#72d59b]/60 bg-[#72d59b]/20 text-[#72d59b]"
+                      : "border-white/15 bg-white/8 text-[#d8cab8] hover:bg-white/15"
+                  }`}
+                >
+                  <ShieldCheck size={13} />
+                  <span>
+                    碰撞调试模式：{debugCollision ? "开" : "关"}
+                  </span>
+                </button>
               </div>
 
               {/* Guided Path Waypoints (SpatialNavigation) */}
@@ -621,11 +725,21 @@ export function SpatialWalkLabPage() {
                 Firebase 弹窗登录与移动端浏览器。
               </li>
               <li>
-                · <strong>碰撞与导航状态</strong>：当前已实现独立模块{" "}
-                <code>spatialNavigation.ts</code>{" "}
-                的配置式可行走包围盒（AABB）限制与禁入区推出逻辑；
-                <strong>尚未实现</strong>
-                基于真实建筑网格/点云碰撞体的自动避障与上下台阶地面高度贴合。
+                · <strong>碰撞与地面系统（V3.1）</strong>：已建成独立的{" "}
+                <code>SpatialCollisionSystem</code>（行走胶囊体 +
+                连续子步长扫描 +
+                墙体/圆柱/胶囊/斜墙代理体 +
+                接触法线切向滑行）、<code>SpatialWalkableArea</code>{" "}
+                与 <code>SpatialGroundDetector</code>；当前测试场景采用{" "}
+                <strong>人工标注测试碰撞代理体</strong>（
+                <code>isTestProxy: true</code>）及{" "}
+                <code>configured-surface / fixed-test-ground</code>{" "}
+                地面模式，<strong>尚未实现</strong>从 3DGS
+                点云自动抽取建筑网格碰撞与真实地面 Mesh 射线检测。
+              </li>
+              <li>
+                · <strong>测试代理说明</strong>：
+                {activeSpec.navigation.collisionConfig.proxyNotice}
               </li>
               <li>
                 · <strong>GPU / 运行环境</strong>：当前检测渲染器为{" "}
@@ -636,11 +750,8 @@ export function SpatialWalkLabPage() {
                 。
               </li>
               <li>
-                · <strong>替换正式寺院素材</strong>：采集并导出寺院{" "}
-                <code>.spz / .ply / .sog</code> 资产后，放入{" "}
-                <code>public/splats/</code> 并在{" "}
-                <code>src/spatial/spatialSceneConfig.ts</code>{" "}
-                中替换对应场景配置、校准坐标与路径节点即可直接运行。
+                · <strong>后续正式寺院接入</strong>：待真寺院 3DGS
+                资产及独立建筑碰撞代理（石阶/山门/柱网/供桌）对齐完毕后，可在不改动核心碰撞接口的前提下直接配置接入。
               </li>
             </ul>
           </div>

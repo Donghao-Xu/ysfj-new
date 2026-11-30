@@ -1,0 +1,23 @@
+{
+  "fileName": "xiaoxitian-lod-balanced.spz",
+  "totalBytes": 29093680,
+  "chunkSizeLimit": 7500000,
+  "chunks": [
+    {
+      "path": "/splats/temple/lod-balanced/xiaoxitian-lod-balanced.00.bin",
+      "bytes": 7500000
+    },
+    {
+      "path": "/splats/temple/lod-balanced/xiaoxitian-lod-balanced.01.bin",
+      "bytes": 7500000
+    },
+    {
+      "path": "/splats/temple/lod-balanced/xiaoxitian-lod-balanced.02.bin",
+      "bytes": 7500000
+    },
+    {
+      "path": "/splats/temple/lod-balanced/xiaoxitian-lod-balanced.03.bin",
+      "bytes": 6593680
+    }
+  ]
+}

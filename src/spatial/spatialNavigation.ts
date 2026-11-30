@@ -1,8 +1,10 @@
+import {
+  SpatialCollisionSystem,
+  type CollisionStepReport,
+} from "@/spatial/spatialCollisionSystem";
 import type {
-  SpatialBoundingBox,
   SpatialCameraPoseSpec,
   SpatialPathNode,
-  SpatialRestrictedZone,
 } from "@/spatial/spatialSceneConfig";
 
 export type SpatialCameraPose = {
@@ -25,6 +27,7 @@ export type NavigationStepResult = {
   moved: boolean;
   clampedByBounds: boolean;
   blockedByZoneLabel: string | null;
+  collisionReport: CollisionStepReport;
 };
 
 export function createPoseFromSpec(
@@ -39,8 +42,8 @@ export function createPoseFromSpec(
   };
 }
 
-export function clampPitchDeg(pitchDeg: number): number {
-  return Math.max(-72, Math.min(72, pitchDeg));
+export function clampPitchDeg(pitchDeg: number, minDeg = -72, maxDeg = 72): number {
+  return Math.max(minDeg, Math.min(maxDeg, pitchDeg));
 }
 
 export function normalizeYawDeg(yawDeg: number): number {
@@ -51,39 +54,96 @@ export function normalizeYawDeg(yawDeg: number): number {
 }
 
 /**
- * 空间导航层（与视觉渲染层完全分离）：
+ * 帧率无关的自然起步/停止输入缓动：
+ * - 起步柔和渐入（避免机械跳动）
+ * - 松键后快速干脆收止（无滑冰感或车辆惯性）
+ * - 始终经由 SpatialCollisionSystem 执行连续碰撞，确保缓动不穿墙
+ */
+export function smoothMovementInput(
+  current: SpatialMovementInput,
+  target: SpatialMovementInput,
+  dtSec: number,
+  out: SpatialMovementInput,
+): SpatialMovementInput {
+  const dt = Math.max(0, Math.min(dtSec, 0.1));
+  const easeAxis = (cur: number, tgt: number): number => {
+    const accelerating = Math.abs(tgt) >= Math.abs(cur) && Math.abs(tgt) > 0.01;
+    const rate = accelerating ? 13.5 : 18.0;
+    const alpha = 1 - Math.exp(-rate * dt);
+    const next = cur + (tgt - cur) * alpha;
+    if (Math.abs(tgt) < 0.01 && Math.abs(next) < 0.015) {
+      return 0;
+    }
+    return Math.max(-1, Math.min(1, next));
+  };
+
+  out.forward = easeAxis(current.forward, target.forward);
+  out.right = easeAxis(current.right, target.right);
+  out.up = easeAxis(current.up, target.up);
+  out.sprint = target.sprint;
+  return out;
+}
+
+/**
+ * 帧率无关的视角阻尼平滑（消除高 DPI 鼠标/触控板微跳动，停止拖动后立即稳停）：
+ */
+export function smoothLookAngles(
+  currentYawDeg: number,
+  currentPitchDeg: number,
+  targetYawDeg: number,
+  targetPitchDeg: number,
+  dtSec: number,
+): { yawDeg: number; pitchDeg: number } {
+  const dt = Math.max(0, Math.min(dtSec, 0.1));
+  const alpha = 1 - Math.exp(-26.0 * dt);
+  const deltaYaw = normalizeYawDeg(targetYawDeg - currentYawDeg);
+  const deltaPitch = targetPitchDeg - currentPitchDeg;
+
+  const yawDeg =
+    Math.abs(deltaYaw) < 0.01
+      ? normalizeYawDeg(targetYawDeg)
+      : normalizeYawDeg(currentYawDeg + deltaYaw * alpha);
+  const pitchDeg =
+    Math.abs(deltaPitch) < 0.01
+      ? targetPitchDeg
+      : currentPitchDeg + deltaPitch * alpha;
+
+  return { yawDeg, pitchDeg };
+}
+
+/**
+ * 空间导航控制器（与视觉渲染层完全分离）：
  * - 基于朝向角在水平面计算前后/左右步行向量
- * - 应用速度倍率并限制于配置式可行走包围盒（walkableBounds）
- * - 执行禁入区域（restrictedZones）的 XZ 轴向推出，防止穿入圣像/供桌保留区
- * - 注：当前仅实现配置式包围盒与禁入区约束，非 3DGS 自动点云网格碰撞
+ * - 委托 SpatialCollisionSystem 执行：
+ *   1. 行走胶囊体连续子步长扫描（防止高速穿透）
+ *   2. 3D 代理体碰撞检测与切向平滑滑动（墙体/圆柱/胶囊体/斜墙）
+ *   3. 空间可走区域与外边界限位
+ *   4. 地面高度检测与防坠落防飘浮同步
+ * - Q/E 仅提供受限微调视角偏移（[-0.2, +0.45]m），始终保持地面脚部同步约束
  */
 export function stepSpatialNavigation({
   current,
   input,
   dtSec,
   speedMetersPerSec,
-  bounds,
-  restrictedZones,
+  collisionSystem,
+  verticalTrimOffset = 0,
 }: {
   current: SpatialCameraPose;
   input: SpatialMovementInput;
   dtSec: number;
   speedMetersPerSec: number;
-  bounds: SpatialBoundingBox;
-  restrictedZones: SpatialRestrictedZone[];
-}): NavigationStepResult {
+  collisionSystem: SpatialCollisionSystem;
+  verticalTrimOffset?: number;
+}): NavigationStepResult & { nextVerticalTrimOffset: number } {
   const f = Math.max(-1, Math.min(1, input.forward));
   const r = Math.max(-1, Math.min(1, input.right));
   const u = Math.max(-1, Math.min(1, input.up));
 
-  if (Math.abs(f) < 0.001 && Math.abs(r) < 0.001 && Math.abs(u) < 0.001) {
-    return {
-      pose: current,
-      moved: false,
-      clampedByBounds: false,
-      blockedByZoneLabel: null,
-    };
-  }
+  const nextTrim = Math.max(
+    -0.2,
+    Math.min(0.45, verticalTrimOffset + u * Math.min(dtSec, 0.1) * 0.7),
+  );
 
   // Three.js camera looks down -Z when yaw = 0; positive yaw rotates left (+CCW around +Y)
   const yawRad = (current.yawDeg * Math.PI) / 180;
@@ -103,66 +163,39 @@ export function stepSpatialNavigation({
   const speed = speedMetersPerSec * (input.sprint ? 1.55 : 1.0);
   const stepDist = speed * Math.min(dtSec, 0.1);
 
-  let nextX = current.x + moveX * stepDist;
-  let nextY = current.y + u * stepDist * 0.65;
-  let nextZ = current.z + moveZ * stepDist;
+  const deltaX = moveX * stepDist;
+  const deltaZ = moveZ * stepDist;
 
-  let clampedByBounds = false;
-  const clampAxis = (val: number, min: number, max: number) => {
-    if (val < min) {
-      clampedByBounds = true;
-      return min;
-    }
-    if (val > max) {
-      clampedByBounds = true;
-      return max;
-    }
-    return val;
-  };
+  const collisionReport = collisionSystem.stepMovement({
+    currentEyeX: current.x,
+    currentEyeY: current.y,
+    currentEyeZ: current.z,
+    deltaX,
+    deltaZ,
+    dtSec,
+    verticalTrimOffset: nextTrim,
+  });
 
-  nextX = clampAxis(nextX, bounds.minX, bounds.maxX);
-  nextY = clampAxis(nextY, bounds.minY, bounds.maxY);
-  nextZ = clampAxis(nextZ, bounds.minZ, bounds.maxZ);
-
-  let blockedByZoneLabel: string | null = null;
-  const pad = 0.08;
-  for (const zone of restrictedZones) {
-    const minX = zone.minX - pad;
-    const maxX = zone.maxX + pad;
-    const minZ = zone.minZ - pad;
-    const maxZ = zone.maxZ + pad;
-
-    if (nextX > minX && nextX < maxX && nextZ > minZ && nextZ < maxZ) {
-      blockedByZoneLabel = zone.label;
-      const dLeft = Math.abs(nextX - minX);
-      const dRight = Math.abs(maxX - nextX);
-      const dBack = Math.abs(nextZ - minZ);
-      const dFront = Math.abs(maxZ - nextZ);
-      const minD = Math.min(dLeft, dRight, dBack, dFront);
-
-      if (minD === dLeft) nextX = minX;
-      else if (minD === dRight) nextX = maxX;
-      else if (minD === dBack) nextZ = minZ;
-      else nextZ = maxZ;
-    }
-  }
-
-  const moved =
-    Math.abs(nextX - current.x) > 1e-5 ||
-    Math.abs(nextY - current.y) > 1e-5 ||
-    Math.abs(nextZ - current.z) > 1e-5;
+  const [nx, ny, nz] = collisionReport.eyePosition;
+  const nonBoundaryHit = collisionReport.contacts.find(
+    (c) => c.kind !== "walkable-boundary",
+  );
 
   return {
     pose: {
-      x: nextX,
-      y: nextY,
-      z: nextZ,
+      x: nx,
+      y: ny,
+      z: nz,
       yawDeg: current.yawDeg,
       pitchDeg: current.pitchDeg,
     },
-    moved,
-    clampedByBounds,
-    blockedByZoneLabel,
+    moved:
+      collisionReport.moved ||
+      Math.abs(nextTrim - verticalTrimOffset) > 1e-5,
+    clampedByBounds: collisionReport.hitWalkableBoundary,
+    blockedByZoneLabel: nonBoundaryHit ? nonBoundaryHit.label : null,
+    collisionReport,
+    nextVerticalTrimOffset: nextTrim,
   };
 }
 

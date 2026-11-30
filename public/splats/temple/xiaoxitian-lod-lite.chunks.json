@@ -1,0 +1,15 @@
+{
+  "fileName": "xiaoxitian-lod-lite.spz",
+  "totalBytes": 11557868,
+  "chunkSizeLimit": 7500000,
+  "chunks": [
+    {
+      "path": "/splats/temple/lod-lite/xiaoxitian-lod-lite.00.bin",
+      "bytes": 7500000
+    },
+    {
+      "path": "/splats/temple/lod-lite/xiaoxitian-lod-lite.01.bin",
+      "bytes": 4057868
+    }
+  ]
+}

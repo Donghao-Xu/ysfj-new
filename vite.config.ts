@@ -1,11 +1,48 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 
+function spatialSplatMimePlugin(): Plugin {
+  const applyMimeHeader = (
+    reqUrl: string | undefined,
+    res: { setHeader: (name: string, value: string) => void },
+  ) => {
+    if (!reqUrl) return;
+    const cleanPath = reqUrl.split("?")[0].toLowerCase();
+    if (
+      cleanPath.endsWith(".sog") ||
+      cleanPath.endsWith(".spz") ||
+      cleanPath.endsWith(".ply") ||
+      cleanPath.endsWith(".splat") ||
+      cleanPath.endsWith(".ksplat") ||
+      cleanPath.endsWith(".bin")
+    ) {
+      res.setHeader("Content-Type", "application/octet-stream");
+    }
+  };
+
+  return {
+    name: "spatial-splat-mime",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        applyMimeHeader(req.url, res);
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        applyMimeHeader(req.url, res);
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    spatialSplatMimePlugin(),
     react(),
     tailwindcss(),
     VitePWA({

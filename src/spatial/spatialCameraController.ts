@@ -11,7 +11,42 @@ export type CameraControllerCallbacks = {
   onTogglePause: () => void;
   onResetPose: () => void;
   onInspectAnchorAtNdc?: (ndcX: number, ndcY: number) => void;
+  /** Optional scene interaction trigger on KeyE; return true if handled to suppress KeyE vertical bob */
+  onInteractKey?: () => boolean;
 };
+
+const MAX_LOOK_EVENT_DELTA = 180;
+
+function clampLookDelta(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(-MAX_LOOK_EVENT_DELTA, Math.min(MAX_LOOK_EVENT_DELTA, v));
+}
+
+export function computeHorizontalDragYawDeg(
+  currentYawDeg: number,
+  dx: number,
+  sensitivity: number,
+  invertHorizontalDrag: boolean,
+): number {
+  const delta = dx * sensitivity;
+  return normalizeYawDeg(invertHorizontalDrag ? currentYawDeg + delta : currentYawDeg - delta);
+}
+
+export function computeVerticalDragPitchDeg(
+  currentPitchDeg: number,
+  dy: number,
+  sensitivity: number,
+  invertVerticalDrag: boolean,
+  minDeg: number,
+  maxDeg: number,
+): number {
+  const delta = dy * sensitivity;
+  return clampPitchDeg(
+    invertVerticalDrag ? currentPitchDeg + delta : currentPitchDeg - delta,
+    minDeg,
+    maxDeg,
+  );
+}
 
 /**
  * 独立相机输入控制器（SpatialCameraController）：
@@ -40,22 +75,48 @@ export class SpatialCameraController {
   private lastDragY = 0;
   private draggedDistance = 0;
   private disposed = false;
+  private invertHorizontalDrag: boolean;
+  private invertVerticalDrag: boolean;
+  private pitchMinDeg: number;
+  private pitchMaxDeg: number;
+  private dragSensitivity: number;
+  private touchSensitivity: number;
+  private pointerLockSensitivity: number;
 
   constructor({
     canvas,
     getPose,
     isPaused,
     callbacks,
+    invertHorizontalDrag = false,
+    invertVerticalDrag = false,
+    pitchBounds = [-72, 72],
+    dragSensitivity = 0.18,
+    touchSensitivity = 0.24,
+    pointerLockSensitivity = 0.14,
   }: {
     canvas: HTMLCanvasElement;
     getPose: () => SpatialCameraPose;
     isPaused: () => boolean;
     callbacks: CameraControllerCallbacks;
+    invertHorizontalDrag?: boolean;
+    invertVerticalDrag?: boolean;
+    pitchBounds?: [number, number];
+    dragSensitivity?: number;
+    touchSensitivity?: number;
+    pointerLockSensitivity?: number;
   }) {
     this.canvas = canvas;
     this.getPose = getPose;
     this.isPaused = isPaused;
     this.callbacks = callbacks;
+    this.invertHorizontalDrag = invertHorizontalDrag;
+    this.invertVerticalDrag = invertVerticalDrag;
+    this.pitchMinDeg = pitchBounds[0];
+    this.pitchMaxDeg = pitchBounds[1];
+    this.dragSensitivity = dragSensitivity;
+    this.touchSensitivity = touchSensitivity;
+    this.pointerLockSensitivity = pointerLockSensitivity;
 
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
@@ -67,6 +128,40 @@ export class SpatialCameraController {
     window.addEventListener("pointerup", this.onPointerUp);
     window.addEventListener("pointercancel", this.onPointerUp);
     this.canvas.addEventListener("mousemove", this.onPointerLockedMouseMove);
+  }
+
+  public setInvertHorizontalDrag(invert: boolean) {
+    this.invertHorizontalDrag = invert;
+  }
+
+  public setInvertVerticalDrag(invert: boolean) {
+    this.invertVerticalDrag = invert;
+  }
+
+  public setLookOptions({
+    pitchBounds,
+    dragSensitivity,
+    touchSensitivity,
+    pointerLockSensitivity,
+  }: {
+    pitchBounds?: [number, number];
+    dragSensitivity?: number;
+    touchSensitivity?: number;
+    pointerLockSensitivity?: number;
+  }) {
+    if (pitchBounds) {
+      this.pitchMinDeg = pitchBounds[0];
+      this.pitchMaxDeg = pitchBounds[1];
+    }
+    if (typeof dragSensitivity === "number") {
+      this.dragSensitivity = dragSensitivity;
+    }
+    if (typeof touchSensitivity === "number") {
+      this.touchSensitivity = touchSensitivity;
+    }
+    if (typeof pointerLockSensitivity === "number") {
+      this.pointerLockSensitivity = pointerLockSensitivity;
+    }
   }
 
   public setVirtualMovement(next: Partial<SpatialMovementInput>) {
@@ -149,6 +244,11 @@ export class SpatialCameraController {
       this.callbacks.onResetPose();
       return;
     }
+    if (e.code === "KeyE" && !e.repeat && !this.isPaused()) {
+      if (this.callbacks.onInteractKey?.()) {
+        return;
+      }
+    }
     if (e.code === "Escape") {
       this.exitPointerLock();
       this.keys.clear();
@@ -176,12 +276,18 @@ export class SpatialCameraController {
   private onPointerDown = (e: PointerEvent) => {
     if (document.pointerLockElement === this.canvas) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
+    if (this.activePointerId !== null) return;
     this.activePointerId = e.pointerId;
     this.dragStartX = e.clientX;
     this.dragStartY = e.clientY;
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
     this.draggedDistance = 0;
+    try {
+      this.canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is disallowed
+    }
   };
 
   private onPointerMove = (e: PointerEvent) => {
@@ -192,17 +298,34 @@ export class SpatialCameraController {
     ) {
       return;
     }
-    const dx = e.clientX - this.lastDragX;
-    const dy = e.clientY - this.lastDragY;
+    if (e.pointerType === "mouse" && (e.buttons & 1) === 0) {
+      this.activePointerId = null;
+      return;
+    }
+    const dx = clampLookDelta(e.clientX - this.lastDragX);
+    const dy = clampLookDelta(e.clientY - this.lastDragY);
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
     this.draggedDistance += Math.hypot(dx, dy);
 
     if (this.isPaused()) return;
-    const sensitivity = e.pointerType === "touch" ? 0.24 : 0.18;
+    const sensitivity =
+      e.pointerType === "touch" ? this.touchSensitivity : this.dragSensitivity;
     const pose = this.getPose();
-    const nextYaw = normalizeYawDeg(pose.yawDeg - dx * sensitivity);
-    const nextPitch = clampPitchDeg(pose.pitchDeg - dy * sensitivity);
+    const nextYaw = computeHorizontalDragYawDeg(
+      pose.yawDeg,
+      dx,
+      sensitivity,
+      this.invertHorizontalDrag,
+    );
+    const nextPitch = computeVerticalDragPitchDeg(
+      pose.pitchDeg,
+      dy,
+      sensitivity,
+      this.invertVerticalDrag,
+      this.pitchMinDeg,
+      this.pitchMaxDeg,
+    );
     this.callbacks.onPoseLookChange(nextYaw, nextPitch);
   };
 
@@ -212,6 +335,13 @@ export class SpatialCameraController {
     const clientX = this.dragStartX;
     const clientY = this.dragStartY;
     this.activePointerId = null;
+    try {
+      if (this.canvas.hasPointerCapture?.(e.pointerId)) {
+        this.canvas.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
 
     if (wasClick && this.callbacks.onInspectAnchorAtNdc) {
       const rect = this.canvas.getBoundingClientRect();
@@ -225,10 +355,17 @@ export class SpatialCameraController {
 
   private onPointerLockedMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement !== this.canvas || this.isPaused()) return;
-    const sensitivity = 0.14;
+    const moveX = clampLookDelta(e.movementX);
+    const moveY = clampLookDelta(e.movementY);
     const pose = this.getPose();
-    const nextYaw = normalizeYawDeg(pose.yawDeg - e.movementX * sensitivity);
-    const nextPitch = clampPitchDeg(pose.pitchDeg - e.movementY * sensitivity);
+    const nextYaw = normalizeYawDeg(
+      pose.yawDeg - moveX * this.pointerLockSensitivity,
+    );
+    const nextPitch = clampPitchDeg(
+      pose.pitchDeg - moveY * this.pointerLockSensitivity,
+      this.pitchMinDeg,
+      this.pitchMaxDeg,
+    );
     this.callbacks.onPoseLookChange(nextYaw, nextPitch);
   };
 

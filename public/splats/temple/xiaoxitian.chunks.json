@@ -1,0 +1,66 @@
+{
+  "assetId": "xiaoxitian-daxiong-funes",
+  "fileName": "xiaoxitian.sog",
+  "format": "sog",
+  "totalBytes": 84112629,
+  "sha256": "a2b20c8009aa08d088c0af6a789c6935a04403e7060f2b6b3996838c73c94099",
+  "chunkSizeMaxBytes": 8000000,
+  "chunkCount": 11,
+  "chunks": [
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.00.bin",
+      "bytes": 8000000,
+      "sha256": "bca55e67fbf16310f88a1a884cf2ec6732309a88892f76ff56e092e9128241c3"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.01.bin",
+      "bytes": 8000000,
+      "sha256": "6dffb25cf64dc2a267eb1d7bd9eaeee7a126395b92353f30ce590fcf010dbde4"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.02.bin",
+      "bytes": 8000000,
+      "sha256": "6685687034727cb689ed9e7e2ff0f7c99065c91b8bff9d7b48e33da331f881b8"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.03.bin",
+      "bytes": 8000000,
+      "sha256": "c7ca8f39937120fd6da0c3c4deafb27d0eca9bb88e7a1b765cda7726c1d3475e"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.04.bin",
+      "bytes": 8000000,
+      "sha256": "b6e834bf00fa400d3e1bfb8db16be80e3fb41659098e190b44c018b32593a924"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.05.bin",
+      "bytes": 8000000,
+      "sha256": "ae6b244e8a18fd946bc4d0ab6f9ac2f69a1f00e3d9eb69ecdada4321166a8916"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.06.bin",
+      "bytes": 8000000,
+      "sha256": "b6eb5026bed5d3d58ae13e8755a3337e6f6cf075280f6cc58b417187db39bf70"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.07.bin",
+      "bytes": 8000000,
+      "sha256": "c34ad7aa7d6e106d25e974e6b0a6d6c58d0586d5a5d98cdd940798fa99085a72"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.08.bin",
+      "bytes": 8000000,
+      "sha256": "139a7ee0a82646171ff75711290a432a325ae25273f52aac69c6cb4e62b3b711"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.09.bin",
+      "bytes": 8000000,
+      "sha256": "c7cbca7df3873bfb371fd7f972f08dac79364574d503eebadf0d74d2dc78a505"
+    },
+    {
+      "path": "/splats/temple/chunks/xiaoxitian.10.bin",
+      "bytes": 4112629,
+      "sha256": "42b37bd6f11e6e3f8a1ce13d9056d05931e3d56eee43c101b0b9582f57841de0"
+    }
+  ]
+}

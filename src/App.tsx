@@ -23,6 +23,24 @@ const SpatialWalkLabPage = lazy(() =>
   })),
 );
 
+const TempleSpatialPrototypePage = lazy(() =>
+  import("@/pages/TempleSpatialPrototypePage").then((m) => ({
+    default: m.TempleSpatialPrototypePage,
+  })),
+);
+
+const TempleLabPage = lazy(() =>
+  import("@/pages/TempleLabPage").then((m) => ({
+    default: m.TempleLabPage,
+  })),
+);
+
+const AiTempleLabPage = lazy(() =>
+  import("@/pages/AiTempleLabPage").then((m) => ({
+    default: m.AiTempleLabPage,
+  })),
+);
+
 export function App() {
   return (
     <ErrorBoundary>
@@ -57,6 +75,48 @@ export function App() {
                   }
                 >
                   <SpatialWalkLabPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/temple-spatial"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#14110f] text-xs text-[#e5c17c]">
+                      正在加载 V4.0 真实寺院空间原型系统…
+                    </div>
+                  }
+                >
+                  <TempleSpatialPrototypePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/temple-lab"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#120f0d] text-xs text-[#e5c17c]">
+                      正在加载小西天真实 3DGS 空间漫游页…
+                    </div>
+                  }
+                >
+                  <TempleLabPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/ai-temple-lab"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#121110] text-xs text-[#d6b67c]">
+                      正在加载 V5.0 传统寺院 Mesh / GLB 实验空间…
+                    </div>
+                  }
+                >
+                  <AiTempleLabPage />
                 </Suspense>
               }
             />
