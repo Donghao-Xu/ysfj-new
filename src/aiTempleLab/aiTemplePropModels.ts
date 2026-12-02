@@ -2,6 +2,16 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AiTempleMaterialPool } from "@/aiTempleLab/aiTempleMaterials";
 import { AI_TEMPLE_COORDS } from "@/aiTempleLab/aiTempleSpatialZones";
+import { buildTempleBuildingFromSpec } from "@/aiTempleLab/architecture/templeBuildingAssembler";
+import {
+  buildPavilionV7Spec,
+  buildSideHallV7Spec,
+  MAIN_HALL_V7_SPEC,
+} from "@/aiTempleLab/architecture/templeArchitectureRules";
+import type {
+  BuiltTempleArchitectureStats,
+  TempleBuildingSpec,
+} from "@/aiTempleLab/architecture/templeArchitectureTypes";
 
 function applyPlanarBoxUVs(
   geo: THREE.BufferGeometry,
@@ -34,6 +44,9 @@ function applyPlanarBoxUVs(
     }
   }
   nonIdx.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  if (!nonIdx.attributes.uv1) {
+    nonIdx.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  }
   return nonIdx;
 }
 
@@ -72,199 +85,39 @@ function mergeGeosSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 export type BuiltCompositeAssembly = {
   group: THREE.Group;
   shadowCasters: THREE.Object3D[];
+  lodNodes?: THREE.LOD[];
+  stats?: BuiltTempleArchitectureStats;
   dispose: () => void;
 };
 
 /**
- * 构建「大雄宝殿」主殿建筑外壳（放入 main-hall 插槽内，支持整体替换或卸载）
- * 局部坐标原点对应世界 [0, 0.60, -23.6]：
- * - 前檐口 Z_local = +3.95（即世界 Z = -19.65）
- * - 正门敞开通道 X ∈ [-2.1, +2.1]，不封堵进入大殿内坛
+ * 构建 V7.0「大雄宝殿」主殿建筑外壳（放入 main-hall 插槽内，支持整体替换或卸载）
+ * - 基于真实清代重檐歇山五开间大殿规范 `MAIN_HALL_V7_SPEC` 生成：
+ *   举折曲线屋面 + 翼角飞檐起翘 + 实例化筒瓦/瓦当/滴水 + LOD30m 切换 + 抬梁式内构梁架 + 斗拱集群 + 梭柱/柱础
+ * - 局部坐标原点对应世界 [0, 0.60, -23.6]，正门净宽 X ∈ [-2.1, +2.1] 敞开通达大殿内坛
  */
 export function buildMainHallArchitectureShell(
   materials: AiTempleMaterialPool,
   castShadow: boolean,
-): BuiltCompositeAssembly {
-  const group = new THREE.Group();
-  group.name = "main-hall-placeholder-shell";
-  const disposables: THREE.BufferGeometry[] = [];
-  const shadowCasters: THREE.Object3D[] = [];
-
-  const registerMesh = (
-    geo: THREE.BufferGeometry,
-    mat: THREE.Material,
-    name: string,
-    cast = castShadow,
-  ) => {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = name;
-    mesh.castShadow = cast;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    if (cast) shadowCasters.push(mesh);
-    disposables.push(geo);
-    return mesh;
-  };
-
-  // 1. 主殿墙体（青砖下碱 + 赭红夯土墙身，留出中央 X∈[-2.1, +2.1] 通门）
-  const brickGeos: THREE.BufferGeometry[] = [
-    boxGeo(2.2, 0.72, 6.8, -5.72, 0.36, 0.0, 0, 0, 0, 1.3),
-    boxGeo(2.2, 0.72, 6.8, 5.72, 0.36, 0.0, 0, 0, 0, 1.3),
-    boxGeo(2.58, 0.72, 0.52, -3.38, 0.36, 3.38, 0, 0, 0, 1.3),
-    boxGeo(2.58, 0.72, 0.52, 3.38, 0.36, 3.38, 0, 0, 0, 1.3),
-    boxGeo(13.6, 0.72, 0.65, 0, 0.36, -3.08, 0, 0, 0, 1.4),
-  ];
-  registerMesh(mergeGeosSafe(brickGeos), materials.brickBase, "大雄宝殿青砖下碱");
-
-  const wallGeos: THREE.BufferGeometry[] = [
-    boxGeo(2.08, 3.5, 6.65, -5.72, 2.47, 0.0, 0, 0, 0, 1.9),
-    boxGeo(2.08, 3.5, 6.65, 5.72, 2.47, 0.0, 0, 0, 0, 1.9),
-    // 前立面左右次间粉墙
-    boxGeo(2.48, 3.5, 0.44, -3.38, 2.47, 3.38, 0, 0, 0, 1.9),
-    boxGeo(2.48, 3.5, 0.44, 3.38, 2.47, 3.38, 0, 0, 0, 1.9),
-    // 中门上方楣墙
-    boxGeo(4.36, 0.92, 0.46, 0, 3.76, 3.38, 0, 0, 0, 1.8),
-    // 后殿实墙
-    boxGeo(13.45, 3.5, 0.56, 0, 2.47, -3.08, 0, 0, 0, 2.0),
-  ];
-  registerMesh(mergeGeosSafe(wallGeos), materials.plasterOchre, "大雄宝殿外墙");
-
-  // 2. 窗棂花窗透光贴纸（前次间左右窗格，严格位于墙外缘 Z_local=+3.605，避免与墙体共面闪烁）
-  const winGeos: THREE.BufferGeometry[] = [
-    boxGeo(1.45, 1.65, 0.03, -3.38, 2.25, 3.605, 0, 0, 0, 0.9),
-    boxGeo(1.45, 1.65, 0.03, 3.38, 2.25, 3.605, 0, 0, 0, 0.9),
-  ];
-  registerMesh(mergeGeosSafe(winGeos), materials.windowPaper, "大雄宝殿次间格子窗", false);
-
-  // 3. 朱红柱列（前廊四柱 + 殿角柱 + 敞开大门框 + 额枋 + 藻井横梁 + 雀替）
-  const crimsonGeos: THREE.BufferGeometry[] = [
-    // 前廊柱（Z_local = +3.95 -> Z = -19.65）
-    ...([-6.3, -2.5, 2.5, 6.3] as const).map((x) => {
-      const c = new THREE.CylinderGeometry(0.19, 0.22, 3.85, 14);
-      c.translate(x, 2.15, 3.95);
-      const uv = applyPlanarBoxUVs(c, 1.2);
-      c.dispose();
-      return uv;
-    }),
-    // 前廊梁下雀替托木
-    ...([-6.3, -2.5, 2.5, 6.3] as const).flatMap((x) => [
-      boxGeo(0.32, 0.22, 0.22, x - 0.34, 3.74, 3.95, 0, 0, 0, 0.7),
-      boxGeo(0.32, 0.22, 0.22, x + 0.34, 3.74, 3.95, 0, 0, 0, 0.7),
-    ]),
-    // 门框左右抱框与上槛
-    boxGeo(0.24, 3.35, 0.42, -2.14, 1.68, 3.38, 0, 0, 0, 1.0),
-    boxGeo(0.24, 3.35, 0.42, 2.14, 1.68, 3.38, 0, 0, 0, 1.0),
-    boxGeo(4.52, 0.28, 0.48, 0, 3.32, 3.38, 0, 0, 0, 1.2),
-    // 敞开两扇朱红大门扇（向内敞开贴近门柱，保障 4.0m 净宽入殿无视觉穿模）
-    boxGeo(0.1, 3.12, 1.48, -2.04, 1.56, 2.62, 0, 0.08, 0, 1.1),
-    boxGeo(0.1, 3.12, 1.48, 2.04, 1.56, 2.62, 0, -0.08, 0, 1.1),
-    // 前檐与后檐大额枋
-    boxGeo(13.6, 0.36, 0.34, 0, 4.02, 3.95, 0, 0, 0, 1.4),
-    boxGeo(13.6, 0.36, 0.34, 0, 4.02, 3.38, 0, 0, 0, 1.4),
-    // 内殿穿插梁架（形成庄重殿宇顶棚空间感）
-    boxGeo(0.28, 0.38, 6.8, -2.3, 4.05, 0.3, 0, 0, 0, 1.4),
-    boxGeo(0.28, 0.38, 6.8, 2.3, 4.05, 0.3, 0, 0, 0, 1.4),
-    boxGeo(9.4, 0.3, 0.28, 0, 4.2, -0.8, 0, 0, 0, 1.4),
-    boxGeo(9.4, 0.3, 0.28, 0, 4.2, 1.6, 0, 0, 0, 1.4),
-  ];
-  registerMesh(mergeGeosSafe(crimsonGeos), materials.timberCrimson, "大雄宝殿朱红柱枋与门扇");
-
-  // 4. 花岗岩柱础与门枕石、斗拱木架、镂空窗棂条、望板
-  const stoneBaseGeos: THREE.BufferGeometry[] = [
-    // 正门外缘小门枕石（X=±2.36 严密避开 X∈[-2.10,+2.10] 通行门洞）
-    boxGeo(0.24, 0.44, 0.42, -2.36, 0.22, 3.72, 0, 0, 0, 0.8),
-    boxGeo(0.24, 0.44, 0.42, 2.36, 0.22, 3.72, 0, 0, 0, 0.8),
-  ];
-  for (const x of [-6.3, -2.5, 2.5, 6.3] as const) {
-    const drum = new THREE.CylinderGeometry(0.26, 0.3, 0.24, 14);
-    drum.translate(x, 0.12, 3.95);
-    const uv = applyPlanarBoxUVs(drum, 0.8);
-    drum.dispose();
-    stoneBaseGeos.push(uv);
-  }
-  registerMesh(mergeGeosSafe(stoneBaseGeos), materials.granite, "大雄宝殿柱础与门枕石");
-
-  const darkWoodGeos: THREE.BufferGeometry[] = [
-    // 镂空细格花窗外框与竖棂横格（严密突出于窗纸 Z=3.635，立体感分明且无闪烁）
-    ...([-3.38, 3.38] as const).flatMap((wx) => [
-      boxGeo(1.62, 0.09, 0.04, wx, 3.06, 3.635, 0, 0, 0, 0.7),
-      boxGeo(1.62, 0.09, 0.04, wx, 1.44, 3.635, 0, 0, 0, 0.7),
-      boxGeo(0.09, 1.7, 0.04, wx - 0.76, 2.25, 3.635, 0, 0, 0, 0.7),
-      boxGeo(0.09, 1.7, 0.04, wx + 0.76, 2.25, 3.635, 0, 0, 0, 0.7),
-      boxGeo(1.44, 0.04, 0.03, wx, 2.55, 3.635, 0, 0, 0, 0.6),
-      boxGeo(1.44, 0.04, 0.03, wx, 1.95, 3.635, 0, 0, 0, 0.6),
-      boxGeo(0.04, 1.58, 0.03, wx - 0.36, 2.25, 3.635, 0, 0, 0, 0.6),
-      boxGeo(0.04, 1.58, 0.03, wx, 2.25, 3.635, 0, 0, 0, 0.6),
-      boxGeo(0.04, 1.58, 0.03, wx + 0.36, 2.25, 3.635, 0, 0, 0, 0.6),
-    ]),
-    // 室内藻井天花望板
-    boxGeo(9.6, 0.12, 6.6, 0, 4.42, 0.1, 0, 0, 0, 1.8),
-  ];
-  for (let ix = -5.8; ix <= 5.81; ix += 1.93) {
-    darkWoodGeos.push(
-      boxGeo(0.32, 0.26, 0.56, ix, 4.24, 3.98, 0, 0, 0, 0.6),
-      boxGeo(0.42, 0.16, 0.68, ix, 4.38, 4.02, 0, 0, 0, 0.6),
-    );
-  }
-  registerMesh(mergeGeosSafe(darkWoodGeos), materials.timberDark, "大雄宝殿斗拱窗棂与天花");
-
-  // 5. 重檐歇山大屋顶（下檐 + 上层腰墙 + 上檐主屋坡）
-  const roofGeos: THREE.BufferGeometry[] = [
-    // 下檐四面坡（覆庇前廊及左右）
-    boxGeo(15.2, 0.16, 2.8, 0, 4.68, 3.55, 0.28, 0, 0, 1.8),
-    boxGeo(15.2, 0.16, 2.8, 0, 4.68, -2.9, -0.28, 0, 0, 1.8),
-    boxGeo(2.6, 0.16, 8.8, -6.55, 4.68, 0.3, 0, 0, 0.28, 1.8),
-    boxGeo(2.6, 0.16, 8.8, 6.55, 4.68, 0.3, 0, 0, -0.28, 1.8),
-    // 上重歇山顶前后主坡
-    boxGeo(12.2, 0.18, 4.3, 0, 6.62, 1.75, 0.42, 0, 0, 1.8),
-    boxGeo(12.2, 0.18, 4.3, 0, 6.62, -1.55, -0.42, 0, 0, 1.8),
-    // 歇山左右山坡
-    boxGeo(2.5, 0.18, 5.6, -5.7, 6.32, 0.1, 0, 0, 0.42, 1.8),
-    boxGeo(2.5, 0.18, 5.6, 5.7, 6.32, 0.1, 0, 0, -0.42, 1.8),
-  ];
-  registerMesh(mergeGeosSafe(roofGeos), materials.roofTileGrey, "大雄宝殿重檐歇山瓦顶");
-
-  // 上下重檐间腰部红枋
-  registerMesh(
-    boxGeo(10.8, 0.92, 5.4, 0, 5.22, 0.1, 0, 0, 0, 1.6),
-    materials.timberCrimson,
-    "大雄宝殿重檐腰枋",
-  );
-
-  // 6. 正脊、垂脊、鸱吻兽、朱门鎏金门钉与金边匾额「大雄宝殿」
-  const ridgeGeos: THREE.BufferGeometry[] = [
-    boxGeo(8.8, 0.28, 0.3, 0, 7.56, 0.1, 0, 0, 0, 1.2),
-    boxGeo(0.22, 0.2, 3.8, -4.4, 6.6, 1.85, 0.42, 0, 0, 1.0),
-    boxGeo(0.22, 0.2, 3.8, 4.4, 6.6, 1.85, 0.42, 0, 0, 1.0),
-    boxGeo(0.22, 0.2, 3.8, -4.4, 6.6, -1.65, -0.42, 0, 0, 1.0),
-    boxGeo(0.22, 0.2, 3.8, 4.4, 6.6, -1.65, -0.42, 0, 0, 1.0),
-    // 东西正脊鸱吻
-    boxGeo(0.32, 0.56, 0.34, -4.35, 7.82, 0.1, 0, 0, 0.12, 0.6),
-    boxGeo(0.32, 0.56, 0.34, 4.35, 7.82, 0.1, 0, 0, -0.12, 0.6),
-  ];
-  registerMesh(mergeGeosSafe(ridgeGeos), materials.ridgeTrim, "大雄宝殿正脊与鸱吻");
-
-  const goldDetailGeos: THREE.BufferGeometry[] = [
-    boxGeo(2.35, 0.72, 0.14, 0, 4.48, 4.18, -0.12, 0, 0, 0.9),
-  ];
-  for (const rowY of [1.2, 1.65, 2.1, 2.55]) {
-    for (const dz of [-0.36, 0, 0.36]) {
-      goldDetailGeos.push(
-        boxGeo(0.04, 0.055, 0.055, -1.98, rowY, 2.62 + dz, 0, 0.08, 0, 0.4),
-        boxGeo(0.04, 0.055, 0.055, 1.98, rowY, 2.62 + dz, 0, -0.08, 0, 0.4),
-      );
-    }
-  }
-  registerMesh(mergeGeosSafe(goldDetailGeos), materials.gildedGold, "大雄宝殿金边匾框与鎏金门钉");
-  const plaqueBoard = boxGeo(2.12, 0.54, 0.15, 0, 4.48, 4.2, -0.12, 0, 0, 0.9);
-  registerMesh(plaqueBoard, materials.plaqueFace, "大雄宝殿匾额");
+  spec: TempleBuildingSpec = MAIN_HALL_V7_SPEC,
+): BuiltCompositeAssembly & {
+  lodNodes: THREE.LOD[];
+  walkableFloors: THREE.Object3D[];
+  stats: BuiltTempleArchitectureStats;
+} {
+  const built = buildTempleBuildingFromSpec(spec, materials, castShadow);
+  // Reset group transform so wrapper in aiTempleArchitecture slot manager owns anchor placement
+  built.group.position.set(0, 0, 0);
+  built.group.rotation.set(0, 0, 0);
+  built.group.name = `${spec.id}-shell`;
 
   return {
-    group,
-    shadowCasters,
-    dispose: () => {
-      for (const d of disposables) d.dispose();
-    },
+    group: built.group,
+    shadowCasters: built.shadowCasters,
+    lodNodes: built.lodNodes,
+    walkableFloors: built.walkableFloors,
+    stats: built.stats,
+    dispose: built.dispose,
   };
 }
 
@@ -274,7 +127,10 @@ export function buildMainHallArchitectureShell(
 export function buildMainHallSanctuaryEnsemble(
   materials: AiTempleMaterialPool,
   castShadow: boolean,
-): BuiltCompositeAssembly & { walkableFloor: THREE.Mesh } {
+): BuiltCompositeAssembly & {
+  walkableFloor: THREE.Mesh;
+  setFallbackFloorVisible: (visible: boolean) => void;
+} {
   const group = new THREE.Group();
   group.name = "main-hall-sanctuary-ensemble";
   const disposables: THREE.BufferGeometry[] = [];
@@ -296,72 +152,138 @@ export function buildMainHallSanctuaryEnsemble(
     return m;
   };
 
-  // 1. 内坛金砖石地面（Y_top = 0.62m）
+  // 1. 回退内坛金砖地面（仅在主殿插槽被卸载或外部替换时显示，避免与主殿自带完整室内地面重合闪烁）
   const interiorFloorGeo = boxGeo(
-    9.3,
+    12.24,
     0.04,
-    6.2,
+    6.58,
     0,
     AI_TEMPLE_COORDS.mainHallInteriorFloorY - 0.02,
-    -23.2,
+    -23.62,
     0,
     0,
     0,
-    1.8,
+    1.6,
   );
   const walkableFloor = register(
     interiorFloorGeo,
-    materials.walkwayStone,
-    "大雄宝殿内坛金砖地面",
+    materials.interiorFloor,
+    "大雄宝殿内坛金砖地面（回退代理）",
     false,
   );
+  walkableFloor.visible = false;
 
-  // 2. 须弥莲座佛像（位于 [0, 0.62, -25.1]）
+  // 2. 须弥莲座佛像（位于 [0, 0.62, -25.1] · V7.0 多层车削须弥座与莲瓣金座）
   const [bx, by, bz] = AI_TEMPLE_COORDS.buddhaStatuePos;
   const throneGeos: THREE.BufferGeometry[] = [
-    boxGeo(2.2, 0.42, 1.75, bx, by + 0.21, bz, 0, 0, 0, 1.0),
-    boxGeo(1.75, 0.28, 1.4, bx, by + 0.56, bz, 0, 0, 0, 0.9),
-    boxGeo(2.05, 0.14, 1.62, bx, by + 0.77, bz, 0, 0, 0, 0.9),
+    boxGeo(2.28, 0.18, 1.82, bx, by + 0.09, bz, 0, 0, 0, 1.0),
+    boxGeo(2.04, 0.24, 1.62, bx, by + 0.3, bz, 0, 0, 0, 0.95),
+    // 须弥束腰
+    boxGeo(1.72, 0.28, 1.36, bx, by + 0.56, bz, 0, 0, 0, 0.85),
+    // 上枋叠涩挑檐
+    boxGeo(1.94, 0.08, 1.54, bx, by + 0.74, bz, 0, 0, 0, 0.85),
+    boxGeo(2.12, 0.1, 1.68, bx, by + 0.83, bz, 0, 0, 0, 0.9),
   ];
   register(mergeGeosSafe(throneGeos), materials.granite, "佛像须弥石座");
 
-  // 莲瓣金座 + 庄严金佛身 + 宝光背屏
+  // 仰覆双层莲瓣金座 + 螺髻垂袍释迦如来金身 + 双重宝光背屏
   const buddhaGeos: THREE.BufferGeometry[] = [];
-  const lotusCup = new THREE.CylinderGeometry(0.68, 0.52, 0.24, 16);
-  lotusCup.translate(bx, by + 0.96, bz);
-  buddhaGeos.push(applyPlanarBoxUVs(lotusCup, 0.7));
-  lotusCup.dispose();
+  const lotusProfile = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.72, 0),
+    new THREE.Vector2(0.62, 0.07),
+    new THREE.Vector2(0.52, 0.13),
+    new THREE.Vector2(0.66, 0.22),
+    new THREE.Vector2(0.74, 0.28),
+    new THREE.Vector2(0.58, 0.31),
+    new THREE.Vector2(0.01, 0.31),
+  ];
+  const lotusLathe = new THREE.LatheGeometry(lotusProfile, 20);
+  lotusLathe.translate(bx, by + 0.88, bz);
+  buddhaGeos.push(applyPlanarBoxUVs(lotusLathe, 0.7));
+  lotusLathe.dispose();
 
-  // 盘坐双膝基座
-  const lap = new THREE.CylinderGeometry(0.54, 0.6, 0.34, 16);
-  lap.scale(1.15, 1, 0.78);
-  lap.translate(bx, by + 1.24, bz + 0.04);
+  // 莲台四周立体仰莲瓣环
+  for (let p = 0; p < 16; p++) {
+    const ang = (p / 16) * Math.PI * 2;
+    const petal = new THREE.SphereGeometry(0.14, 8, 6);
+    petal.scale(0.65, 1.15, 0.35);
+    petal.rotateX(0.32);
+    petal.rotateY(ang);
+    petal.translate(
+      bx + Math.sin(ang) * 0.66,
+      by + 1.1,
+      bz + Math.cos(ang) * 0.66,
+    );
+    buddhaGeos.push(applyPlanarBoxUVs(petal, 0.4));
+    petal.dispose();
+  }
+
+  // 结跏趺坐双膝与垂袍褶皱
+  const lapProfile = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.64, 0),
+    new THREE.Vector2(0.66, 0.14),
+    new THREE.Vector2(0.54, 0.34),
+    new THREE.Vector2(0.34, 0.4),
+    new THREE.Vector2(0.01, 0.4),
+  ];
+  const lap = new THREE.LatheGeometry(lapProfile, 20);
+  lap.scale(1.16, 1.0, 0.8);
+  lap.translate(bx, by + 1.16, bz + 0.04);
   buddhaGeos.push(applyPlanarBoxUVs(lap, 0.8));
   lap.dispose();
 
-  // 躯干与袈裟
-  const torso = new THREE.CylinderGeometry(0.32, 0.44, 0.82, 14);
-  torso.translate(bx, by + 1.72, bz);
+  // 车削躯干与通肩袈裟轮廓
+  const torsoProfile = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(0.42, 0),
+    new THREE.Vector2(0.36, 0.25),
+    new THREE.Vector2(0.34, 0.52),
+    new THREE.Vector2(0.42, 0.72),
+    new THREE.Vector2(0.35, 0.84),
+    new THREE.Vector2(0.16, 0.92),
+    new THREE.Vector2(0.01, 0.92),
+  ];
+  const torso = new THREE.LatheGeometry(torsoProfile, 18);
+  torso.scale(1.06, 1.0, 0.74);
+  torso.translate(bx, by + 1.46, bz);
   buddhaGeos.push(applyPlanarBoxUVs(torso, 0.8));
   torso.dispose();
 
-  // 头部与肉髻
-  const head = new THREE.SphereGeometry(0.23, 16, 12);
-  head.translate(bx, by + 2.34, bz + 0.02);
+  // 垂臂施定印/触地印轮廓
+  for (const side of [-1, 1] as const) {
+    const arm = new THREE.CylinderGeometry(0.085, 0.095, 0.52, 10);
+    arm.rotateZ(side * 0.26);
+    arm.rotateX(0.24);
+    arm.translate(bx + side * 0.38, by + 1.72, bz + 0.11);
+    buddhaGeos.push(applyPlanarBoxUVs(arm, 0.5));
+    arm.dispose();
+  }
+
+  // 佛首与肉髻螺发
+  const head = new THREE.SphereGeometry(0.225, 18, 14);
+  head.scale(0.95, 1.08, 0.96);
+  head.translate(bx, by + 2.52, bz + 0.03);
   buddhaGeos.push(applyPlanarBoxUVs(head, 0.6));
   head.dispose();
 
-  const ushnisha = new THREE.SphereGeometry(0.1, 12, 10);
-  ushnisha.translate(bx, by + 2.57, bz);
+  const ushnisha = new THREE.SphereGeometry(0.105, 12, 10);
+  ushnisha.translate(bx, by + 2.75, bz + 0.01);
   buddhaGeos.push(applyPlanarBoxUVs(ushnisha, 0.4));
   ushnisha.dispose();
 
-  // 背后金色头光背屏
-  const halo = new THREE.CylinderGeometry(0.95, 0.95, 0.08, 24);
+  // 双重宝光背屏（头光圆盘 + 外圈浮雕环）
+  const halo = new THREE.CylinderGeometry(0.96, 0.96, 0.07, 28);
   halo.rotateX(Math.PI * 0.5);
-  halo.translate(bx, by + 2.05, bz - 0.38);
+  halo.translate(bx, by + 2.18, bz - 0.38);
   buddhaGeos.push(applyPlanarBoxUVs(halo, 0.8));
   halo.dispose();
+
+  const haloRim = new THREE.TorusGeometry(0.98, 0.045, 10, 32);
+  haloRim.translate(bx, by + 2.18, bz - 0.35);
+  buddhaGeos.push(applyPlanarBoxUVs(haloRim, 0.6));
+  haloRim.dispose();
 
   register(mergeGeosSafe(buddhaGeos), materials.gildedGold, "释迦如来金身造像");
 
@@ -370,16 +292,18 @@ export function buildMainHallSanctuaryEnsemble(
   const tableH = AI_TEMPLE_COORDS.altarTableTopY - ay; // 0.88m
   const altarGeos: THREE.BufferGeometry[] = [
     // 案面厚 0.08m -> 顶部 exact Y = ay + tableH = 1.50m
-    boxGeo(3.0, 0.08, 0.82, ax, ay + tableH - 0.04, az, 0, 0, 0, 1.0),
-    // 牙板围栏
-    boxGeo(2.74, 0.14, 0.68, ax, ay + tableH - 0.15, az, 0, 0, 0, 0.9),
-    // 四条案腿
+    boxGeo(3.04, 0.08, 0.84, ax, ay + tableH - 0.04, az, 0, 0, 0, 1.0),
+    // 镂雕束腰牙板围栏
+    boxGeo(2.76, 0.14, 0.68, ax, ay + tableH - 0.15, az, 0, 0, 0, 0.9),
+    // 四条案腿与内翻马蹄足
     boxGeo(0.14, tableH - 0.08, 0.14, ax - 1.32, ay + (tableH - 0.08) * 0.5, az - 0.28, 0, 0, 0, 0.7),
     boxGeo(0.14, tableH - 0.08, 0.14, ax + 1.32, ay + (tableH - 0.08) * 0.5, az - 0.28, 0, 0, 0, 0.7),
     boxGeo(0.14, tableH - 0.08, 0.14, ax - 1.32, ay + (tableH - 0.08) * 0.5, az + 0.28, 0, 0, 0, 0.7),
     boxGeo(0.14, tableH - 0.08, 0.14, ax + 1.32, ay + (tableH - 0.08) * 0.5, az + 0.28, 0, 0, 0, 0.7),
-    // 下层托枨
-    boxGeo(2.65, 0.06, 0.56, ax, ay + 0.22, az, 0, 0, 0, 1.0),
+    // 下层罗锅枨与矮老花牙
+    boxGeo(2.68, 0.06, 0.56, ax, ay + 0.22, az, 0, 0, 0, 1.0),
+    boxGeo(0.08, 0.42, 0.08, ax - 0.72, ay + 0.44, az + 0.26, 0, 0, 0, 0.6),
+    boxGeo(0.08, 0.42, 0.08, ax + 0.72, ay + 0.44, az + 0.26, 0, 0, 0, 0.6),
   ];
   register(mergeGeosSafe(altarGeos), materials.timberDark, "大殿紫檀供案");
 
@@ -494,6 +418,9 @@ export function buildMainHallSanctuaryEnsemble(
   return {
     group,
     walkableFloor,
+    setFallbackFloorVisible: (visible: boolean) => {
+      walkableFloor.visible = visible;
+    },
     shadowCasters,
     dispose: () => {
       for (const d of disposables) d.dispose();
@@ -502,27 +429,50 @@ export function buildMainHallSanctuaryEnsemble(
 }
 
 /**
- * 构建东西配殿组合建筑（空腔围墙 + 敞开中门 + 可步入殿内石地与禅案/供台 + 开放外廊 + 悬山青瓦顶）
+ * 构建 V7.0 东西配殿组合建筑（由 V7.0 参数化悬山建筑引擎生成真实屋面、斗拱、柱础、棂窗 + 殿内禅案/供台/宫灯法境）
  */
 export function buildSideHallAssembly(
   side: "west" | "east",
   materials: AiTempleMaterialPool,
   castShadow: boolean,
-): BuiltCompositeAssembly & { walkableFloor: THREE.Mesh } {
+): BuiltCompositeAssembly & {
+  walkableFloor: THREE.Object3D;
+  lodNodes: THREE.LOD[];
+  stats: BuiltTempleArchitectureStats;
+} {
   const group = new THREE.Group();
   group.name = side === "west" ? "west-side-hall-assembly" : "east-side-hall-assembly";
   const disposables: THREE.BufferGeometry[] = [];
-  const shadowCasters: THREE.Object3D[] = [];
 
-  const dir = side === "west" ? 1 : -1; // +1 points toward courtyard (+X) for west hall, -1 for east hall
-  const frontWallX = dir === 1 ? -AI_TEMPLE_COORDS.sideHallFrontWallAbsX : AI_TEMPLE_COORDS.sideHallFrontWallAbsX; // ±9.80
-  const backWallX = dir === 1 ? -AI_TEMPLE_COORDS.sideHallBackWallAbsX : AI_TEMPLE_COORDS.sideHallBackWallAbsX; // ±12.30
-  const hallCenterX = (frontWallX + backWallX) * 0.5; // ±11.05
-  const colX = dir === 1 ? -AI_TEMPLE_COORDS.sideHallVerandaColumnX : AI_TEMPLE_COORDS.sideHallVerandaColumnX; // ±8.05
-  const zCenter = AI_TEMPLE_COORDS.sideHallZCenter; // -4.2
-  const floorY = AI_TEMPLE_COORDS.sideHallFloorY; // 0.24
+  const archBuilt = buildTempleBuildingFromSpec(
+    buildSideHallV7Spec(side),
+    materials,
+    castShadow,
+  );
+  group.add(archBuilt.group);
 
-  const addPart = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string, cast = castShadow) => {
+  const shadowCasters: THREE.Object3D[] = [...archBuilt.shadowCasters];
+  const walkableFloor = archBuilt.walkableFloors[0];
+
+  const dir = side === "west" ? 1 : -1;
+  const frontWallX =
+    dir === 1
+      ? -AI_TEMPLE_COORDS.sideHallFrontWallAbsX
+      : AI_TEMPLE_COORDS.sideHallFrontWallAbsX;
+  const backWallX =
+    dir === 1
+      ? -AI_TEMPLE_COORDS.sideHallBackWallAbsX
+      : AI_TEMPLE_COORDS.sideHallBackWallAbsX;
+  const hallCenterX = (frontWallX + backWallX) * 0.5;
+  const zCenter = AI_TEMPLE_COORDS.sideHallZCenter;
+  const floorY = AI_TEMPLE_COORDS.sideHallFloorY;
+
+  const addPart = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    name: string,
+    cast = castShadow,
+  ) => {
     const m = new THREE.Mesh(geo, mat);
     m.name = name;
     m.castShadow = cast;
@@ -533,110 +483,19 @@ export function buildSideHallAssembly(
     return m;
   };
 
-  // 1. 配殿殿内可走青石地台（Y_top = 0.24m，于 |X|=9.66m 齐平外廊，内止于 |X|=12.14, Z∈[-7.25,-1.15] 不与墙砖下碱重叠）
-  const interiorFloorCenterX = hallCenterX + dir * 0.15; // ±10.90 -> |X| ∈ [9.66, 12.14]
-  const interiorFloorGeo = boxGeo(2.48, 0.24, 6.1, interiorFloorCenterX, floorY * 0.5, zCenter, 0, 0, 0, 1.5);
-  const walkableFloor = addPart(
-    interiorFloorGeo,
-    materials.walkwayStone,
-    side === "west" ? "西配殿内殿石地面" : "东配殿内殿石地面",
-    false,
-  );
-
-  // 2. 空腔围墙下碱（青砖底座：后墙、南北山墙、前檐左右翼墙，留出 Z∈[-5.15, -3.25] 门洞）
-  const plinthGeos: THREE.BufferGeometry[] = [
-    boxGeo(0.32, 0.72, 6.8, backWallX, 0.36, zCenter, 0, 0, 0, 1.3),
-    boxGeo(2.82, 0.72, 0.34, hallCenterX, 0.36, zCenter + 3.22, 0, 0, 0, 1.3),
-    boxGeo(2.82, 0.72, 0.34, hallCenterX, 0.36, zCenter - 3.22, 0, 0, 0, 1.3),
-    boxGeo(0.32, 0.72, 2.45, frontWallX, 0.36, zCenter + 2.175, 0, 0, 0, 1.3),
-    boxGeo(0.32, 0.72, 2.45, frontWallX, 0.36, zCenter - 2.175, 0, 0, 0, 1.3),
-  ];
-  addPart(mergeGeosSafe(plinthGeos), materials.brickBase, "配殿空腔青砖下碱");
-
-  // 3. 空腔夯土粉墙（含中门上方门楣墙 Y∈[2.52, 3.42]）
-  const plasterGeos: THREE.BufferGeometry[] = [
-    boxGeo(0.28, 2.7, 6.66, backWallX, 2.07, zCenter, 0, 0, 0, 1.8),
-    boxGeo(2.68, 2.7, 0.28, hallCenterX, 2.07, zCenter + 3.22, 0, 0, 0, 1.8),
-    boxGeo(2.68, 2.7, 0.28, hallCenterX, 2.07, zCenter - 3.22, 0, 0, 0, 1.8),
-    boxGeo(0.28, 2.7, 2.38, frontWallX, 2.07, zCenter + 2.175, 0, 0, 0, 1.8),
-    boxGeo(0.28, 2.7, 2.38, frontWallX, 2.07, zCenter - 2.175, 0, 0, 0, 1.8),
-    // 门洞上方楣墙
-    boxGeo(0.3, 0.9, 1.96, frontWallX, 2.97, zCenter, 0, 0, 0, 1.6),
-  ];
-  addPart(mergeGeosSafe(plasterGeos), materials.plasterOchre, "配殿空腔粉墙");
-
-  // 4. 临庭院花窗（突出于前壁外沿 ±0.155m，避免共面闪烁）
-  const winFrontX = frontWallX + dir * 0.155;
-  addPart(
-    mergeGeosSafe([
-      boxGeo(0.025, 1.38, 1.25, winFrontX, 1.88, zCenter - 2.15, 0, 0, 0, 0.8),
-      boxGeo(0.025, 1.38, 1.25, winFrontX, 1.88, zCenter + 2.15, 0, 0, 0, 0.8),
-    ]),
-    materials.windowPaper,
-    "配殿花窗",
-    false,
-  );
-
-  // 5. 前廊四柱、柱础与入口小门枕石、门框、敞开木门扇、雀替、室内横梁
-  const stoneGeos: THREE.BufferGeometry[] = [
-    // 入口门框外侧小门枕石（紧贴前墙面与门框，绝对不占用门洞）
-    boxGeo(0.22, 0.3, 0.18, frontWallX + dir * 0.2, floorY + 0.15, zCenter - 1.06, 0, 0, 0, 0.7),
-    boxGeo(0.22, 0.3, 0.18, frontWallX + dir * 0.2, floorY + 0.15, zCenter + 1.06, 0, 0, 0, 0.7),
-  ];
-  const timberCrimsonGeos: THREE.BufferGeometry[] = [
-    // 前廊檐枋
-    boxGeo(0.24, 0.28, 7.2, colX, 3.15, zCenter, 0, 0, 0, 1.2),
-    // 门框左右抱框与上槛（净门宽 1.90m, 净高 2.24m）
-    boxGeo(0.34, 2.28, 0.14, frontWallX, floorY + 1.14, zCenter - 0.98, 0, 0, 0, 1.0),
-    boxGeo(0.34, 2.28, 0.14, frontWallX, floorY + 1.14, zCenter + 0.98, 0, 0, 0, 1.0),
-    boxGeo(0.36, 0.16, 2.12, frontWallX, floorY + 2.24, zCenter, 0, 0, 0, 1.0),
-    // 两扇向内敞开的朱红木门扇（收贴于门洞南北两侧，保留 1.65m 以上清晰通道）
-    boxGeo(0.76, 2.12, 0.08, frontWallX - dir * 0.44, floorY + 1.06, zCenter - 0.92, 0, dir * 0.16, 0, 1.0),
-    boxGeo(0.76, 2.12, 0.08, frontWallX - dir * 0.44, floorY + 1.06, zCenter + 0.92, 0, -dir * 0.16, 0, 1.0),
-  ];
-
-  for (const cz of AI_TEMPLE_COORDS.sideHallVerandaColumnZs) {
-    const drum = new THREE.CylinderGeometry(0.2, 0.23, 0.16, 12);
-    drum.translate(colX, 0.32, cz);
-    stoneGeos.push(applyPlanarBoxUVs(drum, 0.7));
-    drum.dispose();
-
-    const shaft = new THREE.CylinderGeometry(0.14, 0.16, 2.68, 12);
-    shaft.translate(colX, 0.4 + 1.34, cz);
-    timberCrimsonGeos.push(applyPlanarBoxUVs(shaft, 1.0));
-    shaft.dispose();
-
-    // 贯穿外廊与内殿的横枋木梁 + 前廊柱头雀替
-    timberCrimsonGeos.push(
-      boxGeo(4.2, 0.2, 0.18, (backWallX + colX) * 0.5, 3.12, cz, 0, 0, 0, 1.0),
-      boxGeo(0.16, 0.18, 0.24, colX, 2.94, cz - 0.24, 0, 0, 0, 0.6),
-      boxGeo(0.16, 0.18, 0.24, colX, 2.94, cz + 0.24, 0, 0, 0, 0.6),
-    );
-  }
-  addPart(mergeGeosSafe(stoneGeos), materials.granite, "配殿柱础与门枕石");
-  addPart(mergeGeosSafe(timberCrimsonGeos), materials.timberCrimson, "配殿朱红廊柱门框与梁架");
-
-  // 6. 殿内天花望板与镂空花窗木格、供案、背屏、角落差异化经案与殿内宫灯
-  const altarX = dir === 1 ? -AI_TEMPLE_COORDS.sideHallAltarAbsX : AI_TEMPLE_COORDS.sideHallAltarAbsX;
-  const cushionX = dir === 1 ? -AI_TEMPLE_COORDS.sideHallCushionAbsX : AI_TEMPLE_COORDS.sideHallCushionAbsX;
-  const muntinX = frontWallX + dir * 0.178;
+  // 殿内紫檀供案、背屏、角落差异化经案与殿内悬垂宫灯（建筑壳体与屋面已由 V7.0 建筑引擎生成）
+  const altarX =
+    dir === 1
+      ? -AI_TEMPLE_COORDS.sideHallAltarAbsX
+      : AI_TEMPLE_COORDS.sideHallAltarAbsX;
+  const cushionX =
+    dir === 1
+      ? -AI_TEMPLE_COORDS.sideHallCushionAbsX
+      : AI_TEMPLE_COORDS.sideHallCushionAbsX;
 
   const darkWoodGeos: THREE.BufferGeometry[] = [
-    // 室内天花板
-    boxGeo(2.45, 0.1, 6.4, hallCenterX, 3.36, zCenter, 0, 0, 0, 1.6),
     // 门楣竖匾框板
     boxGeo(0.06, 0.34, 1.08, frontWallX + dir * 0.175, floorY + 2.52, zCenter, 0, 0, 0, 0.8),
-    // 镂空花窗木框与细格
-    ...([-2.15, 2.15] as const).flatMap((offZ) => [
-      boxGeo(0.035, 0.08, 1.36, muntinX, 2.57, zCenter + offZ, 0, 0, 0, 0.7),
-      boxGeo(0.035, 0.08, 1.36, muntinX, 1.19, zCenter + offZ, 0, 0, 0, 0.7),
-      boxGeo(0.035, 1.44, 0.08, muntinX, 1.88, zCenter + offZ - 0.64, 0, 0, 0, 0.7),
-      boxGeo(0.035, 1.44, 0.08, muntinX, 1.88, zCenter + offZ + 0.64, 0, 0, 0, 0.7),
-      boxGeo(0.025, 0.035, 1.24, muntinX, 2.1, zCenter + offZ, 0, 0, 0, 0.6),
-      boxGeo(0.025, 0.035, 1.24, muntinX, 1.66, zCenter + offZ, 0, 0, 0, 0.6),
-      boxGeo(0.025, 1.32, 0.035, muntinX, 1.88, zCenter + offZ - 0.3, 0, 0, 0, 0.6),
-      boxGeo(0.025, 1.32, 0.035, muntinX, 1.88, zCenter + offZ + 0.3, 0, 0, 0, 0.6),
-    ]),
     // 殿内紫檀供案（桌面高 Y = 0.24 + 0.84 = 1.08m）
     boxGeo(0.62, 0.07, 1.5, altarX, floorY + 0.805, zCenter, 0, 0, 0, 0.9),
     boxGeo(0.52, 0.1, 1.34, altarX, floorY + 0.72, zCenter, 0, 0, 0, 0.8),
@@ -659,7 +518,7 @@ export function buildSideHallAssembly(
     boxGeo(0.07, 0.73, 0.07, standX + 0.22, floorY + 0.365, standZ + 0.33, 0, 0, 0, 0.6),
   );
 
-  // 殿内两盏悬垂绢丝宫灯（位于 Y=2.68m 高处，悬杆挂于天花）
+  // 殿内两盏悬垂绢丝宫灯（位于 Y=2.67m 高处，悬杆挂于屋架横梁）
   const sideLanternGeos: THREE.BufferGeometry[] = [];
   for (const lz of [zCenter - 1.55, zCenter + 1.55]) {
     darkWoodGeos.push(
@@ -672,50 +531,72 @@ export function buildSideHallAssembly(
     sideLanternGeos.push(applyPlanarBoxUVs(lb, 0.6));
     lb.dispose();
   }
-  addPart(mergeGeosSafe(darkWoodGeos), materials.timberDark, "配殿内殿天花窗棂背屏与经案");
+  addPart(mergeGeosSafe(darkWoodGeos), materials.timberDark, "配殿内殿供案背屏经案与灯架");
   addPart(mergeGeosSafe(sideLanternGeos), materials.lanternSilk, "配殿暖光绢丝宫灯", false);
 
-  // 供案上金身莲台小型龛座、背屏金框、门匾金边、鎏金门钉
+  // 供案上车削金身莲台小型龛座、背屏金箔、门匾金边
   const altarTopY = floorY + 0.84;
   const goldShrineGeos: THREE.BufferGeometry[] = [
     boxGeo(0.04, 0.38, 1.14, frontWallX + dir * 0.16, floorY + 2.52, zCenter, 0, 0, 0, 0.7),
     boxGeo(0.03, 1.75, 1.34, altarX - dir * 0.31, floorY + 1.05, zCenter, 0, 0, 0, 1.0),
   ];
-  for (const rowY of [floorY + 0.72, floorY + 1.18, floorY + 1.64]) {
-    goldShrineGeos.push(
-      boxGeo(0.05, 0.045, 0.045, frontWallX - dir * 0.44, rowY, zCenter - 0.88, 0, dir * 0.16, 0, 0.4),
-      boxGeo(0.05, 0.045, 0.045, frontWallX - dir * 0.44, rowY, zCenter + 0.88, 0, -dir * 0.16, 0, 0.4),
-    );
-  }
   if (side === "west") {
     goldShrineGeos.push(boxGeo(0.32, 0.1, 0.44, standX, floorY + 0.84, standZ, 0, 0, 0, 0.5));
   }
-  const baseSeat = new THREE.CylinderGeometry(0.2, 0.24, 0.16, 12);
-  baseSeat.translate(altarX - dir * 0.04, altarTopY + 0.08, zCenter);
-  goldShrineGeos.push(applyPlanarBoxUVs(baseSeat, 0.5));
-  baseSeat.dispose();
+  const sideLotus = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.01, 0),
+      new THREE.Vector2(0.24, 0),
+      new THREE.Vector2(0.19, 0.08),
+      new THREE.Vector2(0.23, 0.16),
+      new THREE.Vector2(0.01, 0.16),
+    ],
+    14,
+  );
+  sideLotus.translate(altarX - dir * 0.04, altarTopY, zCenter);
+  goldShrineGeos.push(applyPlanarBoxUVs(sideLotus, 0.5));
+  sideLotus.dispose();
 
-  const figure = new THREE.CylinderGeometry(0.11, 0.15, 0.34, 12);
-  figure.translate(altarX - dir * 0.04, altarTopY + 0.33, zCenter);
+  const figure = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.01, 0),
+      new THREE.Vector2(0.18, 0),
+      new THREE.Vector2(0.14, 0.18),
+      new THREE.Vector2(0.11, 0.32),
+      new THREE.Vector2(0.09, 0.44),
+      new THREE.Vector2(0.01, 0.46),
+    ],
+    14,
+  );
+  figure.translate(altarX - dir * 0.04, altarTopY + 0.15, zCenter);
   goldShrineGeos.push(applyPlanarBoxUVs(figure, 0.5));
   figure.dispose();
 
-  const halo = new THREE.CylinderGeometry(0.24, 0.24, 0.04, 16);
+  const halo = new THREE.CylinderGeometry(0.25, 0.25, 0.035, 18);
   halo.rotateZ(Math.PI * 0.5);
-  halo.translate(altarX - dir * 0.16, altarTopY + 0.42, zCenter);
+  halo.translate(altarX - dir * 0.16, altarTopY + 0.44, zCenter);
   goldShrineGeos.push(applyPlanarBoxUVs(halo, 0.5));
   halo.dispose();
   addPart(mergeGeosSafe(goldShrineGeos), materials.gildedGold, "配殿佛龛金像与金饰");
 
-  // 供案前小铜香炉 + 东角铜花瓶 / 西角木鱼法器
+  // 供案前小铜香炉 + 东角铜花瓶
   const bronzeGeos: THREE.BufferGeometry[] = [];
   const censerBowl = new THREE.CylinderGeometry(0.09, 0.07, 0.1, 12);
   censerBowl.translate(altarX + dir * 0.16, altarTopY + 0.05, zCenter);
   bronzeGeos.push(applyPlanarBoxUVs(censerBowl, 0.4));
   censerBowl.dispose();
   if (side === "east") {
-    const cornerVase = new THREE.CylinderGeometry(0.06, 0.085, 0.26, 12);
-    cornerVase.translate(standX, floorY + 0.92, standZ);
+    const cornerVase = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.01, 0),
+        new THREE.Vector2(0.07, 0),
+        new THREE.Vector2(0.09, 0.1),
+        new THREE.Vector2(0.045, 0.2),
+        new THREE.Vector2(0.068, 0.27),
+      ],
+      14,
+    );
+    cornerVase.translate(standX, floorY + 0.79, standZ);
     bronzeGeos.push(applyPlanarBoxUVs(cornerVase, 0.4));
     cornerVase.dispose();
   }
@@ -727,39 +608,43 @@ export function buildSideHallAssembly(
   addPart(applyPlanarBoxUVs(zafuGeo, 0.5), materials.timberCrimson, "配殿禅修蒲团", false);
   zafuGeo.dispose();
 
-  // 7. 悬山双坡屋顶
-  const ridgeX = (hallCenterX + colX) * 0.5 - dir * 0.45;
-  const roofGeos: THREE.BufferGeometry[] = [
-    boxGeo(3.2, 0.14, 7.9, ridgeX + dir * 1.4, 3.65, zCenter, 0, 0, dir * -0.34, 1.6),
-    boxGeo(2.8, 0.14, 7.9, ridgeX - dir * 1.25, 3.72, zCenter, 0, 0, dir * 0.34, 1.6),
-  ];
-  addPart(mergeGeosSafe(roofGeos), materials.roofTileGrey, "配殿悬山灰瓦顶");
-  addPart(boxGeo(0.18, 0.18, 7.95, ridgeX, 4.24, zCenter, 0, 0, 0, 1.1), materials.ridgeTrim, "配殿屋脊");
-
   return {
     group,
     walkableFloor,
     shadowCasters,
+    lodNodes: archBuilt.lodNodes,
+    stats: archBuilt.stats,
     dispose: () => {
+      archBuilt.dispose();
       for (const d of disposables) d.dispose();
     },
   };
 }
 
 /**
- * 构建前院「鼓楼 / 钟楼」两层重檐亭楼
+ * 构建 V7.0 前院「鼓楼 / 钟楼」两层重檐四角攒尖楼阁
  */
 export function buildBellDrumPavilionAssembly(
   kind: "drum" | "bell",
   materials: AiTempleMaterialPool,
   castShadow: boolean,
-): BuiltCompositeAssembly {
+): BuiltCompositeAssembly & {
+  lodNodes: THREE.LOD[];
+  stats: BuiltTempleArchitectureStats;
+} {
   const group = new THREE.Group();
   const [px, py, pz] =
     kind === "drum" ? AI_TEMPLE_COORDS.drumPavilionPos : AI_TEMPLE_COORDS.bellPavilionPos;
   group.name = kind === "drum" ? "forecourt-drum-pavilion" : "forecourt-bell-pavilion";
   const disposables: THREE.BufferGeometry[] = [];
-  const shadowCasters: THREE.Object3D[] = [];
+
+  const archBuilt = buildTempleBuildingFromSpec(
+    buildPavilionV7Spec(kind),
+    materials,
+    castShadow,
+  );
+  group.add(archBuilt.group);
+  const shadowCasters: THREE.Object3D[] = [...archBuilt.shadowCasters];
 
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string, cast = castShadow) => {
     const m = new THREE.Mesh(geo, mat);
@@ -771,30 +656,6 @@ export function buildBellDrumPavilionAssembly(
     disposables.push(geo);
   };
 
-  // 石砌台基 + 夯土底层底座
-  add(boxGeo(2.26, 0.32, 2.26, px, py + 0.16, pz, 0, 0, 0, 1.2), materials.granite, "钟鼓楼石砌台基");
-  add(boxGeo(1.96, 1.72, 1.96, px, py + 1.18, pz, 0, 0, 0, 1.5), materials.brickBase, "钟鼓楼青砖基座");
-
-  // 四角朱柱 + 雀替托木 + 二层木构楼亭围栏
-  const crimsonParts: THREE.BufferGeometry[] = [];
-  for (const sx of [-0.82, 0.82]) {
-    for (const sz of [-0.82, 0.82]) {
-      const col = new THREE.CylinderGeometry(0.11, 0.13, 3.3, 12);
-      col.translate(px + sx, py + 2.0, pz + sz);
-      crimsonParts.push(applyPlanarBoxUVs(col, 0.9));
-      col.dispose();
-    }
-  }
-  crimsonParts.push(
-    boxGeo(1.9, 0.22, 1.9, px, py + 2.15, pz, 0, 0, 0, 1.0),
-    boxGeo(1.75, 0.24, 1.75, px, py + 3.58, pz, 0, 0, 0, 1.0),
-    boxGeo(1.72, 0.16, 0.08, px, py + 2.52, pz + 0.82, 0, 0, 0, 0.8),
-    boxGeo(1.72, 0.16, 0.08, px, py + 2.52, pz - 0.82, 0, 0, 0, 0.8),
-    boxGeo(0.08, 0.16, 1.72, px - 0.82, py + 2.52, pz, 0, 0, 0, 0.8),
-    boxGeo(0.08, 0.16, 1.72, px + 0.82, py + 2.52, pz, 0, 0, 0, 0.8),
-  );
-  add(mergeGeosSafe(crimsonParts), materials.timberCrimson, "钟鼓楼朱柱木构与栏杆");
-
   // 前檐悬灯笼（丝绸暖灯）
   const lanternCap = boxGeo(0.22, 0.05, 0.22, px, py + 2.12, pz + 1.06, 0, 0, 0, 0.5);
   add(lanternCap, materials.timberDark, "钟鼓楼檐灯盖", false);
@@ -803,51 +664,68 @@ export function buildBellDrumPavilionAssembly(
   add(applyPlanarBoxUVs(lanternSilk, 0.5), materials.lanternSilk, "钟鼓楼檐下宫灯", false);
   lanternSilk.dispose();
 
-  // 内部可见法器：大红堂鼓 或 青铜梵钟
+  // 二层开放楼亭内部法器：车削大红堂鼓 或 车削青铜梵钟
   if (kind === "drum") {
-    const drum = new THREE.CylinderGeometry(0.46, 0.46, 0.72, 16);
-    drum.rotateZ(Math.PI * 0.5);
-    drum.translate(px, py + 2.86, pz);
-    add(applyPlanarBoxUVs(drum, 0.7), materials.timberCrimson, "鼓楼大鼓");
-    drum.dispose();
+    const drumBarrel = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.01, -0.36),
+        new THREE.Vector2(0.38, -0.36),
+        new THREE.Vector2(0.49, -0.14),
+        new THREE.Vector2(0.51, 0),
+        new THREE.Vector2(0.49, 0.14),
+        new THREE.Vector2(0.38, 0.36),
+        new THREE.Vector2(0.01, 0.36),
+      ],
+      18,
+    );
+    drumBarrel.rotateZ(Math.PI * 0.5);
+    drumBarrel.translate(px, py + 2.88, pz);
+    add(applyPlanarBoxUVs(drumBarrel, 0.7), materials.timberCrimson, "鼓楼堂鼓");
+    drumBarrel.dispose();
+
+    // 鼓架托座
+    add(
+      mergeGeosSafe([
+        boxGeo(0.68, 0.1, 0.14, px, py + 2.38, pz - 0.26, 0, 0, 0, 0.5),
+        boxGeo(0.68, 0.1, 0.14, px, py + 2.38, pz + 0.26, 0, 0, 0, 0.5),
+        boxGeo(0.1, 0.32, 0.1, px - 0.22, py + 2.52, pz - 0.22, 0, 0, 0, 0.5),
+        boxGeo(0.1, 0.32, 0.1, px + 0.22, py + 2.52, pz + 0.22, 0, 0, 0, 0.5),
+      ]),
+      materials.timberDark,
+      "鼓楼鼓架",
+    );
   } else {
-    const bell = new THREE.CylinderGeometry(0.24, 0.42, 0.78, 16);
-    bell.translate(px, py + 2.92, pz);
-    add(applyPlanarBoxUVs(bell, 0.7), materials.bronze, "钟楼青铜梵钟");
-    bell.dispose();
+    const bellBody = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.44, 0),
+        new THREE.Vector2(0.39, 0.16),
+        new THREE.Vector2(0.33, 0.42),
+        new THREE.Vector2(0.28, 0.64),
+        new THREE.Vector2(0.22, 0.76),
+        new THREE.Vector2(0.08, 0.8),
+        new THREE.Vector2(0.01, 0.82),
+      ],
+      18,
+    );
+    bellBody.translate(px, py + 2.56, pz);
+    add(applyPlanarBoxUVs(bellBody, 0.7), materials.bronze, "钟楼青铜梵钟");
+    bellBody.dispose();
   }
-
-  // 重檐四角攒尖屋顶 + 金色宝顶
-  const lowerEave = new THREE.ConeGeometry(1.92, 0.62, 4);
-  lowerEave.rotateY(Math.PI * 0.25);
-  lowerEave.translate(px, py + 2.52, pz);
-  const upperRoof = new THREE.ConeGeometry(1.72, 1.25, 4);
-  upperRoof.rotateY(Math.PI * 0.25);
-  upperRoof.translate(px, py + 4.35, pz);
-  add(
-    mergeGeosSafe([applyPlanarBoxUVs(lowerEave, 1.4), applyPlanarBoxUVs(upperRoof, 1.4)]),
-    materials.roofTileGrey,
-    "钟鼓楼重檐攒尖顶",
-  );
-  lowerEave.dispose();
-  upperRoof.dispose();
-
-  const finial = new THREE.CylinderGeometry(0.03, 0.14, 0.34, 10);
-  finial.translate(px, py + 5.1, pz);
-  add(applyPlanarBoxUVs(finial, 0.4), materials.gildedGold, "钟鼓楼金色宝顶");
-  finial.dispose();
 
   return {
     group,
     shadowCasters,
+    lodNodes: archBuilt.lodNodes,
+    stats: archBuilt.stats,
     dispose: () => {
+      archBuilt.dispose();
       for (const d of disposables) d.dispose();
     },
   };
 }
 
 /**
- * 构建「红木祈愿架」（位于古柏旁 [-2.85, 0, 2.35]，横梁下缘精确高度 topHookY = 1.48m）
+ * 构建 V7.0「红木祈愿架」（位于古柏旁 [-2.85, 0, 2.35]，横梁下缘精确高度 topHookY = 1.48m）
  */
 export function buildWishingRackAssembly(
   materials: AiTempleMaterialPool,
@@ -873,36 +751,55 @@ export function buildWishingRackAssembly(
   // 石质抱鼓柱脚
   add(
     mergeGeosSafe([
-      boxGeo(0.28, 0.16, 0.36, rx - 0.54, ry + 0.08, rz, 0, 0, 0, 0.6),
-      boxGeo(0.28, 0.16, 0.36, rx + 0.54, ry + 0.08, rz, 0, 0, 0, 0.6),
+      boxGeo(0.28, 0.16, 0.38, rx - 0.54, ry + 0.08, rz, 0, 0, 0, 0.6),
+      boxGeo(0.28, 0.16, 0.38, rx + 0.54, ry + 0.08, rz, 0, 0, 0, 0.6),
     ]),
     materials.granite,
     "祈愿架青石柱脚",
   );
 
-  // 双柱 + 上横梁（横梁下缘位于 y = 1.48m）+ 上额枋
+  // 圆柱双立柱 + 雀替 + 上横梁（横梁下缘精确 1.48m）+ 上额枋
+  const colL = new THREE.CylinderGeometry(0.052, 0.06, 1.72, 12);
+  colL.translate(rx - 0.54, ry + 1.02, rz);
+  const colR = new THREE.CylinderGeometry(0.052, 0.06, 1.72, 12);
+  colR.translate(rx + 0.54, ry + 1.02, rz);
   add(
     mergeGeosSafe([
-      boxGeo(0.11, 1.72, 0.11, rx - 0.54, ry + 1.02, rz, 0, 0, 0, 0.8),
-      boxGeo(0.11, 1.72, 0.11, rx + 0.54, ry + 1.02, rz, 0, 0, 0, 0.8),
+      applyPlanarBoxUVs(colL, 0.7),
+      applyPlanarBoxUVs(colR, 0.7),
       // 主挂牌横梁（中心 1.51m，厚 0.06m -> 下缘精确 1.48m）
-      boxGeo(1.18, 0.06, 0.08, rx, hookY + 0.03, rz, 0, 0, 0, 0.9),
-      // 顶枋
-      boxGeo(1.32, 0.1, 0.12, rx, hookY + 0.38, rz, 0, 0, 0, 0.9),
+      boxGeo(1.2, 0.06, 0.08, rx, hookY + 0.03, rz, 0, 0, 0, 0.9),
+      // 顶枋与花牙托木
+      boxGeo(1.36, 0.1, 0.12, rx, hookY + 0.38, rz, 0, 0, 0, 0.9),
+      boxGeo(0.18, 0.12, 0.08, rx - 0.42, hookY + 0.3, rz, 0, 0, 0, 0.6),
+      boxGeo(0.18, 0.12, 0.08, rx + 0.42, hookY + 0.3, rz, 0, 0, 0, 0.6),
     ]),
     materials.timberCrimson,
     "祈愿架红木框架",
   );
+  colL.dispose();
+  colR.dispose();
 
-  // 顶部小青瓦挡雨檐
-  add(
-    mergeGeosSafe([
-      boxGeo(1.48, 0.06, 0.38, rx, hookY + 0.48, rz + 0.12, 0.28, 0, 0, 1.0),
-      boxGeo(1.48, 0.06, 0.38, rx, hookY + 0.48, rz - 0.12, -0.28, 0, 0, 1.0),
-    ]),
-    materials.roofTileGrey,
-    "祈愿架小青瓦檐",
-  );
+  // 顶部举折微弧小青瓦挡雨檐 + 屋脊瓦垄
+  const tileGeos: THREE.BufferGeometry[] = [
+    boxGeo(1.52, 0.045, 0.42, rx, hookY + 0.49, rz + 0.14, 0.3, 0, 0, 1.0),
+    boxGeo(1.52, 0.045, 0.42, rx, hookY + 0.49, rz - 0.14, -0.3, 0, 0, 1.0),
+  ];
+  for (let i = -3; i <= 3; i++) {
+    const barrel = new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6);
+    barrel.rotateX(Math.PI * 0.5 + 0.3);
+    barrel.translate(rx + i * 0.22, hookY + 0.515, rz + 0.14);
+    tileGeos.push(applyPlanarBoxUVs(barrel, 0.5));
+    barrel.dispose();
+
+    const barrelBack = new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6);
+    barrelBack.rotateX(Math.PI * 0.5 - 0.3);
+    barrelBack.translate(rx + i * 0.22, hookY + 0.515, rz - 0.14);
+    tileGeos.push(applyPlanarBoxUVs(barrelBack, 0.5));
+    barrelBack.dispose();
+  }
+  add(mergeGeosSafe(tileGeos), materials.roofTileGrey, "祈愿架小青瓦檐");
+  add(boxGeo(1.56, 0.07, 0.08, rx, hookY + 0.57, rz, 0, 0, 0, 0.7), materials.ridgeTrim, "祈愿架脊线");
 
   // 左右两侧两枚原有旧愿牌作为自然景物（中间区间留空给交互悬挂）
   for (const offsetX of [-0.38, 0.36]) {

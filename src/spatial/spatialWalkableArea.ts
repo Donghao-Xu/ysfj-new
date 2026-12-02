@@ -141,9 +141,12 @@ function resolveInsidePolygon(
  */
 export class SpatialWalkableArea {
   private readonly config: SpatialWalkableAreaConfig;
+  private dynamicRegionsBySlot = new Map<string, WalkableAreaRegion[]>();
+  private allRegions: WalkableAreaRegion[];
 
   constructor(config: SpatialWalkableAreaConfig) {
     this.config = config;
+    this.allRegions = [...config.regions];
   }
 
   public getOuterBounds() {
@@ -151,7 +154,23 @@ export class SpatialWalkableArea {
   }
 
   public getRegions() {
-    return this.config.regions;
+    return this.allRegions;
+  }
+
+  public setDynamicRegions(
+    slotId: string,
+    regions: WalkableAreaRegion[] | null,
+  ) {
+    if (!regions || regions.length === 0) {
+      this.dynamicRegionsBySlot.delete(slotId);
+    } else {
+      this.dynamicRegionsBySlot.set(slotId, [...regions]);
+    }
+    const merged: WalkableAreaRegion[] = [...this.config.regions];
+    for (const list of this.dynamicRegionsBySlot.values()) {
+      merged.push(...list);
+    }
+    this.allRegions = merged;
   }
 
   public resolveHorizontalPosition(
@@ -193,7 +212,7 @@ export class SpatialWalkableArea {
 
     let clampedByRegion = false;
     let activeRegionLabel: string | null = null;
-    const regions = this.config.regions;
+    const regions = this.allRegions;
 
     if (regions.length > 0) {
       let insideAny = false;
@@ -269,7 +288,7 @@ export class SpatialWalkableArea {
       },
     ];
 
-    for (const region of this.config.regions) {
+    for (const region of this.allRegions) {
       if (region.shape === "rect") {
         segments.push({
           label: region.label,

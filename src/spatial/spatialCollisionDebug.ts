@@ -10,6 +10,7 @@ import { SpatialWalkableArea } from "@/spatial/spatialWalkableArea";
 export type SpatialCollisionDebugHandle = {
   group: THREE.Group;
   setEnabled: (enabled: boolean) => void;
+  syncProxies: (proxies: CollisionProxy[]) => void;
   updateFromReport: (report: CollisionStepReport) => void;
   dispose: () => void;
 };
@@ -158,14 +159,31 @@ export function createSpatialCollisionDebugLayer(
   group.visible = false;
 
   const disposables: Array<{ dispose: () => void }> = [];
+  let proxyDisposables: Array<{ dispose: () => void }> = [];
   let enabled = false;
 
-  // 1. Collision Proxies
-  for (const proxy of config.proxies) {
-    const built = buildProxyVisual(proxy);
-    group.add(built.object);
-    disposables.push(...built.disposables);
-  }
+  // 1. Dynamic Collision Proxies Group
+  const proxyGroup = new THREE.Group();
+  proxyGroup.name = "spatial-collision-debug-proxies";
+  group.add(proxyGroup);
+
+  const syncProxies = (proxies: CollisionProxy[]) => {
+    while (proxyGroup.children.length > 0) {
+      proxyGroup.remove(proxyGroup.children[0]);
+    }
+    for (const d of proxyDisposables) {
+      d.dispose();
+    }
+    proxyDisposables = [];
+
+    for (const proxy of proxies) {
+      const built = buildProxyVisual(proxy);
+      proxyGroup.add(built.object);
+      proxyDisposables.push(...built.disposables);
+    }
+  };
+
+  syncProxies(config.proxies);
 
   // 2. Walkable Area & Spatial Bounds
   const walkableArea = new SpatialWalkableArea(config.walkableArea);
@@ -286,8 +304,13 @@ export function createSpatialCollisionDebugLayer(
       enabled = next;
       group.visible = next;
     },
+    syncProxies,
     updateFromReport,
     dispose: () => {
+      for (const d of proxyDisposables) {
+        d.dispose();
+      }
+      proxyDisposables = [];
       for (const d of disposables) {
         d.dispose();
       }

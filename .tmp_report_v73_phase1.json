@@ -1,0 +1,182 @@
+{
+  "testRunId": "v73-phase1-1796229119136",
+  "timestamp": "2026-12-02T16:32:49.814Z",
+  "phase": "phase1",
+  "overallStatus": "PASS",
+  "individualChecks": [
+    {
+      "id": "route_root",
+      "label": "/ 路由正常",
+      "status": "PASS",
+      "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=707",
+      "httpStatus": 200,
+      "title": "云上梵境 · 佛道双境数字沉浸世界"
+    },
+    {
+      "id": "route_temple_lab",
+      "label": "/temple-lab 路由正常",
+      "status": "PASS",
+      "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=21",
+      "httpStatus": 200,
+      "title": "云上梵境 · 佛道双境数字沉浸世界"
+    },
+    {
+      "id": "route_ai_temple_lab",
+      "label": "/ai-temple-lab 正常加载",
+      "status": "PASS",
+      "details": "HTTP 200, canvas=1280x579, title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室\"",
+      "httpStatus": 200,
+      "canvasRect": {
+        "width": 1280,
+        "height": 579
+      },
+      "title": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室"
+    },
+    {
+      "id": "v73_dual_display",
+      "label": "V7.3 双建筑模式正常显示",
+      "status": "PASS",
+      "details": "title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证\", statsBuildings=2, triangles=115,098, draw=102 calls / 103 geo · 56 tex, overviewBytes=828120",
+      "metrics": {
+        "fps": "1",
+        "frameMs": "1727.5 ms",
+        "objects": "10（GLB 0/0）",
+        "triangles": "115,098",
+        "drawResources": "102 calls / 103 geo · 56 tex",
+        "initLoadMs": "4914.1 ms / 5124.1 ms",
+        "zone": "双殿连通青石广场",
+        "surface": "主殿中轴石板御道",
+        "groundY": 0,
+        "x": -1.8,
+        "z": -6.2,
+        "buildingCountInStats": 2
+      },
+      "headerTitle": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+      "overviewBytes": 828120
+    },
+    {
+      "id": "main_hall_validation",
+      "label": "大雄宝殿规格校验通过",
+      "status": "PASS",
+      "details": "badge=\"7 项全通过\", dim=\"开间/面阔：12.60m\", failedRules=0",
+      "badge": "7 项全通过",
+      "mainDimSummary": "开间/面阔：12.60m",
+      "failedRules": 0
+    },
+    {
+      "id": "guanyin_hall_validation",
+      "label": "观音殿规格校验通过",
+      "status": "PASS",
+      "details": "badge=\"7 项全通过\", failedRules=0",
+      "badge": "7 项全通过",
+      "failedRules": 0
+    },
+    {
+      "id": "shared_coordinate_system",
+      "label": "两座建筑位于同一空间坐标系统",
+      "status": "PASS",
+      "details": "pose=(-1.8, -6.2) y=0m, mainMinY=0m, guanyinMinY=0m, pathNodes=双殿全景广场|大雄宝殿石阶前|大雄宝殿殿内|观音殿石阶前|观音殿前廊台基|观音殿殿内",
+      "mainBounds": {
+        "width": 17.78,
+        "height": 9.11,
+        "depth": 12.988,
+        "minY": 0
+      },
+      "guanyinBounds": {
+        "width": 11.732,
+        "height": 7.19,
+        "depth": 12.58,
+        "minY": 0
+      },
+      "pathNodes": [
+        "双殿全景广场",
+        "大雄宝殿石阶前",
+        "大雄宝殿殿内",
+        "观音殿石阶前",
+        "观音殿前廊台基",
+        "观音殿殿内"
+      ]
+    },
+    {
+      "id": "no_unreasonable_overlap",
+      "label": "两座建筑不存在不合理重叠",
+      "status": "PASS",
+      "details": "mainX=[-8.89, 8.89], guanyinEnvX=[13.21, 25.79], clearXGap=4.32m, overlapWarning=false",
+      "mainBoxXZ": {
+        "minX": -8.89,
+        "maxX": 8.89,
+        "minZ": -30.094,
+        "maxZ": -17.106
+      },
+      "guanyinEnvelopeXZ": {
+        "minX": 13.21,
+        "maxX": 25.79,
+        "minZ": -20.79,
+        "maxZ": -8.21
+      },
+      "xGapMeters": 4.32
+    },
+    {
+      "id": "collision_and_ground_registered",
+      "label": "碰撞代理和地面区域正确注册",
+      "status": "PASS",
+      "details": "zone=\"双殿连通青石广场\", surface=\"主殿中轴石板御道\", groundY=0m, debugToggle=\"碰撞代理网格可视化 隐藏 -> 碰撞代理网格可视化 显示\", mainGround=\"ΔY=0m (贴地正常)\", guanyinGround=\"ΔY=0m (贴地正常)\"",
+      "zone": "双殿连通青石广场",
+      "surface": "主殿中轴石板御道",
+      "groundY": 0,
+      "debugToggled": true,
+      "bothSlotsGrounded": true,
+      "hasSpecRules": true
+    },
+    {
+      "id": "guanyin_slot_ui",
+      "label": "观音殿资产插槽正常显示",
+      "status": "PASS",
+      "details": "source=\"V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）\", meshes=28, tris=10762, bounds={\"width\":11.732,\"height\":7.19,\"depth\":12.58,\"minY\":0}, grounding=\"ΔY=0m (贴地正常)\"",
+      "guanyinSlot": {
+        "sourceLabel": "V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）",
+        "meshCount": 28,
+        "triangles": 10762,
+        "materialCount": 12,
+        "worldBounds": {
+          "width": 11.732,
+          "height": 7.19,
+          "depth": 12.58,
+          "minY": 0
+        },
+        "grounding": "ΔY=0m (贴地正常)"
+      }
+    },
+    {
+      "id": "mobile_390x844_no_overflow",
+      "label": "390×844 移动端视口无横向溢出",
+      "status": "PASS",
+      "details": "scrollWidth=390, clientWidth=390, overflowX=false, canvas=390x540, headerRight=390, footerRight=390",
+      "mobileMetrics": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "overflowX": false,
+        "canvasW": 390,
+        "canvasH": 540,
+        "headerRight": 390,
+        "footerRight": 390
+      }
+    }
+  ],
+  "screenshots": [
+    ".tmp_shots/01_v73_plaza_overview.png",
+    ".tmp_shots/08_v73_mobile_viewport.png"
+  ],
+  "errors": [],
+  "duration": 50678,
+  "environment": {
+    "baseUrl": "http://localhost:3000",
+    "chromiumBinary": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+    "headlessGl": "angle-swiftshader",
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "desktopViewport": "1280x720 (overview) / 960x540 (lite checks)",
+    "mobileViewport": "390x844",
+    "qualityMode": "lite (for fast checks after overview screenshot)"
+  }
+}

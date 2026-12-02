@@ -4,6 +4,8 @@ export type AiTempleMaterialPool = {
   bluestone: THREE.MeshStandardMaterial;
   walkwayStone: THREE.MeshStandardMaterial;
   granite: THREE.MeshStandardMaterial;
+  stairStone: THREE.MeshStandardMaterial;
+  interiorFloor: THREE.MeshStandardMaterial;
   brickBase: THREE.MeshStandardMaterial;
   timberCrimson: THREE.MeshStandardMaterial;
   timberDark: THREE.MeshStandardMaterial;
@@ -15,6 +17,8 @@ export type AiTempleMaterialPool = {
   lanternGlow: THREE.MeshStandardMaterial;
   windowPaper: THREE.MeshStandardMaterial;
   plaqueFace: THREE.MeshStandardMaterial;
+  mainHallPlaqueFace: THREE.MeshStandardMaterial;
+  guanyinPlaqueFace: THREE.MeshStandardMaterial;
   outerGround: THREE.MeshStandardMaterial;
   distantMountain: THREE.MeshStandardMaterial;
   cypressBark: THREE.MeshStandardMaterial;
@@ -174,6 +178,53 @@ function buildNormalCanvasFromHeight(
 }
 
 /**
+ * 从连续高度场派生间隙环境光遮蔽贴图 (AO Map, NoColorSpace, uv1)
+ * 突出青砖灰缝、木纹裂隙、瓦垄沟壑与石板嵌缝的自遮蔽暗角
+ */
+function buildAoCanvasFromHeight(
+  heightField: Float32Array,
+  size: number,
+  minAo = 0.42,
+  wrap = true,
+): HTMLCanvasElement {
+  const aoSize = Math.min(256, size);
+  const step = size / aoSize;
+  const [canvas, ctx] = createCanvas(aoSize);
+  const img = ctx.createImageData(aoSize, aoSize);
+  const data = img.data;
+
+  for (let ay = 0; ay < aoSize; ay++) {
+    const y = Math.min(size - 1, Math.floor(ay * step));
+    const ym = wrap ? (y - 2 + size) % size : Math.max(0, y - 2);
+    const yp = wrap ? (y + 2) % size : Math.min(size - 1, y + 2);
+    for (let ax = 0; ax < aoSize; ax++) {
+      const x = Math.min(size - 1, Math.floor(ax * step));
+      const xm = wrap ? (x - 2 + size) % size : Math.max(0, x - 2);
+      const xp = wrap ? (x + 2) % size : Math.min(size - 1, x + 2);
+
+      const center = heightField[y * size + x];
+      const avg =
+        (heightField[ym * size + x] +
+          heightField[yp * size + x] +
+          heightField[y * size + xm] +
+          heightField[y * size + xp]) *
+        0.25;
+      // Cavity darkness when center sits lower than surrounding relief + direct height weighting
+      const cavity = Math.max(0, avg - center) * 1.65;
+      const ao = Math.max(minAo, Math.min(1.0, 0.58 + center * 0.44 - cavity));
+      const b = clampByte(ao * 255);
+      const idx = (ay * aoSize + ax) * 4;
+      data[idx] = b;
+      data[idx + 1] = b;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/**
  * 1. 青石板 / 御道条石 PBR 贴图组（Albedo + Normal + Roughness）
  */
 function buildFlagstonePbrMaps({
@@ -314,11 +365,15 @@ function buildFlagstonePbrMaps({
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, normalStrength, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.4, true);
+  const aoMap = finalizeTexture(aoCanvas, repeat, repeat, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, repeat, repeat, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, repeat, repeat, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, repeat, repeat, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -365,11 +420,138 @@ function buildGranitePbrMaps(maxAnisotropy: number) {
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 2.2, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.52, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
+  };
+}
+
+/**
+ * 2b. 大雄宝殿室内「御窑金砖」地面 PBR 贴图组（深青灰微泛暖泽、严丝合缝方砖与温润微光）
+ */
+function buildInteriorGoldBrickPbrMaps(maxAnisotropy: number) {
+  const size = 512;
+  const [albedoCanvas, actx] = createCanvas(size);
+  const [roughCanvas, rctx] = createCanvas(size);
+  const albedoImg = actx.createImageData(size, size);
+  const roughImg = rctx.createImageData(size, size);
+  const height = new Float32Array(size * size);
+
+  const tiles = 3;
+  const cell = size / tiles;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    const tr = Math.floor(y / cell);
+    const ly = y - tr * cell;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const tc = Math.floor(x / cell);
+      const lx = x - tc * cell;
+      const idx = y * size + x;
+      const pIdx = idx * 4;
+
+      const grain = fbmPeriodic(u, v, 14, 3, 353);
+      const polish = fbmPeriodic(u, v, 6, 2, 379);
+      const tileTone = hash2(tc, tr, 389);
+
+      const edgeDist = Math.min(lx, cell - lx, ly, cell - ly);
+      const inJoint = edgeDist <= 1.9;
+      const bevel = Math.min(1, Math.max(0, (edgeDist - 1.9) / 2.6));
+
+      if (inJoint) {
+        height[idx] = 0.16;
+        albedoImg.data[pIdx] = 36;
+        albedoImg.data[pIdx + 1] = 34;
+        albedoImg.data[pIdx + 2] = 32;
+        albedoImg.data[pIdx + 3] = 255;
+        roughImg.data[pIdx] = roughImg.data[pIdx + 1] = roughImg.data[pIdx + 2] = 225;
+        roughImg.data[pIdx + 3] = 255;
+      } else {
+        height[idx] = 0.58 + bevel * 0.3 + (grain - 0.5) * 0.08;
+        const base =
+          58 + (tileTone - 0.5) * 14 + (grain - 0.5) * 12 + (polish - 0.5) * 10;
+        const warmTint = (tileTone - 0.35) * 8;
+        albedoImg.data[pIdx] = clampByte((base + warmTint + 5) * (0.82 + bevel * 0.18));
+        albedoImg.data[pIdx + 1] = clampByte((base + warmTint * 0.55 + 2) * (0.82 + bevel * 0.18));
+        albedoImg.data[pIdx + 2] = clampByte((base - 1) * (0.82 + bevel * 0.18));
+        albedoImg.data[pIdx + 3] = 255;
+
+        const rVal = 0.38 + (1 - polish) * 0.16 + (1 - bevel) * 0.18;
+        const rb = clampByte(Math.max(0.28, Math.min(0.85, rVal)) * 255);
+        roughImg.data[pIdx] = roughImg.data[pIdx + 1] = roughImg.data[pIdx + 2] = rb;
+        roughImg.data[pIdx + 3] = 255;
+      }
+    }
+  }
+
+  actx.putImageData(albedoImg, 0, 0);
+  rctx.putImageData(roughImg, 0, 0);
+  const normalCanvas = buildNormalCanvasFromHeight(height, size, 1.55, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.48, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
+
+  return {
+    map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
+    normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
+  };
+}
+
+/**
+ * 2c. 殿前踏步斧剁防滑条石 PBR 贴图组（横向防滑斩斧纹，与须弥月台与青石地面清晰区分）
+ */
+function buildStairTreadStonePbrMaps(maxAnisotropy: number) {
+  const size = 512;
+  const [albedoCanvas, actx] = createCanvas(size);
+  const [roughCanvas, rctx] = createCanvas(size);
+  const albedoImg = actx.createImageData(size, size);
+  const roughImg = rctx.createImageData(size, size);
+  const height = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    const groove = Math.sin(v * Math.PI * 2 * 18) * 0.5 + 0.5;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const pIdx = idx * 4;
+      const grain = fbmPeriodic(u, v, 18, 3, 461);
+      const speck = hash2(x, y, 479);
+
+      height[idx] = 0.45 + groove * 0.34 + (grain - 0.5) * 0.16;
+      const base = 128 + groove * 16 + (grain - 0.5) * 20 + (speck - 0.5) * 14;
+      albedoImg.data[pIdx] = clampByte(base + 5);
+      albedoImg.data[pIdx + 1] = clampByte(base + 2);
+      albedoImg.data[pIdx + 2] = clampByte(base - 4);
+      albedoImg.data[pIdx + 3] = 255;
+
+      const rb = clampByte((0.72 + (1 - groove) * 0.16) * 255);
+      roughImg.data[pIdx] = roughImg.data[pIdx + 1] = roughImg.data[pIdx + 2] = rb;
+      roughImg.data[pIdx + 3] = 255;
+    }
+  }
+
+  actx.putImageData(albedoImg, 0, 0);
+  rctx.putImageData(roughImg, 0, 0);
+  const normalCanvas = buildNormalCanvasFromHeight(height, size, 2.4, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.5, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
+
+  return {
+    map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
+    normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -434,11 +616,15 @@ function buildBrickBasePbrMaps(maxAnisotropy: number) {
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 3.0, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.36, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -511,11 +697,15 @@ function buildTimberPbrMaps({
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 2.4, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.44, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -571,11 +761,15 @@ function buildPlasterPbrMaps(maxAnisotropy: number) {
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 1.8, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.58, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -642,11 +836,15 @@ function buildRoofTilePbrMaps(maxAnisotropy: number) {
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 3.2, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.34, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -689,11 +887,15 @@ function buildBronzePbrMaps(maxAnisotropy: number) {
   actx.putImageData(albedoImg, 0, 0);
   rctx.putImageData(roughImg, 0, 0);
   const normalCanvas = buildNormalCanvasFromHeight(height, size, 1.6, true);
+  const aoCanvas = buildAoCanvasFromHeight(height, size, 0.5, true);
+  const aoMap = finalizeTexture(aoCanvas, 1, 1, false, maxAnisotropy);
+  aoMap.channel = 1;
 
   return {
     map: finalizeTexture(albedoCanvas, 1, 1, true, maxAnisotropy),
     normalMap: finalizeTexture(normalCanvas, 1, 1, false, maxAnisotropy),
     roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, maxAnisotropy),
+    aoMap,
   };
 }
 
@@ -1006,9 +1208,12 @@ function buildPineNeedleCardTexture(maxAnisotropy: number): THREE.CanvasTexture 
 }
 
 /**
- * 11. 山门古刹漆金匾额贴图
+ * 11. 古刹漆金匾额贴图
  */
-function buildPlaqueTexture(maxAnisotropy: number) {
+function buildPlaqueTexture(
+  maxAnisotropy: number,
+  inscription = "禅 林 古 刹",
+) {
   const w = 1024;
   const h = 320;
   const [canvas, ctx] = createCanvas(w, h);
@@ -1049,7 +1254,7 @@ function buildPlaqueTexture(maxAnisotropy: number) {
   ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 4;
-  ctx.fillText("禅 林 古 刹", w * 0.5, h * 0.52);
+  ctx.fillText(inscription, w * 0.5, h * 0.52);
 
   return finalizeTexture(canvas, 1, 1, true, maxAnisotropy, true);
 }
@@ -1181,6 +1386,8 @@ export function createAiTempleMaterialPool(
   });
 
   const graniteMaps = buildGranitePbrMaps(maxAnisotropy);
+  const stairStoneMaps = buildStairTreadStonePbrMaps(maxAnisotropy);
+  const interiorFloorMaps = buildInteriorGoldBrickPbrMaps(maxAnisotropy);
   const brickMaps = buildBrickBasePbrMaps(maxAnisotropy);
   const timberCrimsonMaps = buildTimberPbrMaps({ isCrimson: true, maxAnisotropy });
   const timberDarkMaps = buildTimberPbrMaps({ isCrimson: false, maxAnisotropy });
@@ -1190,7 +1397,9 @@ export function createAiTempleMaterialPool(
   const barkMaps = buildCypressBarkPbrMaps(maxAnisotropy);
   const foliageTex = buildCypressFoliageCardTexture(maxAnisotropy);
   const grassTex = buildGrassTuftTexture(maxAnisotropy);
-  const plaqueTex = buildPlaqueTexture(maxAnisotropy);
+  const plaqueTex = buildPlaqueTexture(maxAnisotropy, "禅 林 古 刹");
+  const mainHallPlaqueTex = buildPlaqueTexture(maxAnisotropy, "大 雄 宝 殿");
+  const guanyinPlaqueTex = buildPlaqueTexture(maxAnisotropy, "观 音 宝 殿");
   const paperTex = buildWindowPaperTexture(maxAnisotropy);
   const outerEarthMaps = buildOuterEarthPbrMaps(maxAnisotropy);
   const bambooCulmTex = buildBambooCulmTexture(maxAnisotropy);
@@ -1203,11 +1412,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: bluestoneMaps.map,
     normalMap: bluestoneMaps.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(1.08, 1.08),
     roughnessMap: bluestoneMaps.roughnessMap,
+    aoMap: bluestoneMaps.aoMap,
+    aoMapIntensity: 0.65,
     roughness: 1.0,
     metalness: 0.03,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.68,
   });
 
   const walkwayStone = new THREE.MeshStandardMaterial({
@@ -1215,11 +1426,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: walkwayMaps.map,
     normalMap: walkwayMaps.normalMap,
-    normalScale: new THREE.Vector2(0.95, 0.95),
+    normalScale: new THREE.Vector2(0.98, 0.98),
     roughnessMap: walkwayMaps.roughnessMap,
+    aoMap: walkwayMaps.aoMap,
+    aoMapIntensity: 0.6,
     roughness: 1.0,
     metalness: 0.04,
-    envMapIntensity: 0.72,
+    envMapIntensity: 0.74,
   });
 
   const granite = new THREE.MeshStandardMaterial({
@@ -1227,11 +1440,41 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: graniteMaps.map,
     normalMap: graniteMaps.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: graniteMaps.roughnessMap,
+    aoMap: graniteMaps.aoMap,
+    aoMapIntensity: 0.55,
     roughness: 1.0,
     metalness: 0.04,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.68,
+  });
+
+  const stairStone = new THREE.MeshStandardMaterial({
+    name: "mat_stair_tread_stone",
+    color: 0xffffff,
+    map: stairStoneMaps.map,
+    normalMap: stairStoneMaps.normalMap,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughnessMap: stairStoneMaps.roughnessMap,
+    aoMap: stairStoneMaps.aoMap,
+    aoMapIntensity: 0.6,
+    roughness: 1.0,
+    metalness: 0.03,
+    envMapIntensity: 0.64,
+  });
+
+  const interiorFloor = new THREE.MeshStandardMaterial({
+    name: "mat_interior_gold_brick",
+    color: 0xffffff,
+    map: interiorFloorMaps.map,
+    normalMap: interiorFloorMaps.normalMap,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    roughnessMap: interiorFloorMaps.roughnessMap,
+    aoMap: interiorFloorMaps.aoMap,
+    aoMapIntensity: 0.62,
+    roughness: 0.92,
+    metalness: 0.06,
+    envMapIntensity: 0.92,
   });
 
   const brickBase = new THREE.MeshStandardMaterial({
@@ -1239,11 +1482,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: brickMaps.map,
     normalMap: brickMaps.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: brickMaps.roughnessMap,
+    aoMap: brickMaps.aoMap,
+    aoMapIntensity: 0.72,
     roughness: 1.0,
     metalness: 0.03,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.58,
   });
 
   const timberCrimson = new THREE.MeshStandardMaterial({
@@ -1251,11 +1496,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: timberCrimsonMaps.map,
     normalMap: timberCrimsonMaps.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.88, 0.88),
     roughnessMap: timberCrimsonMaps.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    envMapIntensity: 0.7,
+    aoMap: timberCrimsonMaps.aoMap,
+    aoMapIntensity: 0.62,
+    roughness: 0.92,
+    metalness: 0.05,
+    envMapIntensity: 0.78,
   });
 
   const timberDark = new THREE.MeshStandardMaterial({
@@ -1263,11 +1510,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: timberDarkMaps.map,
     normalMap: timberDarkMaps.normalMap,
-    normalScale: new THREE.Vector2(0.9, 0.9),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: timberDarkMaps.roughnessMap,
+    aoMap: timberDarkMaps.aoMap,
+    aoMapIntensity: 0.68,
     roughness: 1.0,
     metalness: 0.04,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.68,
   });
 
   const plasterOchre = new THREE.MeshStandardMaterial({
@@ -1275,8 +1524,10 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: plasterMaps.map,
     normalMap: plasterMaps.normalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
+    normalScale: new THREE.Vector2(0.78, 0.78),
     roughnessMap: plasterMaps.roughnessMap,
+    aoMap: plasterMaps.aoMap,
+    aoMapIntensity: 0.52,
     roughness: 1.0,
     metalness: 0.01,
     envMapIntensity: 0.55,
@@ -1287,11 +1538,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: roofMaps.map,
     normalMap: roofMaps.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.22, 1.22),
     roughnessMap: roofMaps.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.07,
-    envMapIntensity: 0.75,
+    aoMap: roofMaps.aoMap,
+    aoMapIntensity: 0.75,
+    roughness: 0.94,
+    metalness: 0.09,
+    envMapIntensity: 0.85,
   });
 
   const ridgeTrim = new THREE.MeshStandardMaterial({
@@ -1299,11 +1552,13 @@ export function createAiTempleMaterialPool(
     color: 0xd0d4da,
     map: roofMaps.map,
     normalMap: roofMaps.normalMap,
-    normalScale: new THREE.Vector2(0.7, 0.7),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: roofMaps.roughnessMap,
-    roughness: 0.88,
-    metalness: 0.1,
-    envMapIntensity: 0.75,
+    aoMap: roofMaps.aoMap,
+    aoMapIntensity: 0.65,
+    roughness: 0.86,
+    metalness: 0.11,
+    envMapIntensity: 0.82,
   });
 
   const bronze = new THREE.MeshStandardMaterial({
@@ -1311,11 +1566,13 @@ export function createAiTempleMaterialPool(
     color: 0xffffff,
     map: bronzeMaps.map,
     normalMap: bronzeMaps.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
+    normalScale: new THREE.Vector2(0.68, 0.68),
     roughnessMap: bronzeMaps.roughnessMap,
+    aoMap: bronzeMaps.aoMap,
+    aoMapIntensity: 0.6,
     roughness: 1.0,
     metalness: 0.82,
-    envMapIntensity: 1.05,
+    envMapIntensity: 1.08,
   });
 
   const gildedGold = new THREE.MeshStandardMaterial({
@@ -1351,6 +1608,24 @@ export function createAiTempleMaterialPool(
     name: "mat_plaque_face",
     color: 0xffffff,
     map: plaqueTex,
+    roughness: 0.45,
+    metalness: 0.28,
+    envMapIntensity: 0.9,
+  });
+
+  const mainHallPlaqueFace = new THREE.MeshStandardMaterial({
+    name: "mat_main_hall_plaque_face",
+    color: 0xffffff,
+    map: mainHallPlaqueTex,
+    roughness: 0.45,
+    metalness: 0.28,
+    envMapIntensity: 0.9,
+  });
+
+  const guanyinPlaqueFace = new THREE.MeshStandardMaterial({
+    name: "mat_guanyin_hall_plaque_face",
+    color: 0xffffff,
+    map: guanyinPlaqueTex,
     roughness: 0.45,
     metalness: 0.28,
     envMapIntensity: 0.9,
@@ -1476,36 +1751,55 @@ export function createAiTempleMaterialPool(
     bluestoneMaps.map,
     bluestoneMaps.normalMap,
     bluestoneMaps.roughnessMap,
+    bluestoneMaps.aoMap,
     walkwayMaps.map,
     walkwayMaps.normalMap,
     walkwayMaps.roughnessMap,
+    walkwayMaps.aoMap,
     graniteMaps.map,
     graniteMaps.normalMap,
     graniteMaps.roughnessMap,
+    graniteMaps.aoMap,
+    stairStoneMaps.map,
+    stairStoneMaps.normalMap,
+    stairStoneMaps.roughnessMap,
+    stairStoneMaps.aoMap,
+    interiorFloorMaps.map,
+    interiorFloorMaps.normalMap,
+    interiorFloorMaps.roughnessMap,
+    interiorFloorMaps.aoMap,
     brickMaps.map,
     brickMaps.normalMap,
     brickMaps.roughnessMap,
+    brickMaps.aoMap,
     timberCrimsonMaps.map,
     timberCrimsonMaps.normalMap,
     timberCrimsonMaps.roughnessMap,
+    timberCrimsonMaps.aoMap,
     timberDarkMaps.map,
     timberDarkMaps.normalMap,
     timberDarkMaps.roughnessMap,
+    timberDarkMaps.aoMap,
     plasterMaps.map,
     plasterMaps.normalMap,
     plasterMaps.roughnessMap,
+    plasterMaps.aoMap,
     roofMaps.map,
     roofMaps.normalMap,
     roofMaps.roughnessMap,
+    roofMaps.aoMap,
     bronzeMaps.map,
     bronzeMaps.normalMap,
     bronzeMaps.roughnessMap,
+    bronzeMaps.aoMap,
     barkMaps.map,
     barkMaps.normalMap,
     barkMaps.roughnessMap,
     foliageTex,
     grassTex,
     plaqueTex,
+    mainHallPlaqueTex,
+    guanyinPlaqueTex,
     paperTex,
     outerEarthMaps.map,
     outerEarthMaps.normalMap,
@@ -1520,6 +1814,8 @@ export function createAiTempleMaterialPool(
     bluestone,
     walkwayStone,
     granite,
+    stairStone,
+    interiorFloor,
     brickBase,
     timberCrimson,
     timberDark,
@@ -1531,6 +1827,8 @@ export function createAiTempleMaterialPool(
     lanternGlow,
     windowPaper,
     plaqueFace,
+    mainHallPlaqueFace,
+    guanyinPlaqueFace,
     outerGround,
     distantMountain,
     cypressBark,
@@ -1548,6 +1846,8 @@ export function createAiTempleMaterialPool(
     bluestone,
     walkwayStone,
     granite,
+    stairStone,
+    interiorFloor,
     brickBase,
     timberCrimson,
     timberDark,
@@ -1559,6 +1859,8 @@ export function createAiTempleMaterialPool(
     lanternGlow,
     windowPaper,
     plaqueFace,
+    mainHallPlaqueFace,
+    guanyinPlaqueFace,
     outerGround,
     distantMountain,
     cypressBark,
@@ -1591,6 +1893,8 @@ export function bindSharedMaterialsToGlb(
     mat_walkway_stone: pool.walkwayStone,
     mat_stone_granite: pool.granite,
     mat_stone_granite_trim: pool.granite,
+    mat_stair_tread_stone: pool.stairStone,
+    mat_interior_gold_brick: pool.interiorFloor,
     mat_brick_base: pool.brickBase,
     mat_timber_crimson: pool.timberCrimson,
     mat_timber_dark: pool.timberDark,
@@ -1602,6 +1906,8 @@ export function bindSharedMaterialsToGlb(
     mat_lantern_warm: pool.lanternGlow,
     mat_window_paper: pool.windowPaper,
     mat_plaque_face: pool.plaqueFace,
+    mat_main_hall_plaque_face: pool.mainHallPlaqueFace,
+    mat_guanyin_hall_plaque_face: pool.guanyinPlaqueFace,
     mat_cypress_bark: pool.cypressBark,
     mat_cypress_foliage_cards: pool.cypressFoliageCard,
     mat_cypress_foliage_deep: pool.cypressFoliageCard,
@@ -1613,6 +1919,15 @@ export function bindSharedMaterialsToGlb(
     if (!mesh.isMesh) return;
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
+
+    // Ensure uv1 exists whenever uv exists so height-derived aoMap (channel=1) samples cleanly
+    if (mesh.geometry && mesh.geometry.attributes.uv && !mesh.geometry.attributes.uv1) {
+      const uvAttr = mesh.geometry.attributes.uv;
+      mesh.geometry.setAttribute(
+        "uv1",
+        new THREE.BufferAttribute(new Float32Array(uvAttr.array as ArrayLike<number>), 2),
+      );
+    }
 
     const curMat = mesh.material;
     if (Array.isArray(curMat)) {

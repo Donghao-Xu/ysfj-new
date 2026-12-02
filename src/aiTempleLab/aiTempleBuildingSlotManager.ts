@@ -3,6 +3,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
+import type { ExternalSlotAdaptationReport } from "@/aiTempleLab/aiTempleExternalSlotAdapter";
 import type {
   AssetMaterialDiagnostic,
   AssetNormalizationReport,
@@ -59,6 +60,7 @@ export type BuildingSlotStatusSnapshot = {
   worldBounds: BuildingAssetBounds;
   materialDiagnostic?: AssetMaterialDiagnostic;
   normalizationReport?: AssetNormalizationReport;
+  adaptationReport?: ExternalSlotAdaptationReport;
 };
 
 export type BuildingSlotTargetDimensions = {

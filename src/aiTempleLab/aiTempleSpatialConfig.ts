@@ -5,13 +5,24 @@ import {
   AI_TEMPLE_COORDS,
   AI_TEMPLE_EXPANSION_HOOKS,
   AI_TEMPLE_PATH_NODES,
+  AI_TEMPLE_STANDALONE_V72_PATH_NODES,
+  AI_TEMPLE_STANDALONE_V72_ZONES,
   AI_TEMPLE_ZONES,
+  buildStandaloneMainHallCollisionConfig,
   buildV6TempleCollisionConfig,
   type AiTempleConnectionSpec,
   type AiTempleSceneExpansionHook,
   type AiTempleZoneSpec,
 } from "@/aiTempleLab/aiTempleSpatialZones";
 import { getRegistryEntryById } from "@/aiTempleLab/assets/aiTempleAssetRegistry";
+
+import {
+  AI_TEMPLE_DUAL_V73_PATH_NODES,
+  AI_TEMPLE_DUAL_V73_ZONES,
+  buildDualHallsV73CollisionConfig,
+  GUANYIN_HALL_STATIC_PROXY_IDS,
+  GUANYIN_HALL_V73_PLACEMENT,
+} from "@/aiTempleLab/v73DualHallLayout";
 
 export type AiTempleGlbModuleSpec = {
   id: string;
@@ -25,12 +36,12 @@ export type AiTempleGlbModuleSpec = {
   sourceNote: string;
 };
 
-export type AiTempleBuildingSlotId = "shanmen-gate" | "main-hall";
+export type AiTempleBuildingSlotId = "shanmen-gate" | "main-hall" | "guanyin-hall";
 
 export type AiTempleBuildingSlotSpec = {
   slotId: AiTempleBuildingSlotId;
   label: string;
-  role: "primary-building-slot" | "main-hall-slot";
+  role: "primary-building-slot" | "main-hall-slot" | "secondary-hall-slot";
   anchorPosition: [number, number, number];
   anchorRotationYDeg: number;
   targetFootprint: {
@@ -92,13 +103,48 @@ const regShanmen = getRegistryEntryById("shanmen-gate");
 const regMainHall = getRegistryEntryById("main-hall");
 const regAncientTree = getRegistryEntryById("ancient-tree");
 const regLantern = getRegistryEntryById("stone-lantern-plaza-w");
-const regCenser = getRegistryEntryById("bronze-censer");
+
+const MAIN_HALL_SLOT_SPEC: AiTempleBuildingSlotSpec = {
+  slotId: "main-hall",
+  label: "大雄宝殿高精度主殿替换插槽",
+  role: "main-hall-slot",
+  anchorPosition: [...(regMainHall?.anchorPosition ?? AI_TEMPLE_COORDS.mainHallAnchor)],
+  anchorRotationYDeg: regMainHall?.rotationDeg[1] ?? 0,
+  targetFootprint: {
+    ...(regMainHall?.boundingBoxSize ?? { width: 13.6, height: 8.6, depth: 7.6 }),
+  },
+  doorwayClearance: {
+    width: 4.2,
+    height: 3.35,
+    centerX: 0,
+    centerZ: -20.22,
+  },
+  placeholderUrl: regMainHall?.filePath ?? null,
+  placeholderNote:
+    "V7.2 参数化实体结构基准：自带须弥台基、四级踏步、重檐歇山举折屋面、五开间前廊柱、室内承重金柱、抬梁桁檩、天花格栅与 12.24×6.58m 贯通内殿地面。",
+  collisionProxyIds: [
+    ...(regMainHall?.collisionProxyIds ?? [
+      "ai-main-hall-wall-west",
+      "ai-main-hall-wall-east",
+      "ai-main-hall-front-wing-west",
+      "ai-main-hall-front-wing-east",
+      "ai-main-hall-back-wall",
+    ]),
+  ],
+  requiredArchitecturalDetails: [
+    "重檐歇山屋顶结构、举折曲面、筒瓦合批与正脊鸱吻",
+    "须弥月台（Y=0.60m）与四级可踏行石阶（0.15m×0.45m）",
+    "中央敞开中门（净宽 4.20m，净高 3.35m）",
+    "前檐廊柱列（Z=-19.65）、前墙檐柱与室内承重金柱",
+    "完整内殿空间（X∈[-6.09,+6.09], Z∈[-26.77,-20.22]）含抬梁构架、佛座、供案与长明灯台",
+  ],
+};
 
 export const AI_TEMPLE_LAB_SCENE_SPEC: AiTempleLabSceneSpec = {
   id: "ai-temple-complex-v6-3",
-  title: "云上梵境 V6.3 · 真实寺院建筑资产接入与替换架构实验室",
+  title: "云上梵境 V7.0 · 真实寺院建筑生成与沉浸式空间系统",
   subtitle:
-    "标准化 3D 资产注册表 · 山门 GLB/回退双轨验证 · 材质贴图审计与 6 阶段全院替换架构",
+    "清代官式大木作与抬梁举折引擎 · 多通道 PBR/AO 材质 · 筒瓦合批与 LOD 漫游体系",
   initialPose: {
     position: [0, 1.62, 15.2],
     yawDeg: 0,
@@ -143,40 +189,7 @@ export const AI_TEMPLE_LAB_SCENE_SPEC: AiTempleLabSceneSpec = {
         "与 X∈[-1.38,+1.38] 门洞及两侧墙体碰撞代理对齐",
       ],
     },
-    {
-      slotId: "main-hall",
-      label: "大雄宝殿高精度主殿替换插槽",
-      role: "main-hall-slot",
-      anchorPosition: [...(regMainHall?.anchorPosition ?? AI_TEMPLE_COORDS.mainHallAnchor)],
-      anchorRotationYDeg: regMainHall?.rotationDeg[1] ?? 0,
-      targetFootprint: {
-        ...(regMainHall?.boundingBoxSize ?? { width: 13.6, height: 8.6, depth: 7.6 }),
-      },
-      doorwayClearance: {
-        width: 4.2,
-        height: 3.4,
-        centerX: 0,
-        centerZ: -20.2,
-      },
-      placeholderUrl: regMainHall?.filePath ?? null,
-      placeholderNote:
-        "第四阶段替换目标：当前为分部件组合大雄宝殿基准架构（可穿门入殿，内坛地面、佛像、供案与长明灯台解耦独立），支持随时替换外部高精度主殿 GLB。",
-      collisionProxyIds: [
-        ...(regMainHall?.collisionProxyIds ?? [
-          "ai-main-hall-wall-west",
-          "ai-main-hall-wall-east",
-          "ai-main-hall-front-wing-west",
-          "ai-main-hall-front-wing-east",
-          "ai-main-hall-back-wall",
-        ]),
-      ],
-      requiredArchitecturalDetails: [
-        "重檐歇山或庑殿屋顶结构与正脊鸱吻",
-        "须弥月台（Y=0.60m）与中央敞开中门（净宽 >= 4.0m）",
-        "前檐廊柱列（Z≈-19.65）与雕花格扇",
-        "完整内殿空间（X∈[-4.6,+4.6], Z∈[-26.2,-20.2]）预留供案与佛座空间",
-      ],
-    },
+    MAIN_HALL_SLOT_SPEC,
   ],
   glbModules: [
     {
@@ -283,3 +296,163 @@ export const AI_TEMPLE_LAB_SCENE_SPEC: AiTempleLabSceneSpec = {
   pathNodes: AI_TEMPLE_PATH_NODES,
   collisionConfig: buildV6TempleCollisionConfig(),
 };
+
+/**
+ * V7.2 单体佛寺建筑空间验证场景配置（仅大雄宝殿单体 + 户外石坪广场 + 四级石阶 + 完整内殿空间）
+ */
+export const AI_TEMPLE_STANDALONE_V72_SCENE_SPEC: AiTempleLabSceneSpec = {
+  id: "v72-single-main-hall",
+  title: "云上梵境 V7.2 · 大雄宝殿单体真实结构与连续漫游验证",
+  subtitle:
+    "单体建筑参数化协调 · 须弥台基与四级踏步 · 室内金柱抬梁与内外一体连续漫游",
+  initialPose: {
+    position: [0, 1.62, -9.2],
+    yawDeg: 0,
+    pitchDeg: 4.5,
+  },
+  cameraFov: 60,
+  defaultSpeed: 2.2,
+  minSpeed: 0.6,
+  maxSpeed: 5.0,
+  zones: AI_TEMPLE_STANDALONE_V72_ZONES,
+  connections: [
+    {
+      id: "v72-plaza-to-stairs",
+      fromZoneId: "zone-v72-outer-plaza",
+      toZoneId: "zone-v72-stairs",
+      passageType: "staircase",
+      minClearWidthMeters: 4.8,
+    },
+    {
+      id: "v72-stairs-to-terrace",
+      fromZoneId: "zone-v72-stairs",
+      toZoneId: "zone-main-terrace",
+      passageType: "staircase",
+      minClearWidthMeters: 4.8,
+    },
+    {
+      id: "v72-terrace-to-interior",
+      fromZoneId: "zone-main-terrace",
+      toZoneId: "zone-main-hall-interior",
+      passageType: "gate",
+      minClearWidthMeters: 4.2,
+    },
+  ],
+  expansionHooks: [],
+  buildingSlots: [
+    {
+      ...MAIN_HALL_SLOT_SPEC,
+      anchorPosition: [0, 0, AI_TEMPLE_COORDS.mainHallAnchor[2]],
+      targetFootprint: { width: 17.6, height: 8.35, depth: 12.0 },
+    },
+  ],
+  glbModules: [],
+  pathNodes: AI_TEMPLE_STANDALONE_V72_PATH_NODES,
+  collisionConfig: buildStandaloneMainHallCollisionConfig(),
+};
+
+export const GUANYIN_HALL_SLOT_SPEC: AiTempleBuildingSlotSpec = {
+  slotId: "guanyin-hall",
+  label: "观音殿独立三开间建筑插槽",
+  role: "secondary-hall-slot",
+  anchorPosition: [...GUANYIN_HALL_V73_PLACEMENT.anchorPosition],
+  anchorRotationYDeg: GUANYIN_HALL_V73_PLACEMENT.anchorRotationYDeg,
+  targetFootprint: { width: 12.4, height: 6.6, depth: 11.2 },
+  doorwayClearance: {
+    width: 2.6,
+    height: 2.85,
+    centerX: 16.3,
+    centerZ: -14.5,
+  },
+  placeholderUrl: null,
+  placeholderNote:
+    "V7.3 观音殿独立参数化引擎（3开间单檐歇山 · 0.42m 台基与三级石阶 · 深 1.40m 前廊 · 独立朝向 -90° 面向中轴广场），支持替换为外部 GLB。",
+  collisionProxyIds: [...GUANYIN_HALL_STATIC_PROXY_IDS],
+  requiredArchitecturalDetails: [
+    "单檐歇山屋顶、举折曲面、筒瓦合批与正脊宝顶",
+    "0.42m 花岗岩台基与 3 级可踏石阶（0.14m×0.42m）",
+    "中央敞开中门（净宽 2.60m，净高 2.85m）与「观音宝殿」漆金匾额",
+    "1.40m 敞开前廊柱列、前后雕花格窗与室内双金柱抬梁木构",
+    "独立观音立像、莲座、紫檀供案与 9.44×6.04m 可行走内殿",
+  ],
+};
+
+/**
+ * V7.3 多建筑组合空间验证场景配置：
+ * - 完整保留 V7.2 大雄宝殿冻结基准（坐北朝南，重檐歇山五开间）
+ * - 组合接入独立规格的观音殿（坐东朝西 -90°，单檐歇山三开间，含独立内殿、台基、三级石阶与圣像供案）
+ */
+export const AI_TEMPLE_DUAL_V73_SCENE_SPEC: AiTempleLabSceneSpec = {
+  id: "v73-dual-halls",
+  title: "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+  subtitle:
+    "大雄宝殿 V7.2（五开间重檐歇山） × 观音殿 V7.3（三开间单檐歇山 -90°朝向） · 统一广场无缝连贯漫游",
+  initialPose: {
+    position: [-1.8, 1.62, -6.2],
+    yawDeg: -24,
+    pitchDeg: 3.5,
+  },
+  cameraFov: 60,
+  defaultSpeed: 2.2,
+  minSpeed: 0.6,
+  maxSpeed: 5.0,
+  zones: AI_TEMPLE_DUAL_V73_ZONES,
+  connections: [
+    {
+      id: "v73-plaza-to-main-stairs",
+      fromZoneId: "zone-v73-central-courtyard",
+      toZoneId: "zone-v72-stairs",
+      passageType: "staircase",
+      minClearWidthMeters: 4.8,
+    },
+    {
+      id: "v73-main-stairs-to-terrace",
+      fromZoneId: "zone-v72-stairs",
+      toZoneId: "zone-main-terrace",
+      passageType: "staircase",
+      minClearWidthMeters: 4.8,
+    },
+    {
+      id: "v73-main-terrace-to-interior",
+      fromZoneId: "zone-main-terrace",
+      toZoneId: "zone-main-hall-interior",
+      passageType: "gate",
+      minClearWidthMeters: 4.2,
+    },
+    {
+      id: "v73-plaza-to-guanyin-stairs",
+      fromZoneId: "zone-v73-central-courtyard",
+      toZoneId: "zone-v73-guanyin-stairs",
+      passageType: "staircase",
+      minClearWidthMeters: 3.4,
+    },
+    {
+      id: "v73-guanyin-stairs-to-terrace",
+      fromZoneId: "zone-v73-guanyin-stairs",
+      toZoneId: "zone-v73-guanyin-terrace",
+      passageType: "staircase",
+      minClearWidthMeters: 3.4,
+    },
+    {
+      id: "v73-guanyin-terrace-to-interior",
+      fromZoneId: "zone-v73-guanyin-terrace",
+      toZoneId: "zone-guanyin-hall-interior",
+      passageType: "gate",
+      minClearWidthMeters: 2.6,
+    },
+  ],
+  expansionHooks: [],
+  buildingSlots: [
+    {
+      ...MAIN_HALL_SLOT_SPEC,
+      anchorPosition: [0, 0, AI_TEMPLE_COORDS.mainHallAnchor[2]],
+      targetFootprint: { width: 17.6, height: 8.35, depth: 12.0 },
+    },
+    GUANYIN_HALL_SLOT_SPEC,
+  ],
+  glbModules: [],
+  pathNodes: AI_TEMPLE_DUAL_V73_PATH_NODES,
+  collisionConfig: buildDualHallsV73CollisionConfig(),
+};
+
+

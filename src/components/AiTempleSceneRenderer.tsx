@@ -41,7 +41,16 @@ import {
   type AiTempleBuildingSlotId,
   type AiTempleLabSceneSpec,
 } from "@/aiTempleLab/aiTempleSpatialConfig";
-import { AI_TEMPLE_ZONES } from "@/aiTempleLab/aiTempleSpatialZones";
+import {
+  buildMainHallStandaloneV72Spec,
+  MAIN_HALL_V7_SPEC,
+  validateTempleBuildingSpec,
+} from "@/aiTempleLab/architecture/templeArchitectureRules";
+import { GUANYIN_HALL_V73_PLACEMENT } from "@/aiTempleLab/v73DualHallLayout";
+import type {
+  BuiltTempleArchitectureStats,
+  SpecValidationSummary,
+} from "@/aiTempleLab/architecture/templeArchitectureTypes";
 import { AI_TEMPLE_ASSET_ROLLOUT_PLAN } from "@/aiTempleLab/assets/aiTempleAssetRegistry";
 import type {
   AssetLoaderCacheStats,
@@ -98,6 +107,7 @@ export type AiTempleRenderMetrics = {
   glbReports: GlbModuleLoadReport[];
   shanmenSlot: BuildingSlotStatusSnapshot;
   mainHallSlot: BuildingSlotStatusSnapshot;
+  guanyinHallSlot?: BuildingSlotStatusSnapshot;
   assetRegistryDiagnostics: TempleAssetRuntimeDiagnostics[];
   assetCacheStats: AssetLoaderCacheStats;
   assetRolloutPlan: TempleAssetRolloutPhase[];
@@ -110,12 +120,19 @@ export type AiTempleRenderMetrics = {
   customModelTriangles: number;
   customModelMaterials: number;
   customModelTextures: number;
+  hideOriginalSanctuaryForExternal: boolean;
+  mainHallSanctuaryVisible: boolean;
   renderModeLabel: string;
   renderWidth: number;
   renderHeight: number;
   renderPixelRatio: number;
   lodEnabled: boolean;
   shadowsEnabled: boolean;
+  initElapsedMs: number;
+  sceneLoadElapsedMs: number;
+  architectureStats: BuiltTempleArchitectureStats[];
+  mainHallValidation: SpecValidationSummary;
+  guanyinHallValidation?: SpecValidationSummary;
   pose: SpatialCameraPose;
   currentZoneLabel: string;
   nearbyInteraction: NearbyInteractionMatch | null;
@@ -176,6 +193,7 @@ export type AiTempleSceneRendererHandle = {
   updateShanmenTransform: (
     patch: Partial<BuildingSlotTransform>,
   ) => BuildingSlotStatusSnapshot;
+  setHideOriginalSanctuaryForExternal: (hide: boolean) => void;
 };
 
 type Props = {
@@ -206,8 +224,13 @@ const _customCenter = new THREE.Vector3();
 const _ndcPointer = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
 
-function resolveZoneLabel(x: number, z: number): string {
-  for (const zone of AI_TEMPLE_ZONES) {
+function resolveZoneLabel(
+  x: number,
+  z: number,
+  zones: AiTempleLabSceneSpec["zones"],
+  sceneId?: string,
+): string {
+  for (const zone of zones) {
     if (
       x >= zone.bounds.minX &&
       x <= zone.bounds.maxX &&
@@ -217,7 +240,8 @@ function resolveZoneLabel(x: number, z: number): string {
       return zone.label;
     }
   }
-  return "寺院中轴区";
+  if (sceneId === "v73-dual-halls") return "双殿连通青石广场";
+  return zones.length <= 4 ? "大雄宝殿验证场域" : "寺院中轴区";
 }
 
 const MODE_LABELS: Record<AiTempleRenderQualityMode, string> = {
@@ -444,7 +468,7 @@ export const AiTempleSceneRenderer = forwardRef<
         from,
         to: {
           id: "ai-reset-pose",
-          label: "山门起点",
+          label: specRef.current.pathNodes[0]?.label ?? "初始起点",
           role: "entrance",
           position: [...report.eyePosition],
           yawDeg: init.yawDeg,
@@ -619,14 +643,39 @@ export const AiTempleSceneRenderer = forwardRef<
         forceMetricsEmitRef.current();
         return snap;
       },
+      setHideOriginalSanctuaryForExternal: (hide) => {
+        if (!builtEnvRef.current) return;
+        builtEnvRef.current.setHideOriginalSanctuaryForExternal(hide);
+        forceMetricsEmitRef.current();
+      },
     }),
     [],
   );
 
-  // Initialize isolated Three.js PBR WebGLRenderer once per mount
+  // Initialize isolated Three.js PBR WebGLRenderer and rebuild cleanly on scene mode change
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
+
+    travelRef.current = null;
+    verticalTrimOffsetRef.current = 0;
+    smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
+    boundaryNoticeRef.current = null;
+
+    const sceneEffectStartMs = performance.now();
+    let initElapsedMs = 0;
+    let sceneLoadElapsedMs = 0;
+
+    const isStandaloneV72 = specRef.current.id === "v72-single-main-hall";
+    const isDualV73 = specRef.current.id === "v73-dual-halls";
+    const mainHallValidation = validateTempleBuildingSpec(
+      isStandaloneV72 || isDualV73
+        ? buildMainHallStandaloneV72Spec()
+        : MAIN_HALL_V7_SPEC,
+    );
+    const guanyinHallValidation = isDualV73
+      ? validateTempleBuildingSpec(GUANYIN_HALL_V73_PLACEMENT.spec)
+      : undefined;
 
     const caps = probeSpatialWebCapabilities();
     capabilitiesRef.current = caps;
@@ -657,9 +706,13 @@ export const AiTempleSceneRenderer = forwardRef<
       return;
     }
 
+    const initDevice = collectSpatialDeviceSnapshot();
+    const maxDesktopPr = initDevice.isLikelyMobile ? 1.5 : 2.0;
+    const initBalancedPr = initDevice.isLikelyMobile ? 1.25 : 1.5;
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 0.96;
     renderer.shadowMap.enabled = !caps.isSoftwareGl && shadowsEnabledRef.current;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setPixelRatio(
@@ -668,8 +721,8 @@ export const AiTempleSceneRenderer = forwardRef<
         : qualityModeRef.current === "lite"
           ? 0.9
           : qualityModeRef.current === "high"
-            ? Math.min(window.devicePixelRatio || 1, 2.0)
-            : Math.min(window.devicePixelRatio || 1, 1.5),
+            ? Math.min(window.devicePixelRatio || 1, maxDesktopPr)
+            : Math.min(window.devicePixelRatio || 1, initBalancedPr),
     );
     renderer.setSize(initW, initH);
     renderer.domElement.style.display = "block";
@@ -733,6 +786,7 @@ export const AiTempleSceneRenderer = forwardRef<
     const outdoorEnv = createOutdoorEnvironmentScene();
     const envTex = pmremGenerator.fromScene(outdoorEnv.scene, 0.035).texture;
     scene.environment = envTex;
+    scene.environmentIntensity = 0.85;
     outdoorEnv.dispose();
     pmremGenerator.dispose();
 
@@ -750,20 +804,33 @@ export const AiTempleSceneRenderer = forwardRef<
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xffe7c2, 2.15);
-    sun.position.set(16, 26, 12);
-    sun.target.position.set(0, 0, -5);
+    if (isDualV73) {
+      sun.position.set(14, 28, -4);
+      sun.target.position.set(8, 0, -19);
+    } else if (isStandaloneV72) {
+      sun.position.set(14, 24, -4);
+      sun.target.position.set(0, 0, -22);
+    } else {
+      sun.position.set(16, 26, 12);
+      sun.target.position.set(0, 0, -5);
+    }
     scene.add(sun.target);
     sun.castShadow = !caps.isSoftwareGl && shadowsEnabledRef.current;
-    sun.shadow.mapSize.set(
-      qualityModeRef.current === "lite" ? 1024 : 2048,
-      qualityModeRef.current === "lite" ? 1024 : 2048,
-    );
+    const initShadowRes =
+      qualityModeRef.current === "lite"
+        ? 1024
+        : qualityModeRef.current === "high" && !initDevice.isLikelyMobile
+          ? 2048
+          : 1536;
+    sun.shadow.mapSize.set(initShadowRes, initShadowRes);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 88;
-    sun.shadow.camera.left = -22;
-    sun.shadow.camera.right = 22;
-    sun.shadow.camera.top = 28;
-    sun.shadow.camera.bottom = -28;
+    sun.shadow.camera.far = isDualV73 ? 82 : isStandaloneV72 ? 68 : 88;
+    const frustumHalf = isDualV73 ? 24 : isStandaloneV72 ? 18 : 22;
+    const frustumDepthHalf = isDualV73 ? 22 : isStandaloneV72 ? 18 : 28;
+    sun.shadow.camera.left = -frustumHalf;
+    sun.shadow.camera.right = frustumHalf;
+    sun.shadow.camera.top = frustumDepthHalf;
+    sun.shadow.camera.bottom = -frustumDepthHalf;
     sun.shadow.bias = -0.00024;
     sun.shadow.normalBias = 0.018;
     sun.shadow.radius = 2.2;
@@ -852,7 +919,9 @@ export const AiTempleSceneRenderer = forwardRef<
           performResetPoseRef.current();
         },
         onInteractKey: () => {
-          const near = findNearestTempleInteraction(poseRef.current);
+          const near = findNearestTempleInteraction(poseRef.current, {
+            includeInterior: interactionCtrl.isInteriorRitualsEnabled(),
+          });
           if (!near) return false;
           travelRef.current = null;
           const res = interactionCtrl.trigger(near.anchor.id, {
@@ -915,43 +984,58 @@ export const AiTempleSceneRenderer = forwardRef<
     const loadAbort = new AbortController();
     let disposed = false;
 
+    const hasShanmenSlot = specRef.current.buildingSlots.some(
+      (s) => s.slotId === "shanmen-gate",
+    );
+
     callbacksRef.current.onStatusChange({
       state: "loading",
       progressPct: 10,
-      message: "正在初始化山门 AI 实景 PBR 皮肤贴图与加载 GLB 建筑模块…",
+      message: isDualV73
+        ? "正在构建 V7.3 大雄宝殿与观音殿双建筑空间组合验证场景…"
+        : isStandaloneV72
+          ? "正在构建 V7.2 单体大雄宝殿实体结构与空间验证环境…"
+          : "正在初始化山门 AI 实景 PBR 皮肤贴图与加载 GLB 建筑模块…",
     });
 
+    initElapsedMs = Number((performance.now() - sceneEffectStartMs).toFixed(1));
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    const aiSkinPromise = createShanmenAiSkinPool({
-      basePool: materialPool,
-      maxAnisotropy: maxAniso,
-      signal: loadAbort.signal,
-    })
-      .then((skinPool) => {
-        if (disposed || loadAbort.signal.aborted) {
-          skinPool.dispose();
-          return null;
-        }
-        shanmenSkinPoolRef.current = skinPool;
-        shanmenSkinStatusRef.current = { state: "ready", error: null };
-        if (builtEnvRef.current) {
-          builtEnvRef.current.setShanmenSkin(shanmenSkinModeRef.current, skinPool);
-          if (!caps.isSoftwareGl) {
-            renderer.compile(scene, camera);
-          }
-          forceMetricsEmitRef.current();
-        }
-        return skinPool;
-      })
-      .catch((err) => {
-        if (disposed || loadAbort.signal.aborted) return null;
-        const msg = err instanceof Error ? err.message : "山门 AI 实景皮肤初始化失败";
-        console.warn("Shanmen AI skin load warning:", err);
-        shanmenSkinStatusRef.current = { state: "error", error: msg };
-        forceMetricsEmitRef.current();
-        return null;
-      });
+    const aiSkinPromise = hasShanmenSlot
+      ? createShanmenAiSkinPool({
+          basePool: materialPool,
+          maxAnisotropy: maxAniso,
+          signal: loadAbort.signal,
+        })
+          .then((skinPool) => {
+            if (disposed || loadAbort.signal.aborted) {
+              skinPool.dispose();
+              return null;
+            }
+            shanmenSkinPoolRef.current = skinPool;
+            shanmenSkinStatusRef.current = { state: "ready", error: null };
+            if (builtEnvRef.current) {
+              builtEnvRef.current.setShanmenSkin(shanmenSkinModeRef.current, skinPool);
+              if (!caps.isSoftwareGl) {
+                try {
+                  renderer.compile(scene, camera);
+                } catch (compileErr) {
+                  console.warn("Shanmen AI skin shader compile warning:", compileErr);
+                }
+              }
+              forceMetricsEmitRef.current();
+            }
+            return skinPool;
+          })
+          .catch((err) => {
+            if (disposed || loadAbort.signal.aborted) return null;
+            const msg = err instanceof Error ? err.message : "山门 AI 实景皮肤初始化失败";
+            console.warn("Shanmen AI skin load warning:", err);
+            shanmenSkinStatusRef.current = { state: "error", error: msg };
+            forceMetricsEmitRef.current();
+            return null;
+          })
+      : Promise.resolve(null);
 
     void buildAiTempleExperimentScene({
       sceneSpec: specRef.current,
@@ -965,6 +1049,18 @@ export const AiTempleSceneRenderer = forwardRef<
         if (!disposed) {
           collisionSystem.getGroundDetector().setFloorMeshes(meshes);
         }
+      },
+      onSlotCollisionChange: (slotId, override) => {
+        if (disposed) return;
+        collisionSystem.setSlotCollisionOverride(slotId, override);
+        collisionDebugRef.current?.syncProxies(collisionSystem.getActiveProxies());
+        if (debugCollisionRef.current && collisionDebugRef.current) {
+          collisionDebugRef.current.updateFromReport(collisionReportRef.current);
+        }
+      },
+      onMainHallSanctuaryChange: (visible) => {
+        if (disposed) return;
+        interactionCtrl.setInteriorRitualsEnabled(visible);
       },
       signal: loadAbort.signal,
       onProgress: (done, total, msg) => {
@@ -999,7 +1095,11 @@ export const AiTempleSceneRenderer = forwardRef<
           .setFloorMeshes(built.walkableFloorMeshes);
 
         if (!caps.isSoftwareGl) {
-          renderer.compile(scene, camera);
+          try {
+            renderer.compile(scene, camera);
+          } catch (compileErr) {
+            console.warn("Initial scene shader compile warning:", compileErr);
+          }
         }
 
         // Snap initial ground height cleanly against real floor mesh raycast
@@ -1015,6 +1115,9 @@ export const AiTempleSceneRenderer = forwardRef<
           y: snapInit.eyePosition[1],
           z: snapInit.eyePosition[2],
         };
+        sceneLoadElapsedMs = Number(
+          (performance.now() - sceneEffectStartMs).toFixed(1),
+        );
 
         callbacksRef.current.onStatusChange({ state: "ready" });
       })
@@ -1271,6 +1374,10 @@ export const AiTempleSceneRenderer = forwardRef<
           mainHallSlot:
             built?.getSlotStatus("main-hall") ??
             makeFallbackSlot("main-hall", "大雄宝殿高精度主殿替换插槽"),
+          guanyinHallSlot: isDualV73
+            ? built?.getSlotStatus("guanyin-hall") ??
+              makeFallbackSlot("guanyin-hall", "观音殿高精度偏殿替换插槽")
+            : undefined,
           assetRegistryDiagnostics: built?.getAssetDiagnostics() ?? [],
           assetCacheStats: built?.getAssetCacheStats() ?? {
             cachedUrlCount: 0,
@@ -1293,6 +1400,10 @@ export const AiTempleSceneRenderer = forwardRef<
           customModelTriangles: customModelMetaRef.current.triangles,
           customModelMaterials: customModelMetaRef.current.materials,
           customModelTextures: customModelMetaRef.current.textures,
+          hideOriginalSanctuaryForExternal:
+            built?.getHideOriginalSanctuaryForExternal() ?? true,
+          mainHallSanctuaryVisible:
+            built?.isMainHallSanctuaryVisible() ?? true,
           renderModeLabel: caps.isSoftwareGl
             ? "软件兼容模式（Software WebGL）"
             : MODE_LABELS[qualityModeRef.current],
@@ -1304,9 +1415,21 @@ export const AiTempleSceneRenderer = forwardRef<
             !caps.isSoftwareGl &&
             shadowsEnabledRef.current &&
             qualityModeRef.current !== "lite",
+          initElapsedMs,
+          sceneLoadElapsedMs,
+          architectureStats: built?.architectureStats ?? [],
+          mainHallValidation,
+          guanyinHallValidation,
           pose: { ...p },
-          currentZoneLabel: resolveZoneLabel(p.x, p.z),
-          nearbyInteraction: findNearestTempleInteraction(p),
+          currentZoneLabel: resolveZoneLabel(
+            p.x,
+            p.z,
+            specRef.current.zones,
+            specRef.current.id,
+          ),
+          nearbyInteraction: findNearestTempleInteraction(p, {
+            includeInterior: interactionCtrl.isInteriorRitualsEnabled(),
+          }),
           ritualState: interactionCtrl.getSnapshot(),
           boundaryNotice: boundaryNoticeRef.current,
           collision: collisionReportRef.current,
@@ -1388,7 +1511,7 @@ export const AiTempleSceneRenderer = forwardRef<
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sceneSpec.id]);
 
   // Sync qualityMode / LOD / Shadows without tearing down WebGL context
   useEffect(() => {
@@ -1400,20 +1523,37 @@ export const AiTempleSceneRenderer = forwardRef<
 
     const effectiveShadows =
       !caps.isSoftwareGl && shadowsEnabled && qualityMode !== "lite";
+    const dev = collectSpatialDeviceSnapshot();
+    const targetShadowRes =
+      qualityMode === "lite"
+        ? 1024
+        : qualityMode === "high" && !dev.isLikelyMobile
+          ? 2048
+          : 1536;
+
     renderer.shadowMap.enabled = effectiveShadows;
     if (sun) {
       sun.castShadow = effectiveShadows;
+      if (sun.shadow.mapSize.x !== targetShadowRes) {
+        sun.shadow.mapSize.set(targetShadowRes, targetShadowRes);
+        if (sun.shadow.map) {
+          sun.shadow.map.dispose();
+          sun.shadow.map = null;
+        }
+      }
     }
     built?.setShadowsEnabled(effectiveShadows);
     built?.setLodEnabled(lodEnabled);
 
+    const highPr = dev.isLikelyMobile ? 1.5 : 2.0;
+    const balancedPr = dev.isLikelyMobile ? 1.25 : 1.5;
     const targetPr = caps.isSoftwareGl
       ? 1
       : qualityMode === "lite"
         ? 0.9
         : qualityMode === "high"
-          ? Math.min(window.devicePixelRatio || 1, 2.0)
-          : Math.min(window.devicePixelRatio || 1, 1.5);
+          ? Math.min(window.devicePixelRatio || 1, highPr)
+          : Math.min(window.devicePixelRatio || 1, balancedPr);
     renderer.setPixelRatio(targetPr);
   }, [qualityMode, lodEnabled, shadowsEnabled]);
 
@@ -1519,6 +1659,9 @@ export const AiTempleSceneRenderer = forwardRef<
       })
       .catch((err) => {
         console.warn("Custom GLB parse error:", err);
+        const message =
+          err instanceof Error ? err.message : "前院点景 GLB 模型解析失败";
+        callbacksRef.current.onInteractionFeedback?.(`模型解析失败：${message}`);
       })
       .finally(() => {
         configured.dispose();
@@ -1532,7 +1675,7 @@ export const AiTempleSceneRenderer = forwardRef<
   return (
     <div
       ref={mountRef}
-      className="h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
+      className="absolute inset-0 h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
     />
   );
 });

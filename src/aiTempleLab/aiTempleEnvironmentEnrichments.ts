@@ -32,6 +32,9 @@ function applyUVs(geo: THREE.BufferGeometry, tileMeters = 1.4): THREE.BufferGeom
     }
   }
   nonIdx.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  if (!nonIdx.attributes.uv1) {
+    nonIdx.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  }
   return nonIdx;
 }
 

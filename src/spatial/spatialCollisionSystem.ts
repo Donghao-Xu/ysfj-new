@@ -7,6 +7,7 @@ import type {
   PlaneCollisionProxy,
   SpatialSceneCollisionConfig,
   WalkerColliderSpec,
+  WalkableAreaRegion,
 } from "@/spatial/spatialCollisionConfig";
 import {
   SpatialGroundDetector,
@@ -437,15 +438,25 @@ function testCapsuleVsPlane(
  * - 接触法线分离 + 切向滑动（Tangent Sliding），支持墙面斜向贴墙滑行、圆柱体平滑绕行与多障碍拐角防卡死
  * - 融合空间可走区域（SpatialWalkableArea）与地面高度检测（SpatialGroundDetector）
  */
+export type SlotCollisionOverride = {
+  suppressedProxyIds?: string[];
+  dynamicProxies?: CollisionProxy[];
+  dynamicWalkableRegions?: WalkableAreaRegion[];
+};
+
 export class SpatialCollisionSystem {
   private readonly config: SpatialSceneCollisionConfig;
   private readonly walkableArea: SpatialWalkableArea;
   private readonly groundDetector: SpatialGroundDetector;
+  private suppressedProxyIdsBySlot = new Map<string, string[]>();
+  private dynamicProxiesBySlot = new Map<string, CollisionProxy[]>();
+  private activeProxies: CollisionProxy[];
 
   constructor(config: SpatialSceneCollisionConfig) {
     this.config = config;
     this.walkableArea = new SpatialWalkableArea(config.walkableArea);
     this.groundDetector = new SpatialGroundDetector(config.ground);
+    this.activeProxies = [...config.proxies];
   }
 
   public getConfig(): SpatialSceneCollisionConfig {
@@ -458,6 +469,54 @@ export class SpatialCollisionSystem {
 
   public getGroundDetector(): SpatialGroundDetector {
     return this.groundDetector;
+  }
+
+  public getActiveProxies(): CollisionProxy[] {
+    return this.activeProxies;
+  }
+
+  public setSlotCollisionOverride(
+    slotId: string,
+    override: SlotCollisionOverride | null,
+  ) {
+    if (!override) {
+      this.suppressedProxyIdsBySlot.delete(slotId);
+      this.dynamicProxiesBySlot.delete(slotId);
+      this.walkableArea.setDynamicRegions(slotId, null);
+    } else {
+      if (override.suppressedProxyIds && override.suppressedProxyIds.length > 0) {
+        this.suppressedProxyIdsBySlot.set(slotId, [...override.suppressedProxyIds]);
+      } else {
+        this.suppressedProxyIdsBySlot.delete(slotId);
+      }
+
+      if (override.dynamicProxies && override.dynamicProxies.length > 0) {
+        this.dynamicProxiesBySlot.set(slotId, [...override.dynamicProxies]);
+      } else {
+        this.dynamicProxiesBySlot.delete(slotId);
+      }
+
+      this.walkableArea.setDynamicRegions(
+        slotId,
+        override.dynamicWalkableRegions ?? null,
+      );
+    }
+
+    const suppressed = new Set<string>();
+    for (const ids of this.suppressedProxyIdsBySlot.values()) {
+      for (const id of ids) suppressed.add(id);
+    }
+
+    const merged: CollisionProxy[] = [];
+    for (const proxy of this.config.proxies) {
+      if (!suppressed.has(proxy.id)) {
+        merged.push(proxy);
+      }
+    }
+    for (const list of this.dynamicProxiesBySlot.values()) {
+      merged.push(...list);
+    }
+    this.activeProxies = merged;
   }
 
   public eyeYToFeetY(eyeY: number): number {
@@ -600,9 +659,9 @@ export class SpatialCollisionSystem {
         remX = 0;
         remZ = 0;
 
-        // 1. Resolve all 3D geometry collision proxies
+        // 1. Resolve all active 3D geometry collision proxies
         let strongestHit: RawHit | null = null;
-        for (const proxy of this.config.proxies) {
+        for (const proxy of this.activeProxies) {
           const hit = this.evaluateSingleProxy(
             x,
             feetY,

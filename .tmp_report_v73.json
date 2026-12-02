@@ -1,0 +1,2714 @@
+{
+  "testRunId": "v73-master-1796229032763",
+  "timestamp": "2026-12-02T17:25:00.646Z",
+  "phase": "phase3",
+  "overallStatus": "FAIL",
+  "phases": {
+    "phase1": {
+      "testRunId": "v73-phase1-1796229119136",
+      "timestamp": "2026-12-02T16:32:49.814Z",
+      "phase": "phase1",
+      "overallStatus": "PASS",
+      "individualChecks": [
+        {
+          "id": "route_root",
+          "label": "/ 路由正常",
+          "status": "PASS",
+          "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=707",
+          "httpStatus": 200,
+          "title": "云上梵境 · 佛道双境数字沉浸世界"
+        },
+        {
+          "id": "route_temple_lab",
+          "label": "/temple-lab 路由正常",
+          "status": "PASS",
+          "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=21",
+          "httpStatus": 200,
+          "title": "云上梵境 · 佛道双境数字沉浸世界"
+        },
+        {
+          "id": "route_ai_temple_lab",
+          "label": "/ai-temple-lab 正常加载",
+          "status": "PASS",
+          "details": "HTTP 200, canvas=1280x579, title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室\"",
+          "httpStatus": 200,
+          "canvasRect": {
+            "width": 1280,
+            "height": 579
+          },
+          "title": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室"
+        },
+        {
+          "id": "v73_dual_display",
+          "label": "V7.3 双建筑模式正常显示",
+          "status": "PASS",
+          "details": "title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证\", statsBuildings=2, triangles=115,098, draw=102 calls / 103 geo · 56 tex, overviewBytes=828120",
+          "metrics": {
+            "fps": "1",
+            "frameMs": "1727.5 ms",
+            "objects": "10（GLB 0/0）",
+            "triangles": "115,098",
+            "drawResources": "102 calls / 103 geo · 56 tex",
+            "initLoadMs": "4914.1 ms / 5124.1 ms",
+            "zone": "双殿连通青石广场",
+            "surface": "主殿中轴石板御道",
+            "groundY": 0,
+            "x": -1.8,
+            "z": -6.2,
+            "buildingCountInStats": 2
+          },
+          "headerTitle": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+          "overviewBytes": 828120
+        },
+        {
+          "id": "main_hall_validation",
+          "label": "大雄宝殿规格校验通过",
+          "status": "PASS",
+          "details": "badge=\"7 项全通过\", dim=\"开间/面阔：12.60m\", failedRules=0",
+          "badge": "7 项全通过",
+          "mainDimSummary": "开间/面阔：12.60m",
+          "failedRules": 0
+        },
+        {
+          "id": "guanyin_hall_validation",
+          "label": "观音殿规格校验通过",
+          "status": "PASS",
+          "details": "badge=\"7 项全通过\", failedRules=0",
+          "badge": "7 项全通过",
+          "failedRules": 0
+        },
+        {
+          "id": "shared_coordinate_system",
+          "label": "两座建筑位于同一空间坐标系统",
+          "status": "PASS",
+          "details": "pose=(-1.8, -6.2) y=0m, mainMinY=0m, guanyinMinY=0m, pathNodes=双殿全景广场|大雄宝殿石阶前|大雄宝殿殿内|观音殿石阶前|观音殿前廊台基|观音殿殿内",
+          "mainBounds": {
+            "width": 17.78,
+            "height": 9.11,
+            "depth": 12.988,
+            "minY": 0
+          },
+          "guanyinBounds": {
+            "width": 11.732,
+            "height": 7.19,
+            "depth": 12.58,
+            "minY": 0
+          },
+          "pathNodes": [
+            "双殿全景广场",
+            "大雄宝殿石阶前",
+            "大雄宝殿殿内",
+            "观音殿石阶前",
+            "观音殿前廊台基",
+            "观音殿殿内"
+          ]
+        },
+        {
+          "id": "no_unreasonable_overlap",
+          "label": "两座建筑不存在不合理重叠",
+          "status": "PASS",
+          "details": "mainX=[-8.89, 8.89], guanyinEnvX=[13.21, 25.79], clearXGap=4.32m, overlapWarning=false",
+          "mainBoxXZ": {
+            "minX": -8.89,
+            "maxX": 8.89,
+            "minZ": -30.094,
+            "maxZ": -17.106
+          },
+          "guanyinEnvelopeXZ": {
+            "minX": 13.21,
+            "maxX": 25.79,
+            "minZ": -20.79,
+            "maxZ": -8.21
+          },
+          "xGapMeters": 4.32
+        },
+        {
+          "id": "collision_and_ground_registered",
+          "label": "碰撞代理和地面区域正确注册",
+          "status": "PASS",
+          "details": "zone=\"双殿连通青石广场\", surface=\"主殿中轴石板御道\", groundY=0m, debugToggle=\"碰撞代理网格可视化 隐藏 -> 碰撞代理网格可视化 显示\", mainGround=\"ΔY=0m (贴地正常)\", guanyinGround=\"ΔY=0m (贴地正常)\"",
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道",
+          "groundY": 0,
+          "debugToggled": true,
+          "bothSlotsGrounded": true,
+          "hasSpecRules": true
+        },
+        {
+          "id": "guanyin_slot_ui",
+          "label": "观音殿资产插槽正常显示",
+          "status": "PASS",
+          "details": "source=\"V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）\", meshes=28, tris=10762, bounds={\"width\":11.732,\"height\":7.19,\"depth\":12.58,\"minY\":0}, grounding=\"ΔY=0m (贴地正常)\"",
+          "guanyinSlot": {
+            "sourceLabel": "V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）",
+            "meshCount": 28,
+            "triangles": 10762,
+            "materialCount": 12,
+            "worldBounds": {
+              "width": 11.732,
+              "height": 7.19,
+              "depth": 12.58,
+              "minY": 0
+            },
+            "grounding": "ΔY=0m (贴地正常)"
+          }
+        },
+        {
+          "id": "mobile_390x844_no_overflow",
+          "label": "390×844 移动端视口无横向溢出",
+          "status": "PASS",
+          "details": "scrollWidth=390, clientWidth=390, overflowX=false, canvas=390x540, headerRight=390, footerRight=390",
+          "mobileMetrics": {
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "overflowX": false,
+            "canvasW": 390,
+            "canvasH": 540,
+            "headerRight": 390,
+            "footerRight": 390
+          }
+        }
+      ],
+      "screenshots": [
+        ".tmp_shots/01_v73_plaza_overview.png",
+        ".tmp_shots/08_v73_mobile_viewport.png"
+      ],
+      "errors": [],
+      "duration": 50678,
+      "environment": {
+        "baseUrl": "http://localhost:3000",
+        "chromiumBinary": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+        "headlessGl": "angle-swiftshader",
+        "nodeVersion": "v22.23.5",
+        "platform": "linux",
+        "desktopViewport": "1280x720 (overview) / 960x540 (lite checks)",
+        "mobileViewport": "390x844",
+        "qualityMode": "lite (for fast checks after overview screenshot)"
+      }
+    },
+    "phase2": {
+      "testRunId": "v73-phase2-1796229581484",
+      "timestamp": "2026-12-02T16:46:59.891Z",
+      "phase": "phase2",
+      "overallStatus": "FAIL",
+      "individualChecks": [
+        {
+          "id": "p2_A_main_exterior",
+          "label": "A. 大雄宝殿外部",
+          "status": "FAIL",
+          "details": "from=(-1.8,-6.2) to=(-0.4,-14) dist=7.925m y=0m zone=\"双殿连通青石广场\" clip=0 retries=0",
+          "telemetry": {
+            "startPose": {
+              "x": -1.8,
+              "z": -6.2,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "endPose": {
+              "x": -0.4,
+              "z": -14,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "target": {
+              "x": 0,
+              "z": -14.8,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 7.925,
+            "remainingDist": 0.894,
+            "minGroundY": 0,
+            "maxGroundY": 0,
+            "observedSurfaces": [
+              "主殿中轴石板御道"
+            ],
+            "observedZones": [
+              "双殿连通青石广场"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": true,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 32,
+            "elapsedMs": 74826
+          }
+        },
+        {
+          "id": "p2_B_main_stairs",
+          "label": "B. 大雄宝殿台阶",
+          "status": "FAIL",
+          "details": "from=(-0.4,-14) y=0m -> to=(0,-17.1) y=0.6m (minY=0m, maxY=0.6m) surfs=[主殿中轴石板御道,大雄宝殿石阶第1级,大雄宝殿石阶第2级,大雄宝殿石阶第3级,大雄宝殿石阶第4级]",
+          "telemetry": {
+            "startPose": {
+              "x": -0.4,
+              "z": -14,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -17.1,
+              "groundY": 0.6,
+              "zone": "大雄宝殿丹陛石阶",
+              "surface": "大雄宝殿石阶第4级"
+            },
+            "target": {
+              "x": 0,
+              "z": -18.2,
+              "tolerance": 0.65
+            },
+            "displacementMeters": 3.126,
+            "remainingDist": 1.1,
+            "minGroundY": 0,
+            "maxGroundY": 0.6,
+            "observedSurfaces": [
+              "主殿中轴石板御道",
+              "大雄宝殿石阶第1级",
+              "大雄宝殿石阶第2级",
+              "大雄宝殿石阶第3级",
+              "大雄宝殿石阶第4级"
+            ],
+            "observedZones": [
+              "双殿连通青石广场",
+              "大雄宝殿丹陛石阶"
+            ],
+            "blockedCount": 1,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 1,
+            "retryLog": [
+              {
+                "step": 8,
+                "reason": "blocked-or-stall(moveLen=0.000)",
+                "pos": [
+                  0,
+                  -17.1
+                ],
+                "notice": null,
+                "action": "KeyD+drag(-95)"
+              }
+            ],
+            "timedOut": true,
+            "enteredTargetSpace": false,
+            "trajectorySampleCount": 17,
+            "elapsedMs": 63230
+          }
+        },
+        {
+          "id": "p2_C_main_doorway",
+          "label": "C. 大雄宝殿正门",
+          "status": "FAIL",
+          "details": "from=(0,-17.1) -> doorway=(0,-20.2) y=0.6m zone=\"大雄宝殿须弥月台\" clip=0",
+          "telemetry": {
+            "startPose": {
+              "x": 0,
+              "z": -17.1,
+              "groundY": 0.6,
+              "zone": "大雄宝殿丹陛石阶",
+              "surface": "大雄宝殿石阶第4级"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -20.2,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "target": {
+              "x": 0,
+              "z": -20.6,
+              "tolerance": 0.55
+            },
+            "displacementMeters": 3.1,
+            "remainingDist": 0.4,
+            "minGroundY": 0.6,
+            "maxGroundY": 0.6,
+            "observedSurfaces": [
+              "大雄宝殿石阶第4级",
+              "大雄宝殿须弥月台"
+            ],
+            "observedZones": [
+              "大雄宝殿丹陛石阶",
+              "大雄宝殿须弥月台"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 15,
+            "elapsedMs": 33680
+          }
+        },
+        {
+          "id": "p2_D_main_interior",
+          "label": "D. 大雄宝殿内部",
+          "status": "PASS",
+          "details": "from=(0,-20.2) -> inside=(0,-21.4) y=0.62m zone=\"大雄宝殿 · 殿内圣境\" surf=\"大雄宝殿内殿金砖地面\"",
+          "telemetry": {
+            "startPose": {
+              "x": 0,
+              "z": -20.2,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -21.4,
+              "groundY": 0.62,
+              "zone": "大雄宝殿 · 殿内圣境",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "target": {
+              "x": 0,
+              "z": -21.8,
+              "tolerance": 0.55
+            },
+            "displacementMeters": 1.2,
+            "remainingDist": 0.4,
+            "minGroundY": 0.6,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿须弥月台",
+              "大雄宝殿内殿金砖地面"
+            ],
+            "observedZones": [
+              "大雄宝殿须弥月台",
+              "大雄宝殿 · 殿内圣境"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 7,
+            "elapsedMs": 19177
+          }
+        },
+        {
+          "id": "p2_E_main_move_look",
+          "label": "E. 大雄宝殿内部移动与回望",
+          "status": "PASS",
+          "details": "moved=1.803m to=(-1.7,-22) y=0.62m zone=\"大雄宝殿 · 殿内圣境\" clip=0",
+          "telemetry": {
+            "startPose": {
+              "x": 0,
+              "z": -21.4,
+              "groundY": 0.62,
+              "zone": "大雄宝殿 · 殿内圣境",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "endPose": {
+              "x": -1.7,
+              "z": -22,
+              "groundY": 0.62,
+              "zone": "大雄宝殿 · 殿内圣境",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "target": {
+              "x": -2.3,
+              "z": -22.1,
+              "tolerance": 0.7
+            },
+            "displacementMeters": 1.803,
+            "remainingDist": 0.608,
+            "minGroundY": 0.62,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿内殿金砖地面"
+            ],
+            "observedZones": [
+              "大雄宝殿 · 殿内圣境"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 12,
+            "elapsedMs": 27410
+          },
+          "lookPose": {
+            "fps": "1",
+            "frameMs": "1381.5 ms",
+            "objects": "10（GLB 0/0）",
+            "triangles": "110,934",
+            "drawResources": "97 calls / 103 geo · 56 tex",
+            "initLoadMs": "4815.3 ms / 4992.6 ms",
+            "zone": "大雄宝殿 · 殿内圣境",
+            "surface": "大雄宝殿内殿金砖地面",
+            "groundY": 0.62,
+            "x": -1.7,
+            "z": -22,
+            "buildingCountInStats": 2
+          }
+        },
+        {
+          "id": "p2_F_main_exit",
+          "label": "F. 退出大雄宝殿",
+          "status": "PASS",
+          "details": "door=(-0.2,-19.8) -> plaza=(0,-15.2) y=0m zone=\"双殿连通青石广场\"",
+          "doorStep": {
+            "startPose": {
+              "x": -1.7,
+              "z": -22,
+              "groundY": 0.62,
+              "zone": "大雄宝殿 · 殿内圣境",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "endPose": {
+              "x": -0.2,
+              "z": -19.8,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "target": {
+              "x": 0,
+              "z": -19.2,
+              "tolerance": 0.7
+            },
+            "displacementMeters": 2.663,
+            "remainingDist": 0.632,
+            "minGroundY": 0.6,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿内殿金砖地面",
+              "大雄宝殿须弥月台"
+            ],
+            "observedZones": [
+              "大雄宝殿 · 殿内圣境",
+              "大雄宝殿须弥月台"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 19,
+            "elapsedMs": 38358
+          },
+          "telemetry": {
+            "startPose": {
+              "x": -0.2,
+              "z": -19.8,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -15.2,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "target": {
+              "x": 0,
+              "z": -14.5,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 4.604,
+            "remainingDist": 0.7,
+            "minGroundY": 0,
+            "maxGroundY": 0.6,
+            "observedSurfaces": [
+              "大雄宝殿须弥月台",
+              "大雄宝殿石阶第4级",
+              "大雄宝殿石阶第3级",
+              "大雄宝殿石阶第2级",
+              "大雄宝殿石阶第1级",
+              "主殿中轴石板御道"
+            ],
+            "observedZones": [
+              "大雄宝殿须弥月台",
+              "大雄宝殿丹陛石阶",
+              "双殿连通青石广场"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 17,
+            "elapsedMs": 13464
+          }
+        },
+        {
+          "id": "p2_G_walk_to_guanyin",
+          "label": "G. 沿广场连续移动至观音殿",
+          "status": "PASS",
+          "details": "from=(0,-15.2) -> to=(10.6,-14.5) dist=10.623m y=0m zone=\"双殿连通青石广场\"",
+          "telemetry": {
+            "startPose": {
+              "x": 0,
+              "z": -15.2,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "endPose": {
+              "x": 10.6,
+              "z": -14.5,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "观音殿东西青石支道"
+            },
+            "target": {
+              "x": 11.2,
+              "z": -14.5,
+              "tolerance": 0.7
+            },
+            "displacementMeters": 10.623,
+            "remainingDist": 0.6,
+            "minGroundY": 0,
+            "maxGroundY": 0,
+            "observedSurfaces": [
+              "主殿中轴石板御道",
+              "观音殿东西青石支道"
+            ],
+            "observedZones": [
+              "双殿连通青石广场"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 36,
+            "elapsedMs": 46260
+          }
+        },
+        {
+          "id": "p2_H_guanyin_stairs",
+          "label": "H. 观音殿台阶",
+          "status": "PASS",
+          "details": "from=(10.7,-14.5) y=0m -> to=(13.9,-14.5) y=0.42m (minY=0m, maxY=0.42m) surfs=[观音殿东西青石支道,观音殿石阶第1级,观音殿石阶第2级,观音殿石阶第3级,观音殿花岗岩台基]",
+          "telemetry": {
+            "startPose": {
+              "x": 10.7,
+              "z": -14.5,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "观音殿东西青石支道"
+            },
+            "endPose": {
+              "x": 13.9,
+              "z": -14.5,
+              "groundY": 0.42,
+              "zone": "观音殿台基前廊",
+              "surface": "观音殿花岗岩台基"
+            },
+            "target": {
+              "x": 14.4,
+              "z": -14.5,
+              "tolerance": 0.65
+            },
+            "displacementMeters": 3.2,
+            "remainingDist": 0.5,
+            "minGroundY": 0,
+            "maxGroundY": 0.42,
+            "observedSurfaces": [
+              "观音殿东西青石支道",
+              "观音殿石阶第1级",
+              "观音殿石阶第2级",
+              "观音殿石阶第3级",
+              "观音殿花岗岩台基"
+            ],
+            "observedZones": [
+              "双殿连通青石广场",
+              "观音殿花岗岩三阶",
+              "观音殿台基前廊"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 13,
+            "elapsedMs": 18311
+          }
+        },
+        {
+          "id": "p2_I_guanyin_doorway",
+          "label": "I. 观音殿正门",
+          "status": "PASS",
+          "details": "from=(13.9,-14.5) -> doorway=(16.5,-14.5) y=0.42m zone=\"观音殿台基前廊\" clip=0",
+          "telemetry": {
+            "startPose": {
+              "x": 13.9,
+              "z": -14.5,
+              "groundY": 0.42,
+              "zone": "观音殿台基前廊",
+              "surface": "观音殿花岗岩台基"
+            },
+            "endPose": {
+              "x": 16.5,
+              "z": -14.5,
+              "groundY": 0.42,
+              "zone": "观音殿台基前廊",
+              "surface": "观音殿花岗岩台基"
+            },
+            "target": {
+              "x": 16.9,
+              "z": -14.5,
+              "tolerance": 0.55
+            },
+            "displacementMeters": 2.6,
+            "remainingDist": 0.4,
+            "minGroundY": 0.42,
+            "maxGroundY": 0.42,
+            "observedSurfaces": [
+              "观音殿花岗岩台基"
+            ],
+            "observedZones": [
+              "观音殿台基前廊"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 16,
+            "elapsedMs": 34949
+          }
+        },
+        {
+          "id": "p2_J_guanyin_interior",
+          "label": "J. 观音殿内部",
+          "status": "PASS",
+          "details": "from=(16.5,-14.5) -> inside=(17.7,-14.5) y=0.44m zone=\"观音殿 · 殿内静境\" surf=\"观音殿内殿金砖地面\"",
+          "telemetry": {
+            "startPose": {
+              "x": 16.5,
+              "z": -14.5,
+              "groundY": 0.42,
+              "zone": "观音殿台基前廊",
+              "surface": "观音殿花岗岩台基"
+            },
+            "endPose": {
+              "x": 17.7,
+              "z": -14.5,
+              "groundY": 0.44,
+              "zone": "观音殿 · 殿内静境",
+              "surface": "观音殿内殿金砖地面"
+            },
+            "target": {
+              "x": 18.1,
+              "z": -14.5,
+              "tolerance": 0.55
+            },
+            "displacementMeters": 1.2,
+            "remainingDist": 0.4,
+            "minGroundY": 0.42,
+            "maxGroundY": 0.44,
+            "observedSurfaces": [
+              "观音殿花岗岩台基",
+              "观音殿内殿金砖地面"
+            ],
+            "observedZones": [
+              "观音殿台基前廊",
+              "观音殿 · 殿内静境"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 7,
+            "elapsedMs": 11808
+          }
+        },
+        {
+          "id": "p2_K_guanyin_move_look",
+          "label": "K. 观音殿内部移动与回望",
+          "status": "NOT RUN",
+          "details": "尚未执行"
+        },
+        {
+          "id": "p2_L_guanyin_exit",
+          "label": "L. 退出观音殿",
+          "status": "NOT RUN",
+          "details": "尚未执行"
+        }
+      ],
+      "screenshots": [
+        ".tmp_shots/02_v73_main_hall_front.png",
+        ".tmp_shots/03_v73_main_hall_interior.png",
+        ".tmp_shots/03b_v73_main_hall_looking_out.png",
+        ".tmp_shots/04_v73_guanyin_exterior.png",
+        ".tmp_shots/05_v73_guanyin_interior.png"
+      ],
+      "errors": [],
+      "duration": 438407,
+      "environment": {
+        "baseUrl": "http://localhost:3000",
+        "chromiumBinary": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+        "headlessGl": "angle-swiftshader",
+        "nodeVersion": "v22.23.5",
+        "platform": "linux",
+        "viewport": "960x540 (lite mode)",
+        "qualityMode": "lite"
+      }
+    },
+    "phase3": {
+      "testRunId": "v73-phase3-1796232023481",
+      "timestamp": "2026-12-02T17:25:00.646Z",
+      "phase": "phase3",
+      "overallStatus": "PASS",
+      "individualChecks": [
+        {
+          "id": "p3_v73_initial_load",
+          "label": "1. 加载 V7.3 双建筑模式",
+          "status": "PASS",
+          "details": "title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证\", buildings=2, objects=\"10（GLB 0/0）\", tris=114,594, load=25543ms",
+          "metrics": {
+            "fps": "1",
+            "frameMs": "1577.4 ms",
+            "objects": "10（GLB 0/0）",
+            "triangles": "114,594",
+            "drawResources": "96 calls / 97 geo · 56 tex",
+            "initLoadMs": "4766.8 ms / 4957.4 ms",
+            "zone": "双殿连通青石广场",
+            "surface": "主殿中轴石板御道",
+            "groundY": 0,
+            "x": -1.8,
+            "z": -6.2,
+            "buildingCountInStats": 2
+          },
+          "elapsedMs": 25543,
+          "canvas": {
+            "exists": true,
+            "width": 960,
+            "height": 540,
+            "nonBlankDom": true
+          }
+        },
+        {
+          "id": "p3_switch_v72",
+          "label": "2. 切换至 V7.2 大雄宝殿单体验证模式",
+          "status": "PASS",
+          "details": "elapsed=11118ms, buildings=1, objects=\"7（GLB 0/0）\", tris=74,574, pose=(0,-9.2) y=0m, zone=\"大雄宝殿外广场石坪\"",
+          "elapsedMs": 11118,
+          "metrics": {
+            "fps": "1",
+            "frameMs": "2445.4 ms",
+            "objects": "7（GLB 0/0）",
+            "triangles": "74,574",
+            "drawResources": "51 calls / 52 geo · 55 tex",
+            "initLoadMs": "4796.7 ms / 4886 ms",
+            "zone": "大雄宝殿外广场石坪",
+            "surface": "大殿南侧中轴石板御道",
+            "groundY": 0,
+            "x": 0,
+            "z": -9.2,
+            "buildingCountInStats": 1
+          },
+          "canvas": {
+            "exists": true,
+            "width": 960,
+            "height": 540,
+            "nonBlankDom": true
+          }
+        },
+        {
+          "id": "p3_v72_structure_spec",
+          "label": "3. 检查大雄宝殿结构和规格",
+          "status": "PASS",
+          "details": "mainVal=\"7 项全通过\", span12.6=true, depth6.76+0.57=true, door4.2x3.35=true, hasGuanyin=false, hasShanmen=false",
+          "mainValBadge": "7 项全通过",
+          "hasMainSpan": true,
+          "hasMainDepth": true,
+          "hasMainDoor": true,
+          "hasGuanyinCard": false,
+          "hasGuanyinSlot": false,
+          "hasShanmenSlot": false
+        },
+        {
+          "id": "p3_v72_climb_enter",
+          "label": "4. 实际走上台阶并进入大雄宝殿",
+          "status": "PASS",
+          "details": "from=(0,-9.2) -> stairs=(0,-17.3) y=0.6m -> inside=(0,-20.9) y=0.62m zone=\"大雄宝殿内殿空间\" surf=\"大雄宝殿内殿金砖地面\"",
+          "approach": {
+            "startPose": {
+              "x": 0,
+              "z": -9.2,
+              "groundY": 0,
+              "zone": "大雄宝殿外广场石坪",
+              "surface": "大殿南侧中轴石板御道"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -13.9,
+              "groundY": 0,
+              "zone": "大雄宝殿外广场石坪",
+              "surface": "大殿南侧中轴石板御道"
+            },
+            "target": {
+              "x": 0,
+              "z": -14.5,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 4.7,
+            "remainingDist": 0.6,
+            "minGroundY": 0,
+            "maxGroundY": 0,
+            "observedSurfaces": [
+              "大殿南侧中轴石板御道"
+            ],
+            "observedZones": [
+              "大雄宝殿外广场石坪"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 16,
+            "elapsedMs": 21854
+          },
+          "stairs": {
+            "startPose": {
+              "x": 0,
+              "z": -13.9,
+              "groundY": 0,
+              "zone": "大雄宝殿外广场石坪",
+              "surface": "大殿南侧中轴石板御道"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -17.3,
+              "groundY": 0.6,
+              "zone": "大雄宝殿丹陛四级石阶",
+              "surface": "大雄宝殿石阶第4级"
+            },
+            "target": {
+              "x": 0,
+              "z": -17.8,
+              "tolerance": 0.65
+            },
+            "displacementMeters": 3.4,
+            "remainingDist": 0.5,
+            "minGroundY": 0,
+            "maxGroundY": 0.6,
+            "observedSurfaces": [
+              "大殿南侧中轴石板御道",
+              "大雄宝殿石阶第1级",
+              "大雄宝殿石阶第2级",
+              "大雄宝殿石阶第3级",
+              "大雄宝殿石阶第4级"
+            ],
+            "observedZones": [
+              "大雄宝殿外广场石坪",
+              "大雄宝殿丹陛四级石阶"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 12,
+            "elapsedMs": 17837
+          },
+          "enter": {
+            "startPose": {
+              "x": 0,
+              "z": -17.3,
+              "groundY": 0.6,
+              "zone": "大雄宝殿丹陛四级石阶",
+              "surface": "大雄宝殿石阶第4级"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -20.9,
+              "groundY": 0.62,
+              "zone": "大雄宝殿内殿空间",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "target": {
+              "x": 0,
+              "z": -21.2,
+              "tolerance": 0.55
+            },
+            "displacementMeters": 3.6,
+            "remainingDist": 0.3,
+            "minGroundY": 0.6,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿石阶第4级",
+              "大雄宝殿须弥月台",
+              "大雄宝殿内殿金砖地面"
+            ],
+            "observedZones": [
+              "大雄宝殿丹陛四级石阶",
+              "大雄宝殿须弥月台与前廊",
+              "大雄宝殿内殿空间"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 13,
+            "elapsedMs": 17472
+          },
+          "observedStairSurfaces": [
+            "大殿南侧中轴石板御道",
+            "大殿南侧中轴石板御道",
+            "大雄宝殿石阶第1级",
+            "大雄宝殿石阶第2级",
+            "大雄宝殿石阶第3级",
+            "大雄宝殿石阶第4级",
+            "大雄宝殿石阶第4级",
+            "大雄宝殿须弥月台",
+            "大雄宝殿内殿金砖地面"
+          ]
+        },
+        {
+          "id": "p3_v72_move_exit",
+          "label": "5. 在殿内移动并正常退出",
+          "status": "PASS",
+          "details": "inside=1.304m to (-1.1,-21.6), doorOut=(-0.3,-19.7) y=0.6m, exitPlaza=(0,-14.9) y=0m",
+          "inside": {
+            "startPose": {
+              "x": 0,
+              "z": -20.9,
+              "groundY": 0.62,
+              "zone": "大雄宝殿内殿空间",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "endPose": {
+              "x": -1.1,
+              "z": -21.6,
+              "groundY": 0.62,
+              "zone": "大雄宝殿内殿空间",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "target": {
+              "x": -1.6,
+              "z": -21.8,
+              "tolerance": 0.7
+            },
+            "displacementMeters": 1.304,
+            "remainingDist": 0.539,
+            "minGroundY": 0.62,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿内殿金砖地面"
+            ],
+            "observedZones": [
+              "大雄宝殿内殿空间"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 9,
+            "elapsedMs": 19522
+          },
+          "doorOut": {
+            "startPose": {
+              "x": -1.1,
+              "z": -21.6,
+              "groundY": 0.62,
+              "zone": "大雄宝殿内殿空间",
+              "surface": "大雄宝殿内殿金砖地面"
+            },
+            "endPose": {
+              "x": -0.3,
+              "z": -19.7,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台与前廊",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "target": {
+              "x": 0,
+              "z": -19.2,
+              "tolerance": 0.7
+            },
+            "displacementMeters": 2.062,
+            "remainingDist": 0.583,
+            "minGroundY": 0.6,
+            "maxGroundY": 0.62,
+            "observedSurfaces": [
+              "大雄宝殿内殿金砖地面",
+              "大雄宝殿须弥月台"
+            ],
+            "observedZones": [
+              "大雄宝殿内殿空间",
+              "大雄宝殿须弥月台与前廊"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 12,
+            "elapsedMs": 19098
+          },
+          "exit": {
+            "startPose": {
+              "x": -0.3,
+              "z": -19.7,
+              "groundY": 0.6,
+              "zone": "大雄宝殿须弥月台与前廊",
+              "surface": "大雄宝殿须弥月台"
+            },
+            "endPose": {
+              "x": 0,
+              "z": -14.9,
+              "groundY": 0,
+              "zone": "大雄宝殿外广场石坪",
+              "surface": "大殿南侧中轴石板御道"
+            },
+            "target": {
+              "x": 0,
+              "z": -14.2,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 4.809,
+            "remainingDist": 0.7,
+            "minGroundY": 0,
+            "maxGroundY": 0.6,
+            "observedSurfaces": [
+              "大雄宝殿须弥月台",
+              "大雄宝殿石阶第4级",
+              "大雄宝殿石阶第3级",
+              "大雄宝殿石阶第2级",
+              "大雄宝殿石阶第1级",
+              "大殿南侧中轴石板御道"
+            ],
+            "observedZones": [
+              "大雄宝殿须弥月台与前廊",
+              "大雄宝殿丹陛四级石阶",
+              "大雄宝殿外广场石坪"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 18,
+            "elapsedMs": 9481
+          }
+        },
+        {
+          "id": "p3_switch_v70",
+          "label": "6. 切换至 V7.0 全寺建筑群模式",
+          "status": "PASS",
+          "details": "elapsed=18665ms, buildings=5, objects=\"28（GLB 9/9）\", pose=(0,15.2) y=0.02m, zone=\"南侧山门外广场\"",
+          "elapsedMs": 18665,
+          "metrics": {
+            "fps": "1",
+            "frameMs": "2532.2 ms",
+            "objects": "28（GLB 9/9）",
+            "triangles": "202,480",
+            "drawResources": "216 calls / 207 geo · 89 tex",
+            "initLoadMs": "5014 ms / 8695 ms",
+            "zone": "南侧山门外广场",
+            "surface": "中轴御道与横向连廊石板",
+            "groundY": 0.02,
+            "x": 0,
+            "z": 15.2,
+            "buildingCountInStats": 5
+          },
+          "canvas": {
+            "exists": true,
+            "width": 960,
+            "height": 540,
+            "nonBlankDom": true
+          }
+        },
+        {
+          "id": "p3_v70_display",
+          "label": "7. 检查 V7.0 场景正常显示并可移动",
+          "status": "PASS",
+          "details": "buildings=5, tris=202,480, draw=216 calls / 207 geo · 89 tex, moved=2.4m to (0,12.8)",
+          "metrics": {
+            "fps": "1",
+            "frameMs": "2532.2 ms",
+            "objects": "28（GLB 9/9）",
+            "triangles": "202,480",
+            "drawResources": "216 calls / 207 geo · 89 tex",
+            "initLoadMs": "5014 ms / 8695 ms",
+            "zone": "南侧山门外广场",
+            "surface": "中轴御道与横向连廊石板",
+            "groundY": 0.02,
+            "x": 0,
+            "z": 15.2,
+            "buildingCountInStats": 5
+          },
+          "walk": {
+            "startPose": {
+              "x": 0,
+              "z": 15.2,
+              "groundY": 0.02,
+              "zone": "南侧山门外广场",
+              "surface": "中轴御道与横向连廊石板"
+            },
+            "endPose": {
+              "x": 0,
+              "z": 12.8,
+              "groundY": 0.02,
+              "zone": "南侧山门外广场",
+              "surface": "中轴御道与横向连廊石板"
+            },
+            "target": {
+              "x": 0,
+              "z": 12.2,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 2.4,
+            "remainingDist": 0.6,
+            "minGroundY": 0.02,
+            "maxGroundY": 0.02,
+            "observedSurfaces": [
+              "中轴御道与横向连廊石板"
+            ],
+            "observedZones": [
+              "南侧山门外广场"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 10,
+            "elapsedMs": 18023
+          }
+        },
+        {
+          "id": "p3_switch_back_v73",
+          "label": "8. 再次切换回 V7.3 双建筑模式",
+          "status": "PASS",
+          "details": "elapsed=12167ms, buildings=2, objects=\"10（GLB 0/0）\", pose=(-1.8,-6.2) y=0m, zone=\"双殿连通青石广场\"",
+          "elapsedMs": 12167,
+          "metrics": {
+            "fps": "1",
+            "frameMs": "2616.4 ms",
+            "objects": "10（GLB 0/0）",
+            "triangles": "114,594",
+            "drawResources": "96 calls / 97 geo · 56 tex",
+            "initLoadMs": "5307.7 ms / 5544.6 ms",
+            "zone": "双殿连通青石广场",
+            "surface": "主殿中轴石板御道",
+            "groundY": 0,
+            "x": -1.8,
+            "z": -6.2,
+            "buildingCountInStats": 2
+          },
+          "canvas": {
+            "exists": true,
+            "width": 960,
+            "height": 540,
+            "nonBlankDom": true
+          }
+        },
+        {
+          "id": "p3_v73_reload_dual",
+          "label": "9. 检查双建筑恢复与无残留/重复建筑",
+          "status": "PASS",
+          "details": "buildings=2, initObj=\"10（GLB 0/0）\", backObj=\"10（GLB 0/0）\", initTris=114594, backTris=114594, dualCards=true, noShanmen=true",
+          "initTris": 114594,
+          "backTris": 114594,
+          "trisDelta": 0,
+          "initObjects": "10（GLB 0/0）",
+          "backObjects": "10（GLB 0/0）",
+          "backHasMainCard": true,
+          "backHasGuanyinCard": true,
+          "backHasShanmenSlot": false
+        },
+        {
+          "id": "p3_no_stale_state",
+          "label": "10. 检查状态残留、白屏、碰撞与双殿漫游状态",
+          "status": "PASS",
+          "details": "canvas=960x540, consoleErr=0, pageErr=0, restoredWalk=6.791m to (-0.2,-12.8) clip=0",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "canvas": {
+            "exists": true,
+            "width": 960,
+            "height": 540,
+            "nonBlankDom": true
+          },
+          "restoredWalk": {
+            "startPose": {
+              "x": -1.8,
+              "z": -6.2,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "endPose": {
+              "x": -0.2,
+              "z": -12.8,
+              "groundY": 0,
+              "zone": "双殿连通青石广场",
+              "surface": "主殿中轴石板御道"
+            },
+            "target": {
+              "x": 0,
+              "z": -13.5,
+              "tolerance": 0.75
+            },
+            "displacementMeters": 6.791,
+            "remainingDist": 0.728,
+            "minGroundY": 0,
+            "maxGroundY": 0,
+            "observedSurfaces": [
+              "主殿中轴石板御道"
+            ],
+            "observedZones": [
+              "双殿连通青石广场"
+            ],
+            "blockedCount": 0,
+            "boundaryNotices": [],
+            "clippingHits": [],
+            "retries": 0,
+            "retryLog": [],
+            "timedOut": false,
+            "enteredTargetSpace": true,
+            "trajectorySampleCount": 25,
+            "elapsedMs": 42634
+          }
+        }
+      ],
+      "screenshots": [
+        ".tmp_shots/07a_p3_v73_initial.png",
+        ".tmp_shots/07b_p3_v72_switched.png",
+        ".tmp_shots/07c_p3_v72_interior.png",
+        ".tmp_shots/07d_p3_v70_complex.png",
+        ".tmp_shots/07e_p3_v73_restored.png"
+      ],
+      "errors": [],
+      "duration": 277165,
+      "environment": {
+        "baseUrl": "http://localhost:3000",
+        "chromiumBinary": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+        "headlessGl": "angle-swiftshader",
+        "nodeVersion": "v22.23.5",
+        "platform": "linux",
+        "viewport": "960x540 (lite mode)",
+        "qualityMode": "lite"
+      },
+      "modeTransitions": [
+        {
+          "step": "1_v73_initial",
+          "title": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+          "switchElapsedMs": 25543,
+          "initLoadMs": "4766.8 ms / 4957.4 ms",
+          "objects": "10（GLB 0/0）",
+          "triangles": "114,594",
+          "drawResources": "96 calls / 97 geo · 56 tex",
+          "buildingCountInStats": 2,
+          "pose": [
+            -1.8,
+            -6.2,
+            0
+          ],
+          "zone": "双殿连通青石广场"
+        },
+        {
+          "step": "2_switch_v72",
+          "title": "云上梵境 V7.2 · 大雄宝殿单体真实结构与连续漫游验证",
+          "switchElapsedMs": 11118,
+          "initLoadMs": "4796.7 ms / 4886 ms",
+          "objects": "7（GLB 0/0）",
+          "triangles": "74,574",
+          "drawResources": "51 calls / 52 geo · 55 tex",
+          "buildingCountInStats": 1,
+          "pose": [
+            0,
+            -9.2,
+            0
+          ],
+          "zone": "大雄宝殿外广场石坪"
+        },
+        {
+          "step": "6_switch_v70",
+          "title": "云上梵境 V7.0 · 真实寺院建筑生成与沉浸式空间系统",
+          "switchElapsedMs": 18665,
+          "initLoadMs": "5014 ms / 8695 ms",
+          "objects": "28（GLB 9/9）",
+          "triangles": "202,480",
+          "drawResources": "216 calls / 207 geo · 89 tex",
+          "buildingCountInStats": 5,
+          "pose": [
+            0,
+            15.2,
+            0.02
+          ],
+          "zone": "南侧山门外广场"
+        },
+        {
+          "step": "8_switch_back_v73",
+          "title": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+          "switchElapsedMs": 12167,
+          "initLoadMs": "5307.7 ms / 5544.6 ms",
+          "objects": "10（GLB 0/0）",
+          "triangles": "114,594",
+          "drawResources": "96 calls / 97 geo · 56 tex",
+          "buildingCountInStats": 2,
+          "pose": [
+            -1.8,
+            -6.2,
+            0
+          ],
+          "zone": "双殿连通青石广场"
+        }
+      ]
+    }
+  },
+  "individualChecks": [
+    {
+      "phase": "phase1",
+      "id": "route_root",
+      "label": "/ 路由正常",
+      "status": "PASS",
+      "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=707",
+      "httpStatus": 200,
+      "title": "云上梵境 · 佛道双境数字沉浸世界"
+    },
+    {
+      "phase": "phase1",
+      "id": "route_temple_lab",
+      "label": "/temple-lab 路由正常",
+      "status": "PASS",
+      "details": "HTTP 200, title=\"云上梵境 · 佛道双境数字沉浸世界\", textLen=21",
+      "httpStatus": 200,
+      "title": "云上梵境 · 佛道双境数字沉浸世界"
+    },
+    {
+      "phase": "phase1",
+      "id": "route_ai_temple_lab",
+      "label": "/ai-temple-lab 正常加载",
+      "status": "PASS",
+      "details": "HTTP 200, canvas=1280x579, title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室\"",
+      "httpStatus": 200,
+      "canvasRect": {
+        "width": 1280,
+        "height": 579
+      },
+      "title": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证 | AI 寺院建筑实验室"
+    },
+    {
+      "phase": "phase1",
+      "id": "v73_dual_display",
+      "label": "V7.3 双建筑模式正常显示",
+      "status": "PASS",
+      "details": "title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证\", statsBuildings=2, triangles=115,098, draw=102 calls / 103 geo · 56 tex, overviewBytes=828120",
+      "metrics": {
+        "fps": "1",
+        "frameMs": "1727.5 ms",
+        "objects": "10（GLB 0/0）",
+        "triangles": "115,098",
+        "drawResources": "102 calls / 103 geo · 56 tex",
+        "initLoadMs": "4914.1 ms / 5124.1 ms",
+        "zone": "双殿连通青石广场",
+        "surface": "主殿中轴石板御道",
+        "groundY": 0,
+        "x": -1.8,
+        "z": -6.2,
+        "buildingCountInStats": 2
+      },
+      "headerTitle": "云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证",
+      "overviewBytes": 828120
+    },
+    {
+      "phase": "phase1",
+      "id": "main_hall_validation",
+      "label": "大雄宝殿规格校验通过",
+      "status": "PASS",
+      "details": "badge=\"7 项全通过\", dim=\"开间/面阔：12.60m\", failedRules=0",
+      "badge": "7 项全通过",
+      "mainDimSummary": "开间/面阔：12.60m",
+      "failedRules": 0
+    },
+    {
+      "phase": "phase1",
+      "id": "guanyin_hall_validation",
+      "label": "观音殿规格校验通过",
+      "status": "PASS",
+      "details": "badge=\"7 项全通过\", failedRules=0",
+      "badge": "7 项全通过",
+      "failedRules": 0
+    },
+    {
+      "phase": "phase1",
+      "id": "shared_coordinate_system",
+      "label": "两座建筑位于同一空间坐标系统",
+      "status": "PASS",
+      "details": "pose=(-1.8, -6.2) y=0m, mainMinY=0m, guanyinMinY=0m, pathNodes=双殿全景广场|大雄宝殿石阶前|大雄宝殿殿内|观音殿石阶前|观音殿前廊台基|观音殿殿内",
+      "mainBounds": {
+        "width": 17.78,
+        "height": 9.11,
+        "depth": 12.988,
+        "minY": 0
+      },
+      "guanyinBounds": {
+        "width": 11.732,
+        "height": 7.19,
+        "depth": 12.58,
+        "minY": 0
+      },
+      "pathNodes": [
+        "双殿全景广场",
+        "大雄宝殿石阶前",
+        "大雄宝殿殿内",
+        "观音殿石阶前",
+        "观音殿前廊台基",
+        "观音殿殿内"
+      ]
+    },
+    {
+      "phase": "phase1",
+      "id": "no_unreasonable_overlap",
+      "label": "两座建筑不存在不合理重叠",
+      "status": "PASS",
+      "details": "mainX=[-8.89, 8.89], guanyinEnvX=[13.21, 25.79], clearXGap=4.32m, overlapWarning=false",
+      "mainBoxXZ": {
+        "minX": -8.89,
+        "maxX": 8.89,
+        "minZ": -30.094,
+        "maxZ": -17.106
+      },
+      "guanyinEnvelopeXZ": {
+        "minX": 13.21,
+        "maxX": 25.79,
+        "minZ": -20.79,
+        "maxZ": -8.21
+      },
+      "xGapMeters": 4.32
+    },
+    {
+      "phase": "phase1",
+      "id": "collision_and_ground_registered",
+      "label": "碰撞代理和地面区域正确注册",
+      "status": "PASS",
+      "details": "zone=\"双殿连通青石广场\", surface=\"主殿中轴石板御道\", groundY=0m, debugToggle=\"碰撞代理网格可视化 隐藏 -> 碰撞代理网格可视化 显示\", mainGround=\"ΔY=0m (贴地正常)\", guanyinGround=\"ΔY=0m (贴地正常)\"",
+      "zone": "双殿连通青石广场",
+      "surface": "主殿中轴石板御道",
+      "groundY": 0,
+      "debugToggled": true,
+      "bothSlotsGrounded": true,
+      "hasSpecRules": true
+    },
+    {
+      "phase": "phase1",
+      "id": "guanyin_slot_ui",
+      "label": "观音殿资产插槽正常显示",
+      "status": "PASS",
+      "details": "source=\"V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）\", meshes=28, tris=10762, bounds={\"width\":11.732,\"height\":7.19,\"depth\":12.58,\"minY\":0}, grounding=\"ΔY=0m (贴地正常)\"",
+      "guanyinSlot": {
+        "sourceLabel": "V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）",
+        "meshCount": 28,
+        "triangles": 10762,
+        "materialCount": 12,
+        "worldBounds": {
+          "width": 11.732,
+          "height": 7.19,
+          "depth": 12.58,
+          "minY": 0
+        },
+        "grounding": "ΔY=0m (贴地正常)"
+      }
+    },
+    {
+      "phase": "phase1",
+      "id": "mobile_390x844_no_overflow",
+      "label": "390×844 移动端视口无横向溢出",
+      "status": "PASS",
+      "details": "scrollWidth=390, clientWidth=390, overflowX=false, canvas=390x540, headerRight=390, footerRight=390",
+      "mobileMetrics": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "overflowX": false,
+        "canvasW": 390,
+        "canvasH": 540,
+        "headerRight": 390,
+        "footerRight": 390
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_A_main_exterior",
+      "label": "A. 大雄宝殿外部",
+      "status": "FAIL",
+      "details": "from=(-1.8,-6.2) to=(-0.4,-14) dist=7.925m y=0m zone=\"双殿连通青石广场\" clip=0 retries=0",
+      "telemetry": {
+        "startPose": {
+          "x": -1.8,
+          "z": -6.2,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "endPose": {
+          "x": -0.4,
+          "z": -14,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "target": {
+          "x": 0,
+          "z": -14.8,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 7.925,
+        "remainingDist": 0.894,
+        "minGroundY": 0,
+        "maxGroundY": 0,
+        "observedSurfaces": [
+          "主殿中轴石板御道"
+        ],
+        "observedZones": [
+          "双殿连通青石广场"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": true,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 32,
+        "elapsedMs": 74826
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_B_main_stairs",
+      "label": "B. 大雄宝殿台阶",
+      "status": "FAIL",
+      "details": "from=(-0.4,-14) y=0m -> to=(0,-17.1) y=0.6m (minY=0m, maxY=0.6m) surfs=[主殿中轴石板御道,大雄宝殿石阶第1级,大雄宝殿石阶第2级,大雄宝殿石阶第3级,大雄宝殿石阶第4级]",
+      "telemetry": {
+        "startPose": {
+          "x": -0.4,
+          "z": -14,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -17.1,
+          "groundY": 0.6,
+          "zone": "大雄宝殿丹陛石阶",
+          "surface": "大雄宝殿石阶第4级"
+        },
+        "target": {
+          "x": 0,
+          "z": -18.2,
+          "tolerance": 0.65
+        },
+        "displacementMeters": 3.126,
+        "remainingDist": 1.1,
+        "minGroundY": 0,
+        "maxGroundY": 0.6,
+        "observedSurfaces": [
+          "主殿中轴石板御道",
+          "大雄宝殿石阶第1级",
+          "大雄宝殿石阶第2级",
+          "大雄宝殿石阶第3级",
+          "大雄宝殿石阶第4级"
+        ],
+        "observedZones": [
+          "双殿连通青石广场",
+          "大雄宝殿丹陛石阶"
+        ],
+        "blockedCount": 1,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 1,
+        "retryLog": [
+          {
+            "step": 8,
+            "reason": "blocked-or-stall(moveLen=0.000)",
+            "pos": [
+              0,
+              -17.1
+            ],
+            "notice": null,
+            "action": "KeyD+drag(-95)"
+          }
+        ],
+        "timedOut": true,
+        "enteredTargetSpace": false,
+        "trajectorySampleCount": 17,
+        "elapsedMs": 63230
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_C_main_doorway",
+      "label": "C. 大雄宝殿正门",
+      "status": "FAIL",
+      "details": "from=(0,-17.1) -> doorway=(0,-20.2) y=0.6m zone=\"大雄宝殿须弥月台\" clip=0",
+      "telemetry": {
+        "startPose": {
+          "x": 0,
+          "z": -17.1,
+          "groundY": 0.6,
+          "zone": "大雄宝殿丹陛石阶",
+          "surface": "大雄宝殿石阶第4级"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -20.2,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "target": {
+          "x": 0,
+          "z": -20.6,
+          "tolerance": 0.55
+        },
+        "displacementMeters": 3.1,
+        "remainingDist": 0.4,
+        "minGroundY": 0.6,
+        "maxGroundY": 0.6,
+        "observedSurfaces": [
+          "大雄宝殿石阶第4级",
+          "大雄宝殿须弥月台"
+        ],
+        "observedZones": [
+          "大雄宝殿丹陛石阶",
+          "大雄宝殿须弥月台"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 15,
+        "elapsedMs": 33680
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_D_main_interior",
+      "label": "D. 大雄宝殿内部",
+      "status": "PASS",
+      "details": "from=(0,-20.2) -> inside=(0,-21.4) y=0.62m zone=\"大雄宝殿 · 殿内圣境\" surf=\"大雄宝殿内殿金砖地面\"",
+      "telemetry": {
+        "startPose": {
+          "x": 0,
+          "z": -20.2,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -21.4,
+          "groundY": 0.62,
+          "zone": "大雄宝殿 · 殿内圣境",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "target": {
+          "x": 0,
+          "z": -21.8,
+          "tolerance": 0.55
+        },
+        "displacementMeters": 1.2,
+        "remainingDist": 0.4,
+        "minGroundY": 0.6,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿须弥月台",
+          "大雄宝殿内殿金砖地面"
+        ],
+        "observedZones": [
+          "大雄宝殿须弥月台",
+          "大雄宝殿 · 殿内圣境"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 7,
+        "elapsedMs": 19177
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_E_main_move_look",
+      "label": "E. 大雄宝殿内部移动与回望",
+      "status": "PASS",
+      "details": "moved=1.803m to=(-1.7,-22) y=0.62m zone=\"大雄宝殿 · 殿内圣境\" clip=0",
+      "telemetry": {
+        "startPose": {
+          "x": 0,
+          "z": -21.4,
+          "groundY": 0.62,
+          "zone": "大雄宝殿 · 殿内圣境",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "endPose": {
+          "x": -1.7,
+          "z": -22,
+          "groundY": 0.62,
+          "zone": "大雄宝殿 · 殿内圣境",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "target": {
+          "x": -2.3,
+          "z": -22.1,
+          "tolerance": 0.7
+        },
+        "displacementMeters": 1.803,
+        "remainingDist": 0.608,
+        "minGroundY": 0.62,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿内殿金砖地面"
+        ],
+        "observedZones": [
+          "大雄宝殿 · 殿内圣境"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 12,
+        "elapsedMs": 27410
+      },
+      "lookPose": {
+        "fps": "1",
+        "frameMs": "1381.5 ms",
+        "objects": "10（GLB 0/0）",
+        "triangles": "110,934",
+        "drawResources": "97 calls / 103 geo · 56 tex",
+        "initLoadMs": "4815.3 ms / 4992.6 ms",
+        "zone": "大雄宝殿 · 殿内圣境",
+        "surface": "大雄宝殿内殿金砖地面",
+        "groundY": 0.62,
+        "x": -1.7,
+        "z": -22,
+        "buildingCountInStats": 2
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_F_main_exit",
+      "label": "F. 退出大雄宝殿",
+      "status": "PASS",
+      "details": "door=(-0.2,-19.8) -> plaza=(0,-15.2) y=0m zone=\"双殿连通青石广场\"",
+      "doorStep": {
+        "startPose": {
+          "x": -1.7,
+          "z": -22,
+          "groundY": 0.62,
+          "zone": "大雄宝殿 · 殿内圣境",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "endPose": {
+          "x": -0.2,
+          "z": -19.8,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "target": {
+          "x": 0,
+          "z": -19.2,
+          "tolerance": 0.7
+        },
+        "displacementMeters": 2.663,
+        "remainingDist": 0.632,
+        "minGroundY": 0.6,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿内殿金砖地面",
+          "大雄宝殿须弥月台"
+        ],
+        "observedZones": [
+          "大雄宝殿 · 殿内圣境",
+          "大雄宝殿须弥月台"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 19,
+        "elapsedMs": 38358
+      },
+      "telemetry": {
+        "startPose": {
+          "x": -0.2,
+          "z": -19.8,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -15.2,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "target": {
+          "x": 0,
+          "z": -14.5,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 4.604,
+        "remainingDist": 0.7,
+        "minGroundY": 0,
+        "maxGroundY": 0.6,
+        "observedSurfaces": [
+          "大雄宝殿须弥月台",
+          "大雄宝殿石阶第4级",
+          "大雄宝殿石阶第3级",
+          "大雄宝殿石阶第2级",
+          "大雄宝殿石阶第1级",
+          "主殿中轴石板御道"
+        ],
+        "observedZones": [
+          "大雄宝殿须弥月台",
+          "大雄宝殿丹陛石阶",
+          "双殿连通青石广场"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 17,
+        "elapsedMs": 13464
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_G_walk_to_guanyin",
+      "label": "G. 沿广场连续移动至观音殿",
+      "status": "PASS",
+      "details": "from=(0,-15.2) -> to=(10.6,-14.5) dist=10.623m y=0m zone=\"双殿连通青石广场\"",
+      "telemetry": {
+        "startPose": {
+          "x": 0,
+          "z": -15.2,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "endPose": {
+          "x": 10.6,
+          "z": -14.5,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "观音殿东西青石支道"
+        },
+        "target": {
+          "x": 11.2,
+          "z": -14.5,
+          "tolerance": 0.7
+        },
+        "displacementMeters": 10.623,
+        "remainingDist": 0.6,
+        "minGroundY": 0,
+        "maxGroundY": 0,
+        "observedSurfaces": [
+          "主殿中轴石板御道",
+          "观音殿东西青石支道"
+        ],
+        "observedZones": [
+          "双殿连通青石广场"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 36,
+        "elapsedMs": 46260
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_H_guanyin_stairs",
+      "label": "H. 观音殿台阶",
+      "status": "PASS",
+      "details": "from=(10.7,-14.5) y=0m -> to=(13.9,-14.5) y=0.42m (minY=0m, maxY=0.42m) surfs=[观音殿东西青石支道,观音殿石阶第1级,观音殿石阶第2级,观音殿石阶第3级,观音殿花岗岩台基]",
+      "telemetry": {
+        "startPose": {
+          "x": 10.7,
+          "z": -14.5,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "观音殿东西青石支道"
+        },
+        "endPose": {
+          "x": 13.9,
+          "z": -14.5,
+          "groundY": 0.42,
+          "zone": "观音殿台基前廊",
+          "surface": "观音殿花岗岩台基"
+        },
+        "target": {
+          "x": 14.4,
+          "z": -14.5,
+          "tolerance": 0.65
+        },
+        "displacementMeters": 3.2,
+        "remainingDist": 0.5,
+        "minGroundY": 0,
+        "maxGroundY": 0.42,
+        "observedSurfaces": [
+          "观音殿东西青石支道",
+          "观音殿石阶第1级",
+          "观音殿石阶第2级",
+          "观音殿石阶第3级",
+          "观音殿花岗岩台基"
+        ],
+        "observedZones": [
+          "双殿连通青石广场",
+          "观音殿花岗岩三阶",
+          "观音殿台基前廊"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 13,
+        "elapsedMs": 18311
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_I_guanyin_doorway",
+      "label": "I. 观音殿正门",
+      "status": "PASS",
+      "details": "from=(13.9,-14.5) -> doorway=(16.5,-14.5) y=0.42m zone=\"观音殿台基前廊\" clip=0",
+      "telemetry": {
+        "startPose": {
+          "x": 13.9,
+          "z": -14.5,
+          "groundY": 0.42,
+          "zone": "观音殿台基前廊",
+          "surface": "观音殿花岗岩台基"
+        },
+        "endPose": {
+          "x": 16.5,
+          "z": -14.5,
+          "groundY": 0.42,
+          "zone": "观音殿台基前廊",
+          "surface": "观音殿花岗岩台基"
+        },
+        "target": {
+          "x": 16.9,
+          "z": -14.5,
+          "tolerance": 0.55
+        },
+        "displacementMeters": 2.6,
+        "remainingDist": 0.4,
+        "minGroundY": 0.42,
+        "maxGroundY": 0.42,
+        "observedSurfaces": [
+          "观音殿花岗岩台基"
+        ],
+        "observedZones": [
+          "观音殿台基前廊"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 16,
+        "elapsedMs": 34949
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_J_guanyin_interior",
+      "label": "J. 观音殿内部",
+      "status": "PASS",
+      "details": "from=(16.5,-14.5) -> inside=(17.7,-14.5) y=0.44m zone=\"观音殿 · 殿内静境\" surf=\"观音殿内殿金砖地面\"",
+      "telemetry": {
+        "startPose": {
+          "x": 16.5,
+          "z": -14.5,
+          "groundY": 0.42,
+          "zone": "观音殿台基前廊",
+          "surface": "观音殿花岗岩台基"
+        },
+        "endPose": {
+          "x": 17.7,
+          "z": -14.5,
+          "groundY": 0.44,
+          "zone": "观音殿 · 殿内静境",
+          "surface": "观音殿内殿金砖地面"
+        },
+        "target": {
+          "x": 18.1,
+          "z": -14.5,
+          "tolerance": 0.55
+        },
+        "displacementMeters": 1.2,
+        "remainingDist": 0.4,
+        "minGroundY": 0.42,
+        "maxGroundY": 0.44,
+        "observedSurfaces": [
+          "观音殿花岗岩台基",
+          "观音殿内殿金砖地面"
+        ],
+        "observedZones": [
+          "观音殿台基前廊",
+          "观音殿 · 殿内静境"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 7,
+        "elapsedMs": 11808
+      }
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_K_guanyin_move_look",
+      "label": "K. 观音殿内部移动与回望",
+      "status": "NOT RUN",
+      "details": "尚未执行"
+    },
+    {
+      "phase": "phase2",
+      "id": "p2_L_guanyin_exit",
+      "label": "L. 退出观音殿",
+      "status": "NOT RUN",
+      "details": "尚未执行"
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v73_initial_load",
+      "label": "1. 加载 V7.3 双建筑模式",
+      "status": "PASS",
+      "details": "title=\"云上梵境 V7.3 · 多建筑生成体系与双殿空间组合验证\", buildings=2, objects=\"10（GLB 0/0）\", tris=114,594, load=25543ms",
+      "metrics": {
+        "fps": "1",
+        "frameMs": "1577.4 ms",
+        "objects": "10（GLB 0/0）",
+        "triangles": "114,594",
+        "drawResources": "96 calls / 97 geo · 56 tex",
+        "initLoadMs": "4766.8 ms / 4957.4 ms",
+        "zone": "双殿连通青石广场",
+        "surface": "主殿中轴石板御道",
+        "groundY": 0,
+        "x": -1.8,
+        "z": -6.2,
+        "buildingCountInStats": 2
+      },
+      "elapsedMs": 25543,
+      "canvas": {
+        "exists": true,
+        "width": 960,
+        "height": 540,
+        "nonBlankDom": true
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_switch_v72",
+      "label": "2. 切换至 V7.2 大雄宝殿单体验证模式",
+      "status": "PASS",
+      "details": "elapsed=11118ms, buildings=1, objects=\"7（GLB 0/0）\", tris=74,574, pose=(0,-9.2) y=0m, zone=\"大雄宝殿外广场石坪\"",
+      "elapsedMs": 11118,
+      "metrics": {
+        "fps": "1",
+        "frameMs": "2445.4 ms",
+        "objects": "7（GLB 0/0）",
+        "triangles": "74,574",
+        "drawResources": "51 calls / 52 geo · 55 tex",
+        "initLoadMs": "4796.7 ms / 4886 ms",
+        "zone": "大雄宝殿外广场石坪",
+        "surface": "大殿南侧中轴石板御道",
+        "groundY": 0,
+        "x": 0,
+        "z": -9.2,
+        "buildingCountInStats": 1
+      },
+      "canvas": {
+        "exists": true,
+        "width": 960,
+        "height": 540,
+        "nonBlankDom": true
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v72_structure_spec",
+      "label": "3. 检查大雄宝殿结构和规格",
+      "status": "PASS",
+      "details": "mainVal=\"7 项全通过\", span12.6=true, depth6.76+0.57=true, door4.2x3.35=true, hasGuanyin=false, hasShanmen=false",
+      "mainValBadge": "7 项全通过",
+      "hasMainSpan": true,
+      "hasMainDepth": true,
+      "hasMainDoor": true,
+      "hasGuanyinCard": false,
+      "hasGuanyinSlot": false,
+      "hasShanmenSlot": false
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v72_climb_enter",
+      "label": "4. 实际走上台阶并进入大雄宝殿",
+      "status": "PASS",
+      "details": "from=(0,-9.2) -> stairs=(0,-17.3) y=0.6m -> inside=(0,-20.9) y=0.62m zone=\"大雄宝殿内殿空间\" surf=\"大雄宝殿内殿金砖地面\"",
+      "approach": {
+        "startPose": {
+          "x": 0,
+          "z": -9.2,
+          "groundY": 0,
+          "zone": "大雄宝殿外广场石坪",
+          "surface": "大殿南侧中轴石板御道"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -13.9,
+          "groundY": 0,
+          "zone": "大雄宝殿外广场石坪",
+          "surface": "大殿南侧中轴石板御道"
+        },
+        "target": {
+          "x": 0,
+          "z": -14.5,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 4.7,
+        "remainingDist": 0.6,
+        "minGroundY": 0,
+        "maxGroundY": 0,
+        "observedSurfaces": [
+          "大殿南侧中轴石板御道"
+        ],
+        "observedZones": [
+          "大雄宝殿外广场石坪"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 16,
+        "elapsedMs": 21854
+      },
+      "stairs": {
+        "startPose": {
+          "x": 0,
+          "z": -13.9,
+          "groundY": 0,
+          "zone": "大雄宝殿外广场石坪",
+          "surface": "大殿南侧中轴石板御道"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -17.3,
+          "groundY": 0.6,
+          "zone": "大雄宝殿丹陛四级石阶",
+          "surface": "大雄宝殿石阶第4级"
+        },
+        "target": {
+          "x": 0,
+          "z": -17.8,
+          "tolerance": 0.65
+        },
+        "displacementMeters": 3.4,
+        "remainingDist": 0.5,
+        "minGroundY": 0,
+        "maxGroundY": 0.6,
+        "observedSurfaces": [
+          "大殿南侧中轴石板御道",
+          "大雄宝殿石阶第1级",
+          "大雄宝殿石阶第2级",
+          "大雄宝殿石阶第3级",
+          "大雄宝殿石阶第4级"
+        ],
+        "observedZones": [
+          "大雄宝殿外广场石坪",
+          "大雄宝殿丹陛四级石阶"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 12,
+        "elapsedMs": 17837
+      },
+      "enter": {
+        "startPose": {
+          "x": 0,
+          "z": -17.3,
+          "groundY": 0.6,
+          "zone": "大雄宝殿丹陛四级石阶",
+          "surface": "大雄宝殿石阶第4级"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -20.9,
+          "groundY": 0.62,
+          "zone": "大雄宝殿内殿空间",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "target": {
+          "x": 0,
+          "z": -21.2,
+          "tolerance": 0.55
+        },
+        "displacementMeters": 3.6,
+        "remainingDist": 0.3,
+        "minGroundY": 0.6,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿石阶第4级",
+          "大雄宝殿须弥月台",
+          "大雄宝殿内殿金砖地面"
+        ],
+        "observedZones": [
+          "大雄宝殿丹陛四级石阶",
+          "大雄宝殿须弥月台与前廊",
+          "大雄宝殿内殿空间"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 13,
+        "elapsedMs": 17472
+      },
+      "observedStairSurfaces": [
+        "大殿南侧中轴石板御道",
+        "大殿南侧中轴石板御道",
+        "大雄宝殿石阶第1级",
+        "大雄宝殿石阶第2级",
+        "大雄宝殿石阶第3级",
+        "大雄宝殿石阶第4级",
+        "大雄宝殿石阶第4级",
+        "大雄宝殿须弥月台",
+        "大雄宝殿内殿金砖地面"
+      ]
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v72_move_exit",
+      "label": "5. 在殿内移动并正常退出",
+      "status": "PASS",
+      "details": "inside=1.304m to (-1.1,-21.6), doorOut=(-0.3,-19.7) y=0.6m, exitPlaza=(0,-14.9) y=0m",
+      "inside": {
+        "startPose": {
+          "x": 0,
+          "z": -20.9,
+          "groundY": 0.62,
+          "zone": "大雄宝殿内殿空间",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "endPose": {
+          "x": -1.1,
+          "z": -21.6,
+          "groundY": 0.62,
+          "zone": "大雄宝殿内殿空间",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "target": {
+          "x": -1.6,
+          "z": -21.8,
+          "tolerance": 0.7
+        },
+        "displacementMeters": 1.304,
+        "remainingDist": 0.539,
+        "minGroundY": 0.62,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿内殿金砖地面"
+        ],
+        "observedZones": [
+          "大雄宝殿内殿空间"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 9,
+        "elapsedMs": 19522
+      },
+      "doorOut": {
+        "startPose": {
+          "x": -1.1,
+          "z": -21.6,
+          "groundY": 0.62,
+          "zone": "大雄宝殿内殿空间",
+          "surface": "大雄宝殿内殿金砖地面"
+        },
+        "endPose": {
+          "x": -0.3,
+          "z": -19.7,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台与前廊",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "target": {
+          "x": 0,
+          "z": -19.2,
+          "tolerance": 0.7
+        },
+        "displacementMeters": 2.062,
+        "remainingDist": 0.583,
+        "minGroundY": 0.6,
+        "maxGroundY": 0.62,
+        "observedSurfaces": [
+          "大雄宝殿内殿金砖地面",
+          "大雄宝殿须弥月台"
+        ],
+        "observedZones": [
+          "大雄宝殿内殿空间",
+          "大雄宝殿须弥月台与前廊"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 12,
+        "elapsedMs": 19098
+      },
+      "exit": {
+        "startPose": {
+          "x": -0.3,
+          "z": -19.7,
+          "groundY": 0.6,
+          "zone": "大雄宝殿须弥月台与前廊",
+          "surface": "大雄宝殿须弥月台"
+        },
+        "endPose": {
+          "x": 0,
+          "z": -14.9,
+          "groundY": 0,
+          "zone": "大雄宝殿外广场石坪",
+          "surface": "大殿南侧中轴石板御道"
+        },
+        "target": {
+          "x": 0,
+          "z": -14.2,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 4.809,
+        "remainingDist": 0.7,
+        "minGroundY": 0,
+        "maxGroundY": 0.6,
+        "observedSurfaces": [
+          "大雄宝殿须弥月台",
+          "大雄宝殿石阶第4级",
+          "大雄宝殿石阶第3级",
+          "大雄宝殿石阶第2级",
+          "大雄宝殿石阶第1级",
+          "大殿南侧中轴石板御道"
+        ],
+        "observedZones": [
+          "大雄宝殿须弥月台与前廊",
+          "大雄宝殿丹陛四级石阶",
+          "大雄宝殿外广场石坪"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 18,
+        "elapsedMs": 9481
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_switch_v70",
+      "label": "6. 切换至 V7.0 全寺建筑群模式",
+      "status": "PASS",
+      "details": "elapsed=18665ms, buildings=5, objects=\"28（GLB 9/9）\", pose=(0,15.2) y=0.02m, zone=\"南侧山门外广场\"",
+      "elapsedMs": 18665,
+      "metrics": {
+        "fps": "1",
+        "frameMs": "2532.2 ms",
+        "objects": "28（GLB 9/9）",
+        "triangles": "202,480",
+        "drawResources": "216 calls / 207 geo · 89 tex",
+        "initLoadMs": "5014 ms / 8695 ms",
+        "zone": "南侧山门外广场",
+        "surface": "中轴御道与横向连廊石板",
+        "groundY": 0.02,
+        "x": 0,
+        "z": 15.2,
+        "buildingCountInStats": 5
+      },
+      "canvas": {
+        "exists": true,
+        "width": 960,
+        "height": 540,
+        "nonBlankDom": true
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v70_display",
+      "label": "7. 检查 V7.0 场景正常显示并可移动",
+      "status": "PASS",
+      "details": "buildings=5, tris=202,480, draw=216 calls / 207 geo · 89 tex, moved=2.4m to (0,12.8)",
+      "metrics": {
+        "fps": "1",
+        "frameMs": "2532.2 ms",
+        "objects": "28（GLB 9/9）",
+        "triangles": "202,480",
+        "drawResources": "216 calls / 207 geo · 89 tex",
+        "initLoadMs": "5014 ms / 8695 ms",
+        "zone": "南侧山门外广场",
+        "surface": "中轴御道与横向连廊石板",
+        "groundY": 0.02,
+        "x": 0,
+        "z": 15.2,
+        "buildingCountInStats": 5
+      },
+      "walk": {
+        "startPose": {
+          "x": 0,
+          "z": 15.2,
+          "groundY": 0.02,
+          "zone": "南侧山门外广场",
+          "surface": "中轴御道与横向连廊石板"
+        },
+        "endPose": {
+          "x": 0,
+          "z": 12.8,
+          "groundY": 0.02,
+          "zone": "南侧山门外广场",
+          "surface": "中轴御道与横向连廊石板"
+        },
+        "target": {
+          "x": 0,
+          "z": 12.2,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 2.4,
+        "remainingDist": 0.6,
+        "minGroundY": 0.02,
+        "maxGroundY": 0.02,
+        "observedSurfaces": [
+          "中轴御道与横向连廊石板"
+        ],
+        "observedZones": [
+          "南侧山门外广场"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 10,
+        "elapsedMs": 18023
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_switch_back_v73",
+      "label": "8. 再次切换回 V7.3 双建筑模式",
+      "status": "PASS",
+      "details": "elapsed=12167ms, buildings=2, objects=\"10（GLB 0/0）\", pose=(-1.8,-6.2) y=0m, zone=\"双殿连通青石广场\"",
+      "elapsedMs": 12167,
+      "metrics": {
+        "fps": "1",
+        "frameMs": "2616.4 ms",
+        "objects": "10（GLB 0/0）",
+        "triangles": "114,594",
+        "drawResources": "96 calls / 97 geo · 56 tex",
+        "initLoadMs": "5307.7 ms / 5544.6 ms",
+        "zone": "双殿连通青石广场",
+        "surface": "主殿中轴石板御道",
+        "groundY": 0,
+        "x": -1.8,
+        "z": -6.2,
+        "buildingCountInStats": 2
+      },
+      "canvas": {
+        "exists": true,
+        "width": 960,
+        "height": 540,
+        "nonBlankDom": true
+      }
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_v73_reload_dual",
+      "label": "9. 检查双建筑恢复与无残留/重复建筑",
+      "status": "PASS",
+      "details": "buildings=2, initObj=\"10（GLB 0/0）\", backObj=\"10（GLB 0/0）\", initTris=114594, backTris=114594, dualCards=true, noShanmen=true",
+      "initTris": 114594,
+      "backTris": 114594,
+      "trisDelta": 0,
+      "initObjects": "10（GLB 0/0）",
+      "backObjects": "10（GLB 0/0）",
+      "backHasMainCard": true,
+      "backHasGuanyinCard": true,
+      "backHasShanmenSlot": false
+    },
+    {
+      "phase": "phase3",
+      "id": "p3_no_stale_state",
+      "label": "10. 检查状态残留、白屏、碰撞与双殿漫游状态",
+      "status": "PASS",
+      "details": "canvas=960x540, consoleErr=0, pageErr=0, restoredWalk=6.791m to (-0.2,-12.8) clip=0",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "canvas": {
+        "exists": true,
+        "width": 960,
+        "height": 540,
+        "nonBlankDom": true
+      },
+      "restoredWalk": {
+        "startPose": {
+          "x": -1.8,
+          "z": -6.2,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "endPose": {
+          "x": -0.2,
+          "z": -12.8,
+          "groundY": 0,
+          "zone": "双殿连通青石广场",
+          "surface": "主殿中轴石板御道"
+        },
+        "target": {
+          "x": 0,
+          "z": -13.5,
+          "tolerance": 0.75
+        },
+        "displacementMeters": 6.791,
+        "remainingDist": 0.728,
+        "minGroundY": 0,
+        "maxGroundY": 0,
+        "observedSurfaces": [
+          "主殿中轴石板御道"
+        ],
+        "observedZones": [
+          "双殿连通青石广场"
+        ],
+        "blockedCount": 0,
+        "boundaryNotices": [],
+        "clippingHits": [],
+        "retries": 0,
+        "retryLog": [],
+        "timedOut": false,
+        "enteredTargetSpace": true,
+        "trajectorySampleCount": 25,
+        "elapsedMs": 42634
+      }
+    }
+  ],
+  "screenshots": [
+    ".tmp_shots/01_v73_plaza_overview.png",
+    ".tmp_shots/08_v73_mobile_viewport.png",
+    ".tmp_shots/02_v73_main_hall_front.png",
+    ".tmp_shots/03_v73_main_hall_interior.png",
+    ".tmp_shots/03b_v73_main_hall_looking_out.png",
+    ".tmp_shots/04_v73_guanyin_exterior.png",
+    ".tmp_shots/05_v73_guanyin_interior.png",
+    ".tmp_shots/07a_p3_v73_initial.png",
+    ".tmp_shots/07b_p3_v72_switched.png",
+    ".tmp_shots/07c_p3_v72_interior.png",
+    ".tmp_shots/07d_p3_v70_complex.png",
+    ".tmp_shots/07e_p3_v73_restored.png"
+  ],
+  "errors": [],
+  "duration": 766250,
+  "environment": {
+    "baseUrl": "http://localhost:3000",
+    "chromiumBinary": "/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell",
+    "headlessGl": "angle-swiftshader",
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "viewport": "960x540 (lite mode)",
+    "qualityMode": "lite"
+  }
+}

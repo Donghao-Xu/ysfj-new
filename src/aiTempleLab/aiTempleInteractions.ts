@@ -122,11 +122,22 @@ export const AI_TEMPLE_INTERACTION_ANCHORS: readonly AiTempleInteractionAnchor[]
   },
 ];
 
+const MAIN_HALL_INTERIOR_RITUAL_IDS = new Set<AiTempleInteractionId>([
+  "light-lamp",
+  "offer-flower",
+  "worship-bow",
+]);
+
 export function findNearestTempleInteraction(
   pose: SpatialCameraPose,
+  options?: { includeInterior?: boolean },
 ): NearbyInteractionMatch | null {
+  const includeInterior = options?.includeInterior ?? true;
   let best: NearbyInteractionMatch | null = null;
   for (const anchor of AI_TEMPLE_INTERACTION_ANCHORS) {
+    if (!includeInterior && MAIN_HALL_INTERIOR_RITUAL_IDS.has(anchor.id)) {
+      continue;
+    }
     const dx = pose.x - anchor.anchorPosition[0];
     const dz = pose.z - anchor.anchorPosition[2];
     const dist = Math.hypot(dx, dz);
@@ -148,6 +159,9 @@ export class AiTempleInteractionController {
   public readonly group = new THREE.Group();
   public readonly raycastTargets: THREE.Object3D[] = [];
 
+  private allHitMeshes: THREE.Object3D[] = [];
+  private courtyardHitMeshes: THREE.Object3D[] = [];
+  private interiorRitualsEnabled = true;
   private disposables: Array<() => void> = [];
   private lampProp: ReturnType<typeof createButterLampProp> | null = null;
   private incenseProps: Array<ReturnType<typeof createIncenseOfferingProp>> = [];
@@ -194,8 +208,33 @@ export class AiTempleInteractionController {
       );
       hitMesh.userData.interactionId = anchor.id;
       this.group.add(hitMesh);
+      this.allHitMeshes.push(hitMesh);
+      if (!MAIN_HALL_INTERIOR_RITUAL_IDS.has(anchor.id)) {
+        this.courtyardHitMeshes.push(hitMesh);
+      }
       this.raycastTargets.push(hitMesh);
     }
+  }
+
+  public setInteriorRitualsEnabled(enabled: boolean) {
+    this.interiorRitualsEnabled = enabled;
+    this.raycastTargets.length = 0;
+    this.raycastTargets.push(
+      ...(enabled ? this.allHitMeshes : this.courtyardHitMeshes),
+    );
+    if (this.lampProp) {
+      this.lampProp.group.visible = enabled;
+    }
+    for (const f of this.flowerProps) {
+      f.group.visible = enabled;
+    }
+    if (!enabled) {
+      this.clearBowMotion();
+    }
+  }
+
+  public isInteriorRitualsEnabled(): boolean {
+    return this.interiorRitualsEnabled;
   }
 
   public getSnapshot(): AiTempleRitualSnapshot {

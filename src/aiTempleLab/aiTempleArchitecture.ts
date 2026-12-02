@@ -26,6 +26,10 @@ import {
   buildWishingRackAssembly,
 } from "@/aiTempleLab/aiTemplePropModels";
 import {
+  adaptExternalBuildingSlot,
+  type AdaptedSlotResult,
+} from "@/aiTempleLab/aiTempleExternalSlotAdapter";
+import {
   applyShanmenSkinToObjects,
   type ShanmenAiSkinPool,
   type ShanmenSkinMode,
@@ -35,6 +39,22 @@ import {
   type AiTempleLabSceneSpec,
 } from "@/aiTempleLab/aiTempleSpatialConfig";
 import { AI_TEMPLE_COORDS } from "@/aiTempleLab/aiTempleSpatialZones";
+import {
+  buildMainHallStandaloneV72Spec,
+  evaluateJuzheDrop,
+  MAIN_HALL_V7_SPEC,
+} from "@/aiTempleLab/architecture/templeArchitectureRules";
+import type { BuiltTempleArchitectureStats } from "@/aiTempleLab/architecture/templeArchitectureTypes";
+import {
+  buildGuanyinHallSanctuaryEnsemble,
+  GUANYIN_HALL_V73_PLACEMENT,
+  localToWorldXZ,
+} from "@/aiTempleLab/v73DualHallLayout";
+import {
+  createEntasisColumnGeometry,
+  createQuecheGeometry,
+  createWangzhuNewelPostGeometry,
+} from "@/aiTempleLab/architecture/templeStructuralParts";
 import { buildProceduralFallbackForSlot } from "@/aiTempleLab/assets/aiTempleAssetFallbacks";
 import { AiTempleAssetLoader } from "@/aiTempleLab/assets/aiTempleAssetLoader";
 import {
@@ -53,6 +73,7 @@ import type {
   TempleAssetRolloutPhase,
   TempleAssetRuntimeDiagnostics,
 } from "@/aiTempleLab/assets/aiTempleAssetTypes";
+import type { SlotCollisionOverride } from "@/spatial/spatialCollisionSystem";
 
 export type GlbModuleLoadReport = {
   id: string;
@@ -71,6 +92,7 @@ export type BuiltAiTempleEnvironment = {
   rootGroup: THREE.Group;
   walkableFloorMeshes: THREE.Object3D[];
   lodNodes: THREE.LOD[];
+  architectureStats?: BuiltTempleArchitectureStats[];
   glbReports: GlbModuleLoadReport[];
   glbSuccessCount: number;
   glbTotalCount: number;
@@ -121,6 +143,10 @@ export type BuiltAiTempleEnvironment = {
     mode: ShanmenSkinMode,
     aiSkinPool: ShanmenAiSkinPool | null,
   ) => void;
+  setHideOriginalSanctuaryForExternal: (hide: boolean) => void;
+  getHideOriginalSanctuaryForExternal: () => boolean;
+  isMainHallSanctuaryVisible: () => boolean;
+  isGuanyinHallSanctuaryVisible: () => boolean;
   dispose: () => void;
 };
 
@@ -241,110 +267,129 @@ function buildCloisterCorrugatedRoofGeos({
   const rafterGeos: THREE.BufferGeometry[] = [];
 
   const isSideCloister = orientation === "west" || orientation === "east";
-  const pitch = Math.atan2(dropY, span);
-  const slopeLen = Math.hypot(span, dropY);
-  const midY = eaveBaseY + dropY * 0.5;
+  const curveSteps = 6;
+  const juzheSag = dropY * 0.24;
+
+  // Helper to evaluate point along cloister slope t in [0 (outer ridge), 1 (inner courtyard eave)]
+  const evalSlope = (t: number) => ({
+    s: (t - 0.5) * span,
+    y: eaveBaseY + dropY * (1 - evaluateJuzheDrop(t, 0.24)),
+  });
 
   if (isSideCloister) {
     const dir = orientation === "west" ? 1 : -1;
-    deckGeos.push(
-      makeTransformedBox(
-        slopeLen,
-        0.09,
-        length,
-        xCenter,
-        midY - 0.04,
-        zCenter,
-        0,
-        0,
-        dir * -pitch,
-        1.2,
-      ),
-    );
-    tileGeos.push(
-      makeTransformedBox(
-        slopeLen + 0.08,
-        0.06,
-        length + 0.06,
-        xCenter,
-        midY + 0.03,
-        zCenter,
-        0,
-        0,
-        dir * -pitch,
-        1.5,
-      ),
-    );
+    // Segmented curved juzhe deck + wangban soffit strips
+    for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+      const t0 = sIdx / curveSteps;
+      const t1 = (sIdx + 1) / curveSteps;
+      const p0 = evalSlope(t0);
+      const p1 = evalSlope(t1);
+      const segSpan = p1.s - p0.s;
+      const segDy = p0.y - p1.y;
+      const segLen = Math.hypot(segSpan, segDy);
+      const segPitch = Math.atan2(segDy, segSpan);
+      const cx = xCenter + dir * ((p0.s + p1.s) * 0.5);
+      const cy = (p0.y + p1.y) * 0.5;
+      deckGeos.push(
+        makeTransformedBox(segLen + 0.03, 0.075, length, cx, cy - 0.04, zCenter, 0, 0, dir * -segPitch, 1.2),
+      );
+      tileGeos.push(
+        makeTransformedBox(segLen + 0.05, 0.05, length + 0.06, cx, cy + 0.025, zCenter, 0, 0, dir * -segPitch, 1.5),
+      );
+    }
 
     const tileCount = Math.round(length / 0.34);
     for (let i = 0; i <= tileCount; i++) {
       const tz = zCenter - length * 0.5 + 0.08 + (i / tileCount) * (length - 0.16);
-      const rib = new THREE.CylinderGeometry(0.036, 0.04, slopeLen + 0.12, 6);
-      rib.rotateZ(Math.PI * 0.5 + dir * -pitch);
-      rib.translate(xCenter, midY + 0.072, tz);
-      tileGeos.push(applyBoxUVs(rib, 1.0));
-      rib.dispose();
+      for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+        const p0 = evalSlope(sIdx / curveSteps);
+        const p1 = evalSlope((sIdx + 1) / curveSteps);
+        const segLen = Math.hypot(p1.s - p0.s, p0.y - p1.y);
+        const segPitch = Math.atan2(p0.y - p1.y, p1.s - p0.s);
+        const rib = new THREE.CylinderGeometry(0.036, 0.038, segLen + 0.04, 6);
+        rib.rotateZ(Math.PI * 0.5 + dir * -segPitch);
+        rib.translate(xCenter + dir * ((p0.s + p1.s) * 0.5), (p0.y + p1.y) * 0.5 + 0.065, tz);
+        tileGeos.push(applyBoxUVs(rib, 1.0));
+        rib.dispose();
+      }
 
       const innerEdgeX = xCenter + dir * (span * 0.5 + 0.04);
       const cap = new THREE.CylinderGeometry(0.048, 0.048, 0.03, 7);
       cap.rotateZ(Math.PI * 0.5);
-      cap.translate(innerEdgeX, eaveBaseY + 0.07, tz);
+      cap.translate(innerEdgeX, eaveBaseY + 0.065, tz);
+      ridgeGeos.push(applyBoxUVs(cap, 0.5));
+      cap.dispose();
+    }
+
+    const rafCount = Math.round(length / 0.42);
+    for (let i = 0; i <= rafCount; i++) {
+      const rz = zCenter - length * 0.5 + 0.14 + (i / rafCount) * (length - 0.28);
+      for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+        const p0 = evalSlope(sIdx / curveSteps);
+        const p1 = evalSlope((sIdx + 1) / curveSteps);
+        const segLen = Math.hypot(p1.s - p0.s, p0.y - p1.y);
+        const segPitch = Math.atan2(p0.y - p1.y, p1.s - p0.s);
+        const raf = new THREE.CylinderGeometry(0.03, 0.03, segLen + 0.03, 6);
+        raf.rotateZ(Math.PI * 0.5 + dir * -segPitch);
+        raf.translate(xCenter + dir * ((p0.s + p1.s) * 0.5), (p0.y + p1.y) * 0.5 - 0.085, rz);
+        rafterGeos.push(applyBoxUVs(raf, 0.9));
+        raf.dispose();
+      }
+    }
+  } else {
+    for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+      const p0 = evalSlope(sIdx / curveSteps);
+      const p1 = evalSlope((sIdx + 1) / curveSteps);
+      const segSpan = p1.s - p0.s;
+      const segDy = p0.y - p1.y;
+      const segLen = Math.hypot(segSpan, segDy);
+      const segPitch = Math.atan2(segDy, segSpan);
+      const cz = zCenter + (p0.s + p1.s) * 0.5;
+      const cy = (p0.y + p1.y) * 0.5;
+      deckGeos.push(
+        makeTransformedBox(length, 0.075, segLen + 0.03, xCenter, cy - 0.04, cz, segPitch, 0, 0, 1.2),
+      );
+      tileGeos.push(
+        makeTransformedBox(length + 0.06, 0.05, segLen + 0.05, xCenter, cy + 0.025, cz, segPitch, 0, 0, 1.5),
+      );
+    }
+
+    const tileCount = Math.round(length / 0.32);
+    for (let i = 0; i <= tileCount; i++) {
+      const tx = xCenter - length * 0.5 + 0.08 + (i / tileCount) * (length - 0.16);
+      for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+        const p0 = evalSlope(sIdx / curveSteps);
+        const p1 = evalSlope((sIdx + 1) / curveSteps);
+        const segLen = Math.hypot(p1.s - p0.s, p0.y - p1.y);
+        const segPitch = Math.atan2(p0.y - p1.y, p1.s - p0.s);
+        const rib = new THREE.CylinderGeometry(0.036, 0.038, segLen + 0.04, 6);
+        rib.rotateX(Math.PI * 0.5 + segPitch);
+        rib.translate(tx, (p0.y + p1.y) * 0.5 + 0.065, zCenter + (p0.s + p1.s) * 0.5);
+        tileGeos.push(applyBoxUVs(rib, 1.0));
+        rib.dispose();
+      }
+
+      const cap = new THREE.CylinderGeometry(0.048, 0.048, 0.03, 7);
+      cap.rotateX(Math.PI * 0.5);
+      cap.translate(tx, eaveBaseY + 0.065, zCenter + span * 0.5 + 0.04);
       ridgeGeos.push(applyBoxUVs(cap, 0.5));
       cap.dispose();
     }
 
     const rafCount = Math.round(length / 0.44);
     for (let i = 0; i <= rafCount; i++) {
-      const rz = zCenter - length * 0.5 + 0.14 + (i / rafCount) * (length - 0.28);
-      const raf = new THREE.CylinderGeometry(0.032, 0.032, span * 0.55, 6);
-      raf.rotateZ(Math.PI * 0.5 + dir * -pitch);
-      raf.translate(xCenter + dir * (span * 0.22), eaveBaseY + dropY * 0.28 - 0.07, rz);
-      rafterGeos.push(applyBoxUVs(raf, 0.9));
-      raf.dispose();
-    }
-  } else {
-    deckGeos.push(
-      makeTransformedBox(
-        length,
-        0.09,
-        slopeLen,
-        xCenter,
-        midY - 0.04,
-        zCenter,
-        pitch,
-        0,
-        0,
-        1.2,
-      ),
-    );
-    tileGeos.push(
-      makeTransformedBox(
-        length + 0.06,
-        0.06,
-        slopeLen + 0.08,
-        xCenter,
-        midY + 0.03,
-        zCenter,
-        pitch,
-        0,
-        0,
-        1.5,
-      ),
-    );
-    const tileCount = Math.round(length / 0.32);
-    for (let i = 0; i <= tileCount; i++) {
-      const tx = xCenter - length * 0.5 + 0.08 + (i / tileCount) * (length - 0.16);
-      const rib = new THREE.CylinderGeometry(0.036, 0.04, slopeLen + 0.12, 6);
-      rib.rotateX(Math.PI * 0.5 + pitch);
-      rib.translate(tx, midY + 0.072, zCenter);
-      tileGeos.push(applyBoxUVs(rib, 1.0));
-      rib.dispose();
-
-      const cap = new THREE.CylinderGeometry(0.048, 0.048, 0.03, 7);
-      cap.rotateX(Math.PI * 0.5);
-      cap.translate(tx, eaveBaseY + 0.07, zCenter + span * 0.5 + 0.04);
-      ridgeGeos.push(applyBoxUVs(cap, 0.5));
-      cap.dispose();
+      const rx = xCenter - length * 0.5 + 0.14 + (i / rafCount) * (length - 0.28);
+      for (let sIdx = 0; sIdx < curveSteps; sIdx++) {
+        const p0 = evalSlope(sIdx / curveSteps);
+        const p1 = evalSlope((sIdx + 1) / curveSteps);
+        const segLen = Math.hypot(p1.s - p0.s, p0.y - p1.y);
+        const segPitch = Math.atan2(p0.y - p1.y, p1.s - p0.s);
+        const raf = new THREE.CylinderGeometry(0.03, 0.03, segLen + 0.03, 6);
+        raf.rotateX(Math.PI * 0.5 + segPitch);
+        raf.translate(rx, (p0.y + p1.y) * 0.5 - 0.085, zCenter + (p0.s + p1.s) * 0.5);
+        rafterGeos.push(applyBoxUVs(raf, 0.9));
+        raf.dispose();
+      }
     }
   }
 
@@ -593,10 +638,14 @@ function buildTempleCourtyardShell(
     makeTransformedBox(0.22, 0.56, 10.0, -8.72, 0.88, -22.5, 0, 0, 0, 0.9),
     makeTransformedBox(0.22, 0.56, 10.0, 8.72, 0.88, -22.5, 0, 0, 0, 0.9),
   ];
-  // 月台石望柱柱头
+  // 月台雕莲石望柱柱头（V7.0 车削莲花望柱头替换方柱头）
+  const wangzhuProto = createWangzhuNewelPostGeometry(0.14, 0.72);
   for (const wx of [-6.5, -4.6, -2.7, 2.7, 4.6, 6.5]) {
-    terraceRailGeos.push(makeTransformedBox(0.26, 0.72, 0.26, wx, 0.96, -17.52, 0, 0, 0, 0.6));
+    const post = wangzhuProto.clone();
+    post.translate(wx, 0.6, -17.52);
+    terraceRailGeos.push(post);
   }
+  wangzhuProto.dispose();
   const mergedTerraceRails = mergeSafe(terraceRailGeos);
   const terraceRailMesh = new THREE.Mesh(mergedTerraceRails, materials.granite);
   terraceRailMesh.castShadow = castShadow;
@@ -643,10 +692,10 @@ function buildTempleCourtyardShell(
     mesh.receiveShadow = true;
     mesh.name = s.name;
     group.add(mesh);
-    walkableFloorMeshes.push(mesh);
-    shadowCasters.push(mesh);
     if (s.name.startsWith("山门")) {
       shanmenStepMeshes.push(mesh);
+    } else {
+      walkableFloorMeshes.push(mesh);
     }
     disposables.push(geo);
   }
@@ -870,10 +919,19 @@ function buildTempleCourtyardShell(
     new THREE.Vector2(0, 0.14),
   ];
   const drumGeo = applyBoxUVs(new THREE.LatheGeometry(plinthPts, 14), 0.7);
-  const shaftGeo = new THREE.CylinderGeometry(0.125, 0.145, 2.52, 14);
+  const shaftGeo = createEntasisColumnGeometry(0.145, 2.52, 0.89, 14);
   const drumInst = new THREE.InstancedMesh(drumGeo, materials.granite, colPositions.length);
   const shaftInst = new THREE.InstancedMesh(shaftGeo, materials.timberCrimson, colPositions.length);
   const dummy = new THREE.Object3D();
+
+  // 回廊柱头对称雀替托木（InstancedMesh 合批）
+  const cloisterQuecheGeo = createQuecheGeometry(0.32, 0.19, 0.11);
+  const cloisterQuecheInst = new THREE.InstancedMesh(
+    cloisterQuecheGeo,
+    materials.timberCrimson,
+    colPositions.length * 2,
+  );
+  let qIdx = 0;
 
   colPositions.forEach(([cx, cz], idx) => {
     dummy.position.set(cx, 0.06, cz);
@@ -882,23 +940,37 @@ function buildTempleCourtyardShell(
     dummy.updateMatrix();
     drumInst.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(cx, 0.06 + 0.14 + 1.26, cz);
+    dummy.position.set(cx, 0.06 + 0.14, cz);
     dummy.updateMatrix();
     shaftInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(cx, 2.48, cz + 0.11);
+    dummy.rotation.set(0, -Math.PI * 0.5, 0);
+    dummy.updateMatrix();
+    cloisterQuecheInst.setMatrixAt(qIdx++, dummy.matrix);
+
+    dummy.position.set(cx, 2.48, cz - 0.11);
+    dummy.rotation.set(0, Math.PI * 0.5, 0);
+    dummy.updateMatrix();
+    cloisterQuecheInst.setMatrixAt(qIdx++, dummy.matrix);
   });
   drumInst.instanceMatrix.needsUpdate = true;
   shaftInst.instanceMatrix.needsUpdate = true;
+  cloisterQuecheInst.instanceMatrix.needsUpdate = true;
   drumInst.computeBoundingSphere();
   shaftInst.computeBoundingSphere();
+  cloisterQuecheInst.computeBoundingSphere();
   drumInst.castShadow = castShadow;
   drumInst.receiveShadow = true;
   shaftInst.castShadow = castShadow;
   shaftInst.receiveShadow = true;
-  group.add(drumInst, shaftInst);
-  shadowCasters.push(drumInst, shaftInst);
-  disposables.push(drumGeo, shaftGeo);
+  cloisterQuecheInst.castShadow = castShadow;
+  cloisterQuecheInst.receiveShadow = true;
+  group.add(drumInst, shaftInst, cloisterQuecheInst);
+  shadowCasters.push(drumInst, shaftInst, cloisterQuecheInst);
+  disposables.push(drumGeo, shaftGeo, cloisterQuecheGeo);
 
-  // 8. 东西配殿（可入内殿堂）、钟鼓楼、祈愿架、中庭休憩景观、大雄宝殿内坛固定圣境
+  // 8. 东西配殿（V7.0 悬山建筑引擎 + 可入内殿堂）、钟鼓楼（重檐攒尖）、祈愿架、中庭休憩景观、大雄宝殿内坛固定圣境
   const westSideHall = buildSideHallAssembly("west", materials, castShadow);
   const eastSideHall = buildSideHallAssembly("east", materials, castShadow);
   const drumPavilion = buildBellDrumPavilionAssembly("drum", materials, castShadow);
@@ -908,6 +980,18 @@ function buildTempleCourtyardShell(
   const enrichments = buildTempleEnvironmentEnrichments(materials, castShadow);
 
   walkableFloorMeshes.push(westSideHall.walkableFloor, eastSideHall.walkableFloor);
+  lodNodes.push(
+    ...westSideHall.lodNodes,
+    ...eastSideHall.lodNodes,
+    ...drumPavilion.lodNodes,
+    ...bellPavilion.lodNodes,
+  );
+  const shellArchStats: BuiltTempleArchitectureStats[] = [
+    westSideHall.stats,
+    eastSideHall.stats,
+    drumPavilion.stats,
+    bellPavilion.stats,
+  ];
 
   const assemblies = [
     westSideHall,
@@ -938,7 +1022,6 @@ function buildTempleCourtyardShell(
 
   const sanctuary = buildMainHallSanctuaryEnsemble(materials, castShadow);
   group.add(sanctuary.group);
-  walkableFloorMeshes.push(sanctuary.walkableFloor);
   shadowCasters.push(...sanctuary.shadowCasters);
   subDisposers.push(sanctuary.dispose);
 
@@ -1110,8 +1193,10 @@ function buildTempleCourtyardShell(
     group,
     walkableFloorMeshes,
     shanmenStepMeshes,
+    sanctuary,
     shadowCasters,
     lodNodes,
+    shellArchStats,
     foliageDepthMat,
     registryObjectRefs,
     dispose: () => {
@@ -1123,7 +1208,611 @@ function buildTempleCourtyardShell(
 }
 
 /**
- * 构建完整 V6.0 寺院实验场景：
+ * 构建 V7.2 单体大雄宝殿空间验证专用外围庭院环境：
+ * - 无山门/钟鼓楼/配殿/回廊，聚焦大雄宝殿单体建筑外部体量、台基踏步与室内连续空间
+ * - 南侧青石广场与中轴御道石板无缝贴合石阶第1级（Z=-15.60, Y=0.00m），零重合面防闪烁
+ * - 四周外围环绕古柏与青黛远山，殿内配置柔和暖光提亮抬梁藻井构架与佛座
+ */
+function buildStandaloneMainHallCourtyardShell(
+  materials: AiTempleMaterialPool,
+  castShadow: boolean,
+) {
+  const group = new THREE.Group();
+  group.name = "ai-temple-v72-standalone-shell";
+  const disposables: THREE.BufferGeometry[] = [];
+  const subDisposers: Array<() => void> = [];
+  const walkableFloorMeshes: THREE.Object3D[] = [];
+  const shadowCasters: THREE.Object3D[] = [];
+  const lodNodes: THREE.LOD[] = [];
+  const shanmenStepMeshes: THREE.Object3D[] = [];
+
+  // 1. 外围自然山地延展地面
+  const outerGroundGeo = applyBoxUVs(
+    (() => {
+      const p = new THREE.PlaneGeometry(160, 160);
+      p.rotateX(-Math.PI * 0.5);
+      return p;
+    })(),
+    4.5,
+  );
+  const outerGroundMesh = new THREE.Mesh(outerGroundGeo, materials.outerGround);
+  outerGroundMesh.position.y = -0.06;
+  outerGroundMesh.receiveShadow = true;
+  outerGroundMesh.name = "外围自然山林地基";
+  group.add(outerGroundMesh);
+  disposables.push(outerGroundGeo);
+
+  // 2. 远山青黛山峦环带
+  const mountainGeos: THREE.BufferGeometry[] = [];
+  const mountainRingSegs = 64;
+  for (const layer of [
+    { r: 74, baseH: 8.8, amp: 5.8, phase: 0.4 },
+    { r: 92, baseH: 14.5, amp: 8.8, phase: 1.9 },
+  ]) {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= mountainRingSegs; i++) {
+      const ang = (i / mountainRingSegs) * Math.PI * 2;
+      const ridgeH =
+        layer.baseH +
+        Math.sin(ang * 4 + layer.phase) * (layer.amp * 0.55) +
+        Math.cos(ang * 7 - layer.phase * 1.4) * (layer.amp * 0.35) +
+        Math.sin(ang * 13 + layer.phase) * (layer.amp * 0.15);
+      const x = Math.cos(ang) * layer.r;
+      const z = Math.sin(ang) * layer.r;
+      positions.push(x, -1.0, z);
+      positions.push(x * 1.03, Math.max(2.5, ridgeH), z * 1.03);
+    }
+    for (let i = 0; i < mountainRingSegs; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    mg.setIndex(indices);
+    mg.computeVertexNormals();
+    mountainGeos.push(mg.toNonIndexed());
+    mg.dispose();
+  }
+  const mergedMountains = mergeSafe(mountainGeos);
+  const mountainMesh = new THREE.Mesh(mergedMountains, materials.distantMountain);
+  mountainMesh.name = "远山剪影环带";
+  group.add(mountainMesh);
+  disposables.push(mergedMountains);
+
+  // 3. 无重合青石广场与中轴御道（X∈[-14.2,+14.2], Z∈[-30.4,-5.0]，顶面统一 Y=0.00m）
+  const yardSlabParts: Array<{
+    name: string;
+    geo: THREE.BufferGeometry;
+    mat: THREE.Material;
+    walkable: boolean;
+  }> = [
+    {
+      name: "大殿西侧青石绕殿坪",
+      geo: makeTransformedBox(11.8, 0.12, 25.4, -8.3, -0.06, -17.7, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "大殿东侧青石绕殿坪",
+      geo: makeTransformedBox(11.8, 0.12, 25.4, 8.3, -0.06, -17.7, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "大殿后院青石坪",
+      geo: makeTransformedBox(4.8, 0.12, 14.8, 0, -0.06, -23.0, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "大殿南侧中轴石板御道",
+      geo: makeTransformedBox(4.8, 0.12, 10.6, 0, -0.06, -10.3, 0, 0, 0, 1.8),
+      mat: materials.walkwayStone,
+      walkable: true,
+    },
+    {
+      name: "御道西侧石缘牙子",
+      geo: makeTransformedBox(0.24, 0.16, 10.6, -2.52, -0.05, -10.3, 0, 0, 0, 0.9),
+      mat: materials.granite,
+      walkable: false,
+    },
+    {
+      name: "御道东侧石缘牙子",
+      geo: makeTransformedBox(0.24, 0.16, 10.6, 2.52, -0.05, -10.3, 0, 0, 0, 0.9),
+      mat: materials.granite,
+      walkable: false,
+    },
+    // 外广场青石围边矮牙子（界定验证场域，不阻碍视线）
+    {
+      name: "验证场域石缘外框",
+      geo: mergeSafe([
+        makeTransformedBox(28.4, 0.14, 0.28, 0, 0.01, -30.4, 0, 0, 0, 1.2),
+        makeTransformedBox(0.28, 0.14, 25.6, -14.2, 0.01, -17.7, 0, 0, 0, 1.2),
+        makeTransformedBox(0.28, 0.14, 25.6, 14.2, 0.01, -17.7, 0, 0, 0, 1.2),
+      ]),
+      mat: materials.granite,
+      walkable: false,
+    },
+  ];
+  for (const part of yardSlabParts) {
+    const m = new THREE.Mesh(part.geo, part.mat);
+    m.name = part.name;
+    m.receiveShadow = true;
+    m.castShadow = !part.walkable && castShadow;
+    group.add(m);
+    disposables.push(part.geo);
+    if (part.walkable) {
+      m.userData.isWalkableFloor = true;
+      walkableFloorMeshes.push(m);
+    } else {
+      shadowCasters.push(m);
+    }
+  }
+
+  // 4. 大雄宝殿内殿固定佛像供案圣境 + 柔和室内暖光（照亮梁架与藻井木构纹理）
+  const sanctuary = buildMainHallSanctuaryEnsemble(materials, castShadow);
+  group.add(sanctuary.group);
+  shadowCasters.push(...sanctuary.shadowCasters);
+  subDisposers.push(sanctuary.dispose);
+
+  const interiorLightCenter = new THREE.PointLight(0xffdcb0, 2.25, 13.5, 1.45);
+  interiorLightCenter.position.set(0, 3.85, -23.3);
+  interiorLightCenter.castShadow = false;
+  const interiorLightAltar = new THREE.PointLight(0xffe4b8, 1.4, 8.5, 1.5);
+  interiorLightAltar.position.set(0, 2.75, -24.6);
+  interiorLightAltar.castShadow = false;
+  group.add(interiorLightCenter, interiorLightAltar);
+
+  // 5. 外围松柏群落（围绕场域外缘 |X|>=16.2 或 Z<=-32.5，不遮挡大殿四周动线）
+  const bgTreeLocations: Array<[number, number, number]> = [
+    [-16.8, -32.2, 1.24],
+    [-8.5, -34.2, 1.32],
+    [0.0, -35.4, 1.38],
+    [8.8, -34.0, 1.28],
+    [16.8, -32.0, 1.22],
+    [-17.4, -23.0, 1.2],
+    [-17.4, -14.0, 1.18],
+    [-16.8, -6.5, 1.14],
+    [17.4, -23.0, 1.22],
+    [17.4, -14.0, 1.18],
+    [16.8, -6.5, 1.14],
+  ];
+  const dummy = new THREE.Object3D();
+  const bgBarkParts: THREE.BufferGeometry[] = [];
+  const mainTrunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.15, 1.6, 0.08),
+    new THREE.Vector3(-0.08, 3.2, -0.06),
+    new THREE.Vector3(0.04, 4.9, 0.02),
+  ]);
+  bgBarkParts.push(new THREE.TubeGeometry(mainTrunkCurve, 10, 0.22, 8, false));
+  for (const limb of [
+    [[0.08, 2.4, 0.04], [1.1, 3.3, 0.7]],
+    [[-0.06, 2.9, -0.02], [-1.15, 3.8, -0.65]],
+    [[0.02, 3.5, 0.02], [-0.4, 4.5, 1.05]],
+    [[0.04, 3.8, -0.02], [0.55, 4.7, -0.95]],
+  ]) {
+    const c = new THREE.CatmullRomCurve3(limb.map((p) => new THREE.Vector3(...p)));
+    bgBarkParts.push(new THREE.TubeGeometry(c, 5, 0.09, 6, false));
+  }
+  const bgTrunkGeo = mergeSafe(bgBarkParts);
+
+  const bgCardParts: THREE.BufferGeometry[] = [];
+  const baseCard = new THREE.PlaneGeometry(1.65, 1.55);
+  baseCard.translate(0, 0.5, 0);
+  const bgCenters: Array<[number, number, number, number]> = [
+    [1.05, 3.15, 0.65, 0.92],
+    [-1.1, 3.65, -0.6, 0.95],
+    [-0.38, 4.3, 1.0, 0.88],
+    [0.52, 4.5, -0.9, 0.88],
+    [0.05, 4.9, 0.05, 1.15],
+    [0.0, 5.5, 0.0, 0.85],
+  ];
+  bgCenters.forEach(([cx, cy, cz, sc], ci) => {
+    for (let k = 0; k < 3; k++) {
+      dummy.position.set(cx, cy, cz);
+      dummy.rotation.set((k - 1) * 0.22, ci * 1.1 + k * 1.05, k === 1 ? 0.15 : -0.15);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      const c = baseCard.clone();
+      c.applyMatrix4(dummy.matrix);
+      bgCardParts.push(c);
+    }
+  });
+  baseCard.dispose();
+  const bgCrownGeo = mergeSafe(bgCardParts);
+
+  const bgTrunkInst = new THREE.InstancedMesh(
+    bgTrunkGeo,
+    materials.cypressBark,
+    bgTreeLocations.length,
+  );
+  const bgCrownInst = new THREE.InstancedMesh(
+    bgCrownGeo,
+    materials.cypressFoliageCard,
+    bgTreeLocations.length,
+  );
+  const foliageDepthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: materials.cypressFoliageCard.map,
+    alphaTest: 0.42,
+  });
+  bgCrownInst.customDepthMaterial = foliageDepthMat;
+
+  const tint = new THREE.Color();
+  bgTreeLocations.forEach(([tx, tz, sc], idx) => {
+    dummy.position.set(tx, -0.05, tz);
+    dummy.rotation.set(0, idx * 1.37, 0);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    bgTrunkInst.setMatrixAt(idx, dummy.matrix);
+    bgCrownInst.setMatrixAt(idx, dummy.matrix);
+
+    tint.setHSL(0.28 + (idx % 3) * 0.015, 0.12, 0.78 + (idx % 4) * 0.06);
+    bgCrownInst.setColorAt(idx, tint);
+  });
+  bgTrunkInst.instanceMatrix.needsUpdate = true;
+  bgCrownInst.instanceMatrix.needsUpdate = true;
+  if (bgCrownInst.instanceColor) bgCrownInst.instanceColor.needsUpdate = true;
+  bgTrunkInst.computeBoundingSphere();
+  bgCrownInst.computeBoundingSphere();
+  bgTrunkInst.castShadow = castShadow;
+  bgCrownInst.castShadow = castShadow;
+  bgCrownInst.receiveShadow = true;
+  group.add(bgTrunkInst, bgCrownInst);
+  shadowCasters.push(bgTrunkInst, bgCrownInst);
+  disposables.push(bgTrunkGeo, bgCrownGeo);
+
+  const registryObjectRefs: Record<string, THREE.Object3D> = {};
+  const shellArchStats: BuiltTempleArchitectureStats[] = [];
+
+  return {
+    group,
+    walkableFloorMeshes,
+    shanmenStepMeshes,
+    sanctuary,
+    shadowCasters,
+    lodNodes,
+    shellArchStats,
+    foliageDepthMat,
+    registryObjectRefs,
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+      for (const fn of subDisposers) fn();
+      foliageDepthMat.dispose();
+    },
+  };
+}
+
+/**
+ * 构建 V7.3 多建筑空间组合验证专用庭院环境（大雄宝殿 + 观音殿）：
+ * - 大雄宝殿位于中轴北端（[0, 0, -23.6], yaw=0°），观音殿位于东侧面向西方中庭（[19.5, 0, -14.5], yaw=-90°）
+ * - 7 块完全互不重叠的青石/御道广场石板拼接覆盖 X∈[-14.2,+25.2], Z∈[-30.4,-3.8]（Y=0.00m 零闪烁）
+ * - 东向青石支道无缝连接中轴御道（X=+2.40）与观音殿三级石阶（X=+12.24, Z∈[-16.2,-12.8]）
+ */
+function buildDualHallsV73CourtyardShell(
+  materials: AiTempleMaterialPool,
+  castShadow: boolean,
+) {
+  const group = new THREE.Group();
+  group.name = "ai-temple-v73-dual-halls-shell";
+  const disposables: THREE.BufferGeometry[] = [];
+  const subDisposers: Array<() => void> = [];
+  const walkableFloorMeshes: THREE.Object3D[] = [];
+  const shadowCasters: THREE.Object3D[] = [];
+  const lodNodes: THREE.LOD[] = [];
+  const shanmenStepMeshes: THREE.Object3D[] = [];
+
+  // 1. 外围自然山地延展地面
+  const outerGroundGeo = applyBoxUVs(
+    (() => {
+      const p = new THREE.PlaneGeometry(180, 180);
+      p.rotateX(-Math.PI * 0.5);
+      return p;
+    })(),
+    4.5,
+  );
+  const outerGroundMesh = new THREE.Mesh(outerGroundGeo, materials.outerGround);
+  outerGroundMesh.position.set(4, -0.06, -16);
+  outerGroundMesh.receiveShadow = true;
+  outerGroundMesh.name = "外围自然山林地基";
+  group.add(outerGroundMesh);
+  disposables.push(outerGroundGeo);
+
+  // 2. 远山青黛山峦环带
+  const mountainGeos: THREE.BufferGeometry[] = [];
+  const mountainRingSegs = 64;
+  for (const layer of [
+    { r: 80, baseH: 9.2, amp: 5.8, phase: 0.4 },
+    { r: 98, baseH: 15.0, amp: 8.8, phase: 1.9 },
+  ]) {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= mountainRingSegs; i++) {
+      const ang = (i / mountainRingSegs) * Math.PI * 2;
+      const ridgeH =
+        layer.baseH +
+        Math.sin(ang * 4 + layer.phase) * (layer.amp * 0.55) +
+        Math.cos(ang * 7 - layer.phase * 1.4) * (layer.amp * 0.35) +
+        Math.sin(ang * 13 + layer.phase) * (layer.amp * 0.15);
+      const x = 4 + Math.cos(ang) * layer.r;
+      const z = -16 + Math.sin(ang) * layer.r;
+      positions.push(x, -1.0, z);
+      positions.push(4 + Math.cos(ang) * layer.r * 1.03, Math.max(2.5, ridgeH), -16 + Math.sin(ang) * layer.r * 1.03);
+    }
+    for (let i = 0; i < mountainRingSegs; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    mg.setIndex(indices);
+    mg.computeVertexNormals();
+    mountainGeos.push(mg.toNonIndexed());
+    mg.dispose();
+  }
+  const mergedMountains = mergeSafe(mountainGeos);
+  const mountainMesh = new THREE.Mesh(mergedMountains, materials.distantMountain);
+  mountainMesh.name = "双殿院落远山剪影环带";
+  group.add(mountainMesh);
+  disposables.push(mergedMountains);
+
+  // 3. 无重合青石广场、中轴御道与观音殿东西连通支道（X∈[-14.2,+25.2], Z∈[-30.4,-3.8]，顶面统一 Y=0.00m）
+  const yardSlabParts: Array<{
+    name: string;
+    geo: THREE.BufferGeometry;
+    mat: THREE.Material;
+    walkable: boolean;
+  }> = [
+    {
+      name: "主院西侧青石绕殿坪",
+      geo: makeTransformedBox(11.8, 0.12, 26.6, -8.3, -0.06, -17.1, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "大雄宝殿后院青石坪",
+      geo: makeTransformedBox(4.8, 0.12, 14.8, 0, -0.06, -23.0, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "主殿中轴石板御道",
+      geo: makeTransformedBox(4.8, 0.12, 11.8, 0, -0.06, -9.7, 0, 0, 0, 1.8),
+      mat: materials.walkwayStone,
+      walkable: true,
+    },
+    {
+      name: "主院东北青石坪",
+      geo: makeTransformedBox(22.8, 0.12, 14.2, 13.8, -0.06, -23.3, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "观音殿东西青石支道",
+      geo: makeTransformedBox(9.84, 0.12, 3.4, 7.32, -0.06, -14.5, 0, 0, 0, 1.8),
+      mat: materials.walkwayStone,
+      walkable: true,
+    },
+    {
+      name: "观音殿东侧青石基坪",
+      geo: makeTransformedBox(12.96, 0.12, 3.4, 18.72, -0.06, -14.5, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "主院东南青石坪",
+      geo: makeTransformedBox(22.8, 0.12, 9.0, 13.8, -0.06, -8.3, 0, 0, 0, 2.2),
+      mat: materials.bluestone,
+      walkable: true,
+    },
+    {
+      name: "御道与支道石缘镶边",
+      geo: mergeSafe([
+        makeTransformedBox(0.24, 0.14, 11.8, -2.52, -0.05, -9.7, 0, 0, 0, 0.9),
+        makeTransformedBox(0.24, 0.14, 9.0, 2.52, -0.05, -8.3, 0, 0, 0, 0.9),
+        makeTransformedBox(9.84, 0.14, 0.22, 7.32, -0.05, -16.31, 0, 0, 0, 0.9),
+        makeTransformedBox(9.84, 0.14, 0.22, 7.32, -0.05, -12.69, 0, 0, 0, 0.9),
+      ]),
+      mat: materials.granite,
+      walkable: false,
+    },
+    {
+      name: "双殿庭院石缘外框",
+      geo: mergeSafe([
+        makeTransformedBox(39.68, 0.14, 0.28, 5.5, 0.01, -30.54, 0, 0, 0, 1.2),
+        makeTransformedBox(0.28, 0.14, 26.88, -14.34, 0.01, -17.1, 0, 0, 0, 1.2),
+        makeTransformedBox(0.28, 0.14, 26.88, 25.34, 0.01, -17.1, 0, 0, 0, 1.2),
+      ]),
+      mat: materials.granite,
+      walkable: false,
+    },
+  ];
+  for (const part of yardSlabParts) {
+    const m = new THREE.Mesh(part.geo, part.mat);
+    m.name = part.name;
+    m.receiveShadow = true;
+    m.castShadow = !part.walkable && castShadow;
+    group.add(m);
+    disposables.push(part.geo);
+    if (part.walkable) {
+      m.userData.isWalkableFloor = true;
+      walkableFloorMeshes.push(m);
+    } else {
+      shadowCasters.push(m);
+    }
+  }
+
+  // 4. 大雄宝殿内殿圣境 + 观音殿内殿圣境 + 室内柔和暖光
+  const sanctuary = buildMainHallSanctuaryEnsemble(materials, castShadow);
+  group.add(sanctuary.group);
+  shadowCasters.push(...sanctuary.shadowCasters);
+  subDisposers.push(sanctuary.dispose);
+
+  const guanyinSanctuary = buildGuanyinHallSanctuaryEnsemble(
+    GUANYIN_HALL_V73_PLACEMENT,
+    materials,
+    castShadow,
+  );
+  group.add(guanyinSanctuary.group);
+  shadowCasters.push(...guanyinSanctuary.shadowCasters);
+  subDisposers.push(guanyinSanctuary.dispose);
+
+  const interiorLightCenter = new THREE.PointLight(0xffdcb0, 2.25, 13.5, 1.45);
+  interiorLightCenter.position.set(0, 3.85, -23.3);
+  interiorLightCenter.castShadow = false;
+  const interiorLightAltar = new THREE.PointLight(0xffe4b8, 1.4, 8.5, 1.5);
+  interiorLightAltar.position.set(0, 2.75, -24.6);
+  interiorLightAltar.castShadow = false;
+
+  const [gyCenterX, gyCenterZ] = localToWorldXZ(0, -0.25, GUANYIN_HALL_V73_PLACEMENT);
+  const guanyinLightCenter = new THREE.PointLight(0xffdcb0, 2.0, 10.5, 1.45);
+  guanyinLightCenter.position.set(gyCenterX, 3.1, gyCenterZ);
+  guanyinLightCenter.castShadow = false;
+  const [gyAltarX, gyAltarZ] = localToWorldXZ(0, -1.65, GUANYIN_HALL_V73_PLACEMENT);
+  const guanyinLightAltar = new THREE.PointLight(0xffe4b8, 1.45, 7.5, 1.5);
+  guanyinLightAltar.position.set(gyAltarX, 2.55, gyAltarZ);
+  guanyinLightAltar.castShadow = false;
+
+  group.add(
+    interiorLightCenter,
+    interiorLightAltar,
+    guanyinLightCenter,
+    guanyinLightAltar,
+  );
+
+  // 5. 外围松柏群落（围绕场域外缘，不遮挡双殿视廊与动线）
+  const bgTreeLocations: Array<[number, number, number]> = [
+    [-17.2, -32.2, 1.24],
+    [-8.5, -34.2, 1.32],
+    [1.5, -35.2, 1.38],
+    [11.5, -34.2, 1.28],
+    [21.5, -32.8, 1.26],
+    [28.0, -29.0, 1.22],
+    [28.4, -20.5, 1.24],
+    [28.4, -11.5, 1.22],
+    [27.5, -3.5, 1.18],
+    [-17.6, -22.5, 1.2],
+    [-17.6, -13.0, 1.18],
+    [-16.8, -5.0, 1.14],
+  ];
+  const dummy = new THREE.Object3D();
+  const bgBarkParts: THREE.BufferGeometry[] = [];
+  const mainTrunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.15, 1.6, 0.08),
+    new THREE.Vector3(-0.08, 3.2, -0.06),
+    new THREE.Vector3(0.04, 4.9, 0.02),
+  ]);
+  bgBarkParts.push(new THREE.TubeGeometry(mainTrunkCurve, 10, 0.22, 8, false));
+  for (const limb of [
+    [[0.08, 2.4, 0.04], [1.1, 3.3, 0.7]],
+    [[-0.06, 2.9, -0.02], [-1.15, 3.8, -0.65]],
+    [[0.02, 3.5, 0.02], [-0.4, 4.5, 1.05]],
+    [[0.04, 3.8, -0.02], [0.55, 4.7, -0.95]],
+  ]) {
+    const c = new THREE.CatmullRomCurve3(limb.map((p) => new THREE.Vector3(...p)));
+    bgBarkParts.push(new THREE.TubeGeometry(c, 5, 0.09, 6, false));
+  }
+  const bgTrunkGeo = mergeSafe(bgBarkParts);
+
+  const bgCardParts: THREE.BufferGeometry[] = [];
+  const baseCard = new THREE.PlaneGeometry(1.65, 1.55);
+  baseCard.translate(0, 0.5, 0);
+  const bgCenters: Array<[number, number, number, number]> = [
+    [1.05, 3.15, 0.65, 0.92],
+    [-1.1, 3.65, -0.6, 0.95],
+    [-0.38, 4.3, 1.0, 0.88],
+    [0.52, 4.5, -0.9, 0.88],
+    [0.05, 4.9, 0.05, 1.15],
+    [0.0, 5.5, 0.0, 0.85],
+  ];
+  bgCenters.forEach(([cx, cy, cz, sc], ci) => {
+    for (let k = 0; k < 3; k++) {
+      dummy.position.set(cx, cy, cz);
+      dummy.rotation.set((k - 1) * 0.22, ci * 1.1 + k * 1.05, k === 1 ? 0.15 : -0.15);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      const c = baseCard.clone();
+      c.applyMatrix4(dummy.matrix);
+      bgCardParts.push(c);
+    }
+  });
+  baseCard.dispose();
+  const bgCrownGeo = mergeSafe(bgCardParts);
+
+  const bgTrunkInst = new THREE.InstancedMesh(
+    bgTrunkGeo,
+    materials.cypressBark,
+    bgTreeLocations.length,
+  );
+  const bgCrownInst = new THREE.InstancedMesh(
+    bgCrownGeo,
+    materials.cypressFoliageCard,
+    bgTreeLocations.length,
+  );
+  const foliageDepthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: materials.cypressFoliageCard.map,
+    alphaTest: 0.42,
+  });
+  bgCrownInst.customDepthMaterial = foliageDepthMat;
+
+  const tint = new THREE.Color();
+  bgTreeLocations.forEach(([tx, tz, sc], idx) => {
+    dummy.position.set(tx, -0.05, tz);
+    dummy.rotation.set(0, idx * 1.37, 0);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    bgTrunkInst.setMatrixAt(idx, dummy.matrix);
+    bgCrownInst.setMatrixAt(idx, dummy.matrix);
+
+    tint.setHSL(0.28 + (idx % 3) * 0.015, 0.12, 0.78 + (idx % 4) * 0.06);
+    bgCrownInst.setColorAt(idx, tint);
+  });
+  bgTrunkInst.instanceMatrix.needsUpdate = true;
+  bgCrownInst.instanceMatrix.needsUpdate = true;
+  if (bgCrownInst.instanceColor) bgCrownInst.instanceColor.needsUpdate = true;
+  bgTrunkInst.computeBoundingSphere();
+  bgCrownInst.computeBoundingSphere();
+  bgTrunkInst.castShadow = castShadow;
+  bgCrownInst.castShadow = castShadow;
+  bgCrownInst.receiveShadow = true;
+  group.add(bgTrunkInst, bgCrownInst);
+  shadowCasters.push(bgTrunkInst, bgCrownInst);
+  disposables.push(bgTrunkGeo, bgCrownGeo);
+
+  const registryObjectRefs: Record<string, THREE.Object3D> = {};
+  const shellArchStats: BuiltTempleArchitectureStats[] = [];
+
+  return {
+    group,
+    walkableFloorMeshes,
+    shanmenStepMeshes,
+    sanctuary,
+    guanyinSanctuary,
+    shadowCasters,
+    lodNodes,
+    shellArchStats,
+    foliageDepthMat,
+    registryObjectRefs,
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+      for (const fn of subDisposers) fn();
+      foliageDepthMat.dispose();
+    },
+  };
+}
+
+/**
+ * 构建完整 V6.0 / V7.2 寺院实验场景：
  * - 模块化多区域空间（南广场→山门→前院钟鼓楼→东西配殿回廊→中庭休憩景观→大雄宝殿月台与内坛）
  * - 支持多建筑插槽（shanmen-gate 与 main-hall），兼顾 V5.2 山门 AI 实景皮肤与外部高精度 GLB 替换
  */
@@ -1136,6 +1825,8 @@ export async function buildAiTempleExperimentScene({
   renderer,
   maxAnisotropy = 4,
   onWalkableFloorsChange,
+  onSlotCollisionChange,
+  onMainHallSanctuaryChange,
   onProgress,
   signal,
 }: {
@@ -1147,6 +1838,11 @@ export async function buildAiTempleExperimentScene({
   renderer?: THREE.WebGLRenderer | null;
   maxAnisotropy?: number;
   onWalkableFloorsChange?: (meshes: THREE.Object3D[]) => void;
+  onSlotCollisionChange?: (
+    slotId: AiTempleBuildingSlotId,
+    override: SlotCollisionOverride | null,
+  ) => void;
+  onMainHallSanctuaryChange?: (visible: boolean) => void;
   onProgress?: (loaded: number, total: number, message: string) => void;
   signal?: AbortSignal;
 }): Promise<BuiltAiTempleEnvironment> {
@@ -1156,22 +1852,35 @@ export async function buildAiTempleExperimentScene({
   const customModelContainer = new THREE.Group();
   customModelContainer.name = "ai-temple-custom-glb-container";
 
-  const shell = buildTempleCourtyardShell(materials, castShadow);
+  const isStandaloneV72 = sceneSpec.id === "v72-single-main-hall";
+  const isDualHallsV73 = sceneSpec.id === "v73-dual-halls";
+  const mainHallSpec =
+    isStandaloneV72 || isDualHallsV73
+      ? buildMainHallStandaloneV72Spec()
+      : MAIN_HALL_V7_SPEC;
+  const guanyinHallSpec = GUANYIN_HALL_V73_PLACEMENT.spec;
+
+  const shell: ReturnType<typeof buildStandaloneMainHallCourtyardShell> & {
+    guanyinSanctuary?: ReturnType<typeof buildGuanyinHallSanctuaryEnsemble>;
+  } = isDualHallsV73
+    ? buildDualHallsV73CourtyardShell(materials, castShadow)
+    : isStandaloneV72
+      ? buildStandaloneMainHallCourtyardShell(materials, castShadow)
+      : buildTempleCourtyardShell(materials, castShadow);
   rootGroup.add(shell.group);
   rootGroup.add(customModelContainer);
 
   const baseWalkableFloorMeshes: THREE.Object3D[] = [...shell.walkableFloorMeshes];
   const shadowCasters = new Set<THREE.Object3D>(shell.shadowCasters);
-  const lodNodes: THREE.LOD[] = [...shell.lodNodes];
+  const baseLodNodes: THREE.LOD[] = [...shell.lodNodes];
   const extraDisposables: Array<{ dispose: () => void }> = [];
 
   const assetLoader = new AiTempleAssetLoader({ renderer });
 
   const nonSlotModules = sceneSpec.glbModules.filter((m) => m.id !== "shanmen-gate");
 
-  const shanmenSlotSpec = sceneSpec.buildingSlots.find(
-    (s) => s.slotId === "shanmen-gate",
-  )!;
+  const shanmenSlotSpec =
+    sceneSpec.buildingSlots.find((s) => s.slotId === "shanmen-gate") ?? null;
   const mainHallSlotSpec = sceneSpec.buildingSlots.find(
     (s) => s.slotId === "main-hall",
   )!;
@@ -1187,28 +1896,35 @@ export async function buildAiTempleExperimentScene({
   shanmenFallbackFloorMesh.position.set(0, 0.12, 7.5);
   shanmenFallbackFloorMesh.visible = false;
   shanmenFallbackFloorMesh.updateMatrixWorld(true);
-  rootGroup.add(shanmenFallbackFloorMesh);
+  if (!isStandaloneV72 && !isDualHallsV73) {
+    rootGroup.add(shanmenFallbackFloorMesh);
+  }
   extraDisposables.push(shanmenFallbackFloorGeo, shanmenFallbackFloorMat);
 
   let currentShadowsEnabled = castShadow;
   let currentSkinMode: ShanmenSkinMode = shanmenSkinMode;
   let currentAiSkinPool: ShanmenAiSkinPool | null = shanmenAiSkinPool;
+  let hideOriginalSanctuaryForExternal = true;
+  let lodEnabled = true;
 
   type SlotRuntime = {
-    spec: typeof shanmenSlotSpec;
+    spec: typeof mainHallSlotSpec;
     wrapper: THREE.Group;
     activeRoot: THREE.Object3D | null;
     customDisposer: (() => void) | null;
+    externalAdapter: AdaptedSlotResult | null;
     ownsClonedCacheGeometry: boolean;
     shadowObjects: THREE.Object3D[];
     walkableMeshes: THREE.Object3D[];
+    lodNodes: THREE.LOD[];
+    archStats: BuiltTempleArchitectureStats | null;
     transform: BuildingSlotTransform;
     snapshot: BuildingSlotStatusSnapshot;
   };
 
   const slotMap = new Map<AiTempleBuildingSlotId, SlotRuntime>();
 
-  for (const spec of [shanmenSlotSpec, mainHallSlotSpec]) {
+  for (const spec of sceneSpec.buildingSlots) {
     const wrapper = new THREE.Group();
     wrapper.name = `slot-${spec.slotId}-wrapper`;
     wrapper.position.set(...spec.anchorPosition);
@@ -1225,9 +1941,12 @@ export async function buildAiTempleExperimentScene({
       wrapper,
       activeRoot: null,
       customDisposer: null,
+      externalAdapter: null,
       ownsClonedCacheGeometry: false,
       shadowObjects: [],
       walkableMeshes: [],
+      lodNodes: [],
+      archStats: null,
       transform,
       snapshot: {
         slotId: spec.slotId,
@@ -1254,14 +1973,136 @@ export async function buildAiTempleExperimentScene({
 
   const getCurrentWalkableFloors = (): THREE.Object3D[] => {
     const shanmenRt = slotMap.get("shanmen-gate");
-    const shanmenFloors =
-      shanmenRt && shanmenRt.walkableMeshes.length > 0
+    const mainHallRt = slotMap.get("main-hall");
+    const guanyinHallRt = slotMap.get("guanyin-hall");
+    const isExternalShanmen = shanmenRt?.snapshot.status === "external-glb";
+
+    const shanmenStepList =
+      shanmenRt && !isExternalShanmen ? shell.shanmenStepMeshes : [];
+    const shanmenFloors = shanmenRt
+      ? shanmenRt.walkableMeshes.length > 0
         ? shanmenRt.walkableMeshes
-        : [shanmenFallbackFloorMesh];
-    return [...baseWalkableFloorMeshes, ...shanmenFloors];
+        : isExternalShanmen
+          ? []
+          : [shanmenFallbackFloorMesh]
+      : [];
+
+    const mainHallFloors =
+      mainHallRt && mainHallRt.walkableMeshes.length > 0
+        ? mainHallRt.walkableMeshes
+        : [];
+    const guanyinHallFloors =
+      guanyinHallRt && guanyinHallRt.walkableMeshes.length > 0
+        ? guanyinHallRt.walkableMeshes
+        : [];
+    const sanctuaryFloorList =
+      shell.sanctuary.group.visible && shell.sanctuary.walkableFloor.visible
+        ? [shell.sanctuary.walkableFloor]
+        : [];
+    const guanyinSanctuaryFloorList =
+      shell.guanyinSanctuary &&
+      shell.guanyinSanctuary.group.visible &&
+      shell.guanyinSanctuary.walkableFloor.visible
+        ? [shell.guanyinSanctuary.walkableFloor]
+        : [];
+
+    return [
+      ...baseWalkableFloorMeshes,
+      ...shanmenStepList,
+      ...shanmenFloors,
+      ...sanctuaryFloorList,
+      ...mainHallFloors,
+      ...guanyinSanctuaryFloorList,
+      ...guanyinHallFloors,
+    ];
+  };
+
+  const clearExternalSlotAdapter = (rt: SlotRuntime) => {
+    if (rt.externalAdapter) {
+      if (rt.externalAdapter.walkableMesh) {
+        rootGroup.remove(rt.externalAdapter.walkableMesh);
+      }
+      rt.externalAdapter.dispose();
+      rt.externalAdapter = null;
+    }
+  };
+
+  const syncSlotEnvironmentCoupling = (rt: SlotRuntime) => {
+    if (rt.spec.slotId === "main-hall") {
+      const shouldHideSanctuary =
+        rt.snapshot.status === "external-glb" && hideOriginalSanctuaryForExternal;
+      shell.sanctuary.group.visible = !shouldHideSanctuary;
+      const needsFallbackFloor =
+        !shouldHideSanctuary && rt.walkableMeshes.length === 0;
+      shell.sanctuary.setFallbackFloorVisible(needsFallbackFloor);
+      onMainHallSanctuaryChange?.(!shouldHideSanctuary);
+    } else if (rt.spec.slotId === "guanyin-hall" && shell.guanyinSanctuary) {
+      const shouldHideSanctuary =
+        rt.snapshot.status === "external-glb" && hideOriginalSanctuaryForExternal;
+      shell.guanyinSanctuary.group.visible = !shouldHideSanctuary;
+      const needsFallbackFloor =
+        !shouldHideSanctuary && rt.walkableMeshes.length === 0;
+      shell.guanyinSanctuary.walkableFloor.visible = needsFallbackFloor;
+    } else if (rt.spec.slotId === "shanmen-gate") {
+      const showBaselineSteps = rt.snapshot.status !== "external-glb";
+      for (const m of shell.shanmenStepMeshes) {
+        m.visible = showBaselineSteps;
+      }
+    }
+  };
+
+  const refreshExternalSlotAdaptation = (rt: SlotRuntime) => {
+    clearExternalSlotAdapter(rt);
+
+    if (rt.snapshot.status === "external-glb" && rt.activeRoot) {
+      const adapted = adaptExternalBuildingSlot({
+        slotId: rt.spec.slotId,
+        modelRoot: rt.activeRoot,
+        wrapperGroup: rt.wrapper,
+        anchorPosition: rt.spec.anchorPosition,
+        anchorRotationYDeg: rt.spec.anchorRotationYDeg,
+        transform: rt.transform,
+        worldBounds: rt.snapshot.worldBounds,
+        allSceneProxies: sceneSpec.collisionConfig.proxies,
+        hideOriginalSanctuary: hideOriginalSanctuaryForExternal,
+      });
+
+      rt.externalAdapter = adapted;
+      if (adapted.walkableMesh) {
+        rootGroup.add(adapted.walkableMesh);
+        rt.walkableMeshes = [adapted.walkableMesh];
+      } else {
+        rt.walkableMeshes = [];
+      }
+
+      rt.snapshot = {
+        ...rt.snapshot,
+        inspection: {
+          ...rt.snapshot.inspection,
+          hasWalkableStylobateMesh:
+            adapted.report.hasStairs || adapted.report.walkableProxyTriangles > 0,
+        },
+        adaptationReport: adapted.report,
+      };
+
+      onSlotCollisionChange?.(rt.spec.slotId, {
+        suppressedProxyIds: adapted.suppressedProxyIds,
+        dynamicProxies: adapted.dynamicProxies,
+        dynamicWalkableRegions: adapted.dynamicWalkableRegions,
+      });
+    } else {
+      onSlotCollisionChange?.(rt.spec.slotId, null);
+      rt.snapshot = {
+        ...rt.snapshot,
+        adaptationReport: undefined,
+      };
+    }
+
+    syncSlotEnvironmentCoupling(rt);
   };
 
   const clearSlotVisual = (rt: SlotRuntime) => {
+    clearExternalSlotAdapter(rt);
     if (!rt.activeRoot) return;
     rt.wrapper.remove(rt.activeRoot);
     for (const obj of rt.shadowObjects) {
@@ -1280,6 +2121,8 @@ export async function buildAiTempleExperimentScene({
     rt.ownsClonedCacheGeometry = false;
     rt.shadowObjects = [];
     rt.walkableMeshes = [];
+    rt.lodNodes = [];
+    rt.archStats = null;
   };
 
   const mountSlotRoot = (
@@ -1299,6 +2142,7 @@ export async function buildAiTempleExperimentScene({
       sourceUrl,
       errorMessage = null,
       customDisposer = null,
+      archStats = null,
     }: {
       root: THREE.Object3D;
       isPlaceholder: boolean;
@@ -1310,6 +2154,7 @@ export async function buildAiTempleExperimentScene({
       sourceUrl: string | null;
       errorMessage?: string | null;
       customDisposer?: (() => void) | null;
+      archStats?: BuiltTempleArchitectureStats | null;
     },
   ): BuildingSlotStatusSnapshot => {
     clearSlotVisual(rt);
@@ -1394,13 +2239,29 @@ export async function buildAiTempleExperimentScene({
     rt.ownsClonedCacheGeometry = ownsClonedCacheGeometry;
     rt.shadowObjects = [];
     rt.walkableMeshes = [];
+    rt.lodNodes = [];
+    rt.archStats = archStats;
 
     root.traverse((obj) => {
+      if ((obj as THREE.LOD).isLOD) {
+        const lodObj = obj as THREE.LOD;
+        lodObj.autoUpdate = lodEnabled;
+        if (!lodEnabled) {
+          lodObj.levels.forEach((lvl, idx) => {
+            lvl.object.visible = idx === 0;
+          });
+        }
+        rt.lodNodes.push(lodObj);
+      }
       const m = obj as THREE.Mesh;
       if (!m.isMesh) return;
       shadowCasters.add(m);
       rt.shadowObjects.push(m);
-      if (isAlignedBaseline && rt.spec.slotId === "shanmen-gate" && m.name.includes("shanmen_stylobate")) {
+      if (
+        isAlignedBaseline &&
+        (m.userData.isWalkableFloor === true ||
+          (rt.spec.slotId === "shanmen-gate" && m.name.includes("shanmen_stylobate")))
+      ) {
         rt.walkableMeshes.push(m);
       }
     });
@@ -1430,6 +2291,7 @@ export async function buildAiTempleExperimentScene({
       normalizationReport,
     };
 
+    refreshExternalSlotAdaptation(rt);
     onWalkableFloorsChange?.(getCurrentWalkableFloors());
     return rt.snapshot;
   };
@@ -1437,84 +2299,117 @@ export async function buildAiTempleExperimentScene({
   const nonSlotObjectRefs = new Map<string, THREE.Object3D>();
   const glbReports: GlbModuleLoadReport[] = [];
 
+  const guanyinHallRt = slotMap.get("guanyin-hall") ?? null;
   const uniqueUrls = Array.from(new Set(nonSlotModules.map((m) => m.url)));
-  const totalSteps = uniqueUrls.length + 2;
+  const totalSteps =
+    uniqueUrls.length + (shanmenSlotSpec ? 1 : 0) + (guanyinHallRt ? 2 : 1);
   let completedFetches = 0;
 
-  // 1. Mount Main Hall procedural placeholder into `main-hall` slot
+  // 1. Mount Main Hall V7.0 / V7.2 parametric architecture into `main-hall` slot
   const mainHallRt = slotMap.get("main-hall")!;
-  const mainHallBuilt = buildMainHallArchitectureShell(materials, castShadow);
+  const mainHallBuilt = buildMainHallArchitectureShell(
+    materials,
+    castShadow,
+    mainHallSpec,
+  );
   mountSlotRoot(mainHallRt, {
     root: mainHallBuilt.group,
     isPlaceholder: true,
     isFallbackVisual: false,
     visualSourceMode: "procedural-fallback",
-    sourceLabel: "V6.0 大雄宝殿分部件组合基准架构（可替换外部高精 GLB）",
+    sourceLabel:
+      isStandaloneV72 || isDualHallsV73
+        ? "V7.2 大雄宝殿单体完整空间验证引擎（含须弥台基与可踏石阶）"
+        : "V7.0 大雄宝殿重檐歇山建筑引擎（可替换外部高精 GLB）",
     sourceUrl: null,
     customDisposer: mainHallBuilt.dispose,
+    archStats: mainHallBuilt.stats,
   });
   completedFetches += 1;
 
-  // 2. Load primary Shanmen slot GLB with automatic procedural fallback on failure
-  const shanmenRt = slotMap.get("shanmen-gate")!;
-  onProgress?.(
-    completedFetches,
-    totalSteps,
-    `正在加载山门资产与标准化检查 (${completedFetches + 1}/${totalSteps})…`,
-  );
-  const shanmenLoad = await assetLoader.loadWithFallback({
-    url: shanmenSlotSpec.placeholderUrl!,
-    signal,
-    buildFallback: () => {
-      const fb = buildProceduralFallbackForSlot(
-        "shanmen-gate",
-        materials,
-        currentShadowsEnabled,
-      )!;
-      return { root: fb.group, dispose: fb.dispose };
-    },
-  });
-
-  if (shanmenLoad.usedFallback) {
-    mountSlotRoot(shanmenRt, {
-      root: shanmenLoad.root,
-      isPlaceholder: true,
-      isFallbackVisual: true,
-      visualSourceMode: "procedural-fallback",
-      reusedFromCache: false,
-      ownsClonedCacheGeometry: false,
-      sourceLabel: "山门程序化安全回退基准（GLB 加载失败自动回退）",
-      sourceUrl: shanmenSlotSpec.placeholderUrl,
-      errorMessage: shanmenLoad.errorMessage,
-      customDisposer: shanmenLoad.customDisposer,
-    });
-  } else {
-    mountSlotRoot(shanmenRt, {
-      root: shanmenLoad.root,
+  // 1b. Mount Guanyin Hall V7.3 parametric architecture into `guanyin-hall` slot when active
+  if (guanyinHallRt) {
+    const guanyinHallBuilt = buildMainHallArchitectureShell(
+      materials,
+      castShadow,
+      guanyinHallSpec,
+    );
+    mountSlotRoot(guanyinHallRt, {
+      root: guanyinHallBuilt.group,
       isPlaceholder: true,
       isFallbackVisual: false,
-      visualSourceMode: "glb",
+      visualSourceMode: "procedural-fallback",
+      sourceLabel:
+        "V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）",
+      sourceUrl: null,
+      customDisposer: guanyinHallBuilt.dispose,
+      archStats: guanyinHallBuilt.stats,
+    });
+    completedFetches += 1;
+  }
+
+  // 2. Load primary Shanmen slot GLB with automatic procedural fallback when present
+  const shanmenRt = slotMap.get("shanmen-gate") ?? null;
+  if (shanmenRt && shanmenSlotSpec?.placeholderUrl) {
+    onProgress?.(
+      completedFetches,
+      totalSteps,
+      `正在加载山门资产与标准化检查 (${completedFetches + 1}/${totalSteps})…`,
+    );
+    const shanmenLoad = await assetLoader.loadWithFallback({
+      url: shanmenSlotSpec.placeholderUrl,
+      signal,
+      buildFallback: () => {
+        const fb = buildProceduralFallbackForSlot(
+          "shanmen-gate",
+          materials,
+          currentShadowsEnabled,
+        )!;
+        return { root: fb.group, dispose: fb.dispose };
+      },
+    });
+
+    if (shanmenLoad.usedFallback) {
+      mountSlotRoot(shanmenRt, {
+        root: shanmenLoad.root,
+        isPlaceholder: true,
+        isFallbackVisual: true,
+        visualSourceMode: "procedural-fallback",
+        reusedFromCache: false,
+        ownsClonedCacheGeometry: false,
+        sourceLabel: "山门程序化安全回退基准（GLB 加载失败自动回退）",
+        sourceUrl: shanmenSlotSpec.placeholderUrl,
+        errorMessage: shanmenLoad.errorMessage,
+        customDisposer: shanmenLoad.customDisposer,
+      });
+    } else {
+      mountSlotRoot(shanmenRt, {
+        root: shanmenLoad.root,
+        isPlaceholder: true,
+        isFallbackVisual: false,
+        visualSourceMode: "glb",
+        reusedFromCache: shanmenLoad.reusedFromCache,
+        ownsClonedCacheGeometry: true,
+        sourceLabel: "shanmen-gate.glb（套件占位 GLB + V5.2 AI 皮肤）",
+        sourceUrl: shanmenSlotSpec.placeholderUrl,
+      });
+    }
+    completedFetches += 1;
+    glbReports.push({
+      id: "shanmen-gate",
+      label: shanmenLoad.usedFallback
+        ? "山门插槽（程序化回退已启用）"
+        : "山门插槽（占位 GLB + AI 皮肤）",
+      url: shanmenSlotSpec.placeholderUrl,
+      loaded: true,
+      triangles: shanmenRt.snapshot.inspection.triangles,
       reusedFromCache: shanmenLoad.reusedFromCache,
-      ownsClonedCacheGeometry: true,
-      sourceLabel: "shanmen-gate.glb（套件占位 GLB + V5.2 AI 皮肤）",
-      sourceUrl: shanmenSlotSpec.placeholderUrl,
+      isPlaceholderAsset: true,
+      isFallbackVisual: shanmenLoad.usedFallback,
+      slotId: "shanmen-gate",
+      error: shanmenLoad.errorMessage ?? undefined,
     });
   }
-  completedFetches += 1;
-  glbReports.push({
-    id: "shanmen-gate",
-    label: shanmenLoad.usedFallback
-      ? "山门插槽（程序化回退已启用）"
-      : "山门插槽（占位 GLB + AI 皮肤）",
-    url: shanmenSlotSpec.placeholderUrl!,
-    loaded: true,
-    triangles: shanmenRt.snapshot.inspection.triangles,
-    reusedFromCache: shanmenLoad.reusedFromCache,
-    isPlaceholderAsset: true,
-    isFallbackVisual: shanmenLoad.usedFallback,
-    slotId: "shanmen-gate",
-    error: shanmenLoad.errorMessage ?? undefined,
-  });
 
   // 3. Load remaining non-slot GLB modules via unified deduplicated cache
   const uniqueGlbErrors = new Map<string, string>();
@@ -1591,7 +2486,7 @@ export async function buildAiTempleExperimentScene({
       lod.addLevel(instanceGroup, 0);
       lod.addLevel(lowGroup, 14.5);
       rootGroup.add(lod);
-      lodNodes.push(lod);
+      baseLodNodes.push(lod);
     } else {
       rootGroup.add(instanceGroup);
     }
@@ -1620,8 +2515,6 @@ export async function buildAiTempleExperimentScene({
       isPlaceholderAsset: modSpec.isPlaceholderAsset,
     });
   }
-
-  let lodEnabled = true;
 
   const cloneSnapshot = (rt: SlotRuntime): BuildingSlotStatusSnapshot => ({
     ...rt.snapshot,
@@ -1670,6 +2563,13 @@ export async function buildAiTempleExperimentScene({
           warnings: [...rt.snapshot.normalizationReport.warnings],
         }
       : undefined,
+    adaptationReport: rt.snapshot.adaptationReport
+      ? {
+          ...rt.snapshot.adaptationReport,
+          suppressedColliderIds: [...rt.snapshot.adaptationReport.suppressedColliderIds],
+          warnings: [...rt.snapshot.adaptationReport.warnings],
+        }
+      : undefined,
   });
 
   const updateDynamicSlotReport = (
@@ -1677,7 +2577,12 @@ export async function buildAiTempleExperimentScene({
     nextSnapshot: BuildingSlotStatusSnapshot,
   ) => {
     const idx = glbReports.findIndex((r) => r.id === slotId);
-    const baseName = slotId === "shanmen-gate" ? "山门插槽" : "大雄宝殿插槽";
+    const baseName =
+      slotId === "shanmen-gate"
+        ? "山门插槽"
+        : slotId === "guanyin-hall"
+          ? "观音殿插槽"
+          : "大雄宝殿插槽";
     const entry: GlbModuleLoadReport = {
       id: slotId,
       label: nextSnapshot.isFallbackVisual
@@ -1705,9 +2610,23 @@ export async function buildAiTempleExperimentScene({
   };
 
   const buildAssetDiagnostics = (): TempleAssetRuntimeDiagnostics[] => {
-    return AI_TEMPLE_ASSET_REGISTRY.map((entry) => {
-      if (entry.slotId === "shanmen-gate" || entry.slotId === "main-hall") {
-        const rt = slotMap.get(entry.slotId)!;
+    const relevantRegistry = isStandaloneV72
+      ? AI_TEMPLE_ASSET_REGISTRY.filter((entry) => entry.slotId === "main-hall")
+      : isDualHallsV73
+        ? AI_TEMPLE_ASSET_REGISTRY.filter(
+            (entry) =>
+              entry.slotId === "main-hall" || entry.slotId === "guanyin-hall",
+          )
+        : AI_TEMPLE_ASSET_REGISTRY.filter(
+            (entry) => entry.slotId !== "guanyin-hall",
+          );
+    return relevantRegistry.map((entry) => {
+      if (
+        entry.slotId === "shanmen-gate" ||
+        entry.slotId === "main-hall" ||
+        entry.slotId === "guanyin-hall"
+      ) {
+        const rt = slotMap.get(entry.slotId) ?? mainHallRt;
         const snap = rt.snapshot;
         const isFallback = Boolean(snap.isFallbackVisual);
         const loadStatus =
@@ -1882,7 +2801,21 @@ export async function buildAiTempleExperimentScene({
     get walkableFloorMeshes() {
       return getCurrentWalkableFloors();
     },
-    lodNodes,
+    get lodNodes() {
+      return [
+        ...baseLodNodes,
+        ...(shanmenRt?.lodNodes ?? []),
+        ...(mainHallRt.lodNodes ?? []),
+        ...(guanyinHallRt?.lodNodes ?? []),
+      ];
+    },
+    get architectureStats() {
+      const stats: BuiltTempleArchitectureStats[] = [...shell.shellArchStats];
+      if (shanmenRt?.archStats) stats.push(shanmenRt.archStats);
+      if (mainHallRt.archStats) stats.push(mainHallRt.archStats);
+      if (guanyinHallRt?.archStats) stats.push(guanyinHallRt.archStats);
+      return stats;
+    },
     glbReports,
     get glbSuccessCount() {
       return glbReports.filter((r) => r.loaded).length;
@@ -1890,9 +2823,10 @@ export async function buildAiTempleExperimentScene({
     glbTotalCount: sceneSpec.glbModules.length,
     get modelObjectCount() {
       const shanmenActive =
-        shanmenRt.snapshot.status === "placeholder" ||
-        shanmenRt.snapshot.status === "procedural-fallback" ||
-        shanmenRt.snapshot.status === "external-glb"
+        shanmenRt &&
+        (shanmenRt.snapshot.status === "placeholder" ||
+          shanmenRt.snapshot.status === "procedural-fallback" ||
+          shanmenRt.snapshot.status === "external-glb")
           ? 1
           : 0;
       const mainHallActive =
@@ -1901,12 +2835,25 @@ export async function buildAiTempleExperimentScene({
         mainHallRt.snapshot.status === "external-glb"
           ? 1
           : 0;
-      return nonSlotModules.length + shanmenActive + mainHallActive + 18;
+      const guanyinActive =
+        guanyinHallRt &&
+        (guanyinHallRt.snapshot.status === "placeholder" ||
+          guanyinHallRt.snapshot.status === "procedural-fallback" ||
+          guanyinHallRt.snapshot.status === "external-glb")
+          ? 1
+          : 0;
+      return (
+        nonSlotModules.length +
+        shanmenActive +
+        mainHallActive +
+        guanyinActive +
+        (isDualHallsV73 ? 8 : isStandaloneV72 ? 6 : 18)
+      );
     },
     customModelContainer,
-    getSlotStatus: (slotId) => cloneSnapshot(slotMap.get(slotId) ?? shanmenRt),
+    getSlotStatus: (slotId) => cloneSnapshot(slotMap.get(slotId) ?? mainHallRt),
     replaceSlotWithFile: async (slotId, { name, bytes }) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
+      const rt = slotMap.get(slotId) ?? mainHallRt;
       try {
         const sceneRoot = await assetLoader.parseGltfBytes(bytes, name);
         const snap = mountSlotRoot(rt, {
@@ -1928,7 +2875,7 @@ export async function buildAiTempleExperimentScene({
       }
     },
     replaceSlotWithUrl: async (slotId, url, label) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
+      const rt = slotMap.get(slotId) ?? mainHallRt;
       try {
         const loaded = await assetLoader.loadGltfInstance(url, {
           bypassCache: true,
@@ -1972,13 +2919,26 @@ export async function buildAiTempleExperimentScene({
       }
     },
     switchSlotVisualSource: async (slotId, mode) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
+      const rt = slotMap.get(slotId) ?? mainHallRt;
       if (mode === "procedural-fallback") {
-        const fallback = buildProceduralFallbackForSlot(
-          slotId,
-          materials,
-          currentShadowsEnabled,
-        );
+        const fallback =
+          slotId === "main-hall"
+            ? buildMainHallArchitectureShell(
+                materials,
+                currentShadowsEnabled,
+                mainHallSpec,
+              )
+            : slotId === "guanyin-hall"
+              ? buildMainHallArchitectureShell(
+                  materials,
+                  currentShadowsEnabled,
+                  guanyinHallSpec,
+                )
+              : buildProceduralFallbackForSlot(
+                  slotId,
+                  materials,
+                  currentShadowsEnabled,
+                );
         if (!fallback) {
           throw new Error(`插槽 ${slotId} 暂无程序化回退实现`);
         }
@@ -1989,11 +2949,16 @@ export async function buildAiTempleExperimentScene({
           visualSourceMode: "procedural-fallback",
           sourceLabel:
             slotId === "shanmen-gate"
-              ? "山门程序化安全回退基准（显式切换对照，非外部 GLB）"
-              : "大雄宝殿分部件程序化基准架构",
+              ? "V7.0 山门单檐歇山建筑引擎（显式切换对照，非外部 GLB）"
+              : slotId === "guanyin-hall"
+                ? "V7.3 观音殿三开间单檐歇山建筑引擎"
+                : isStandaloneV72 || isDualHallsV73
+                  ? "V7.2 大雄宝殿单体完整空间验证引擎"
+                  : "V7.0 大雄宝殿重檐歇山建筑引擎",
           sourceUrl: null,
           errorMessage: null,
           customDisposer: fallback.dispose,
+          archStats: fallback.stats ?? null,
         });
         updateDynamicSlotReport(slotId, snap);
         return cloneSnapshot(rt);
@@ -2005,11 +2970,24 @@ export async function buildAiTempleExperimentScene({
           url: brokenUrl,
           bypassCache: true,
           buildFallback: () => {
-            const fb = buildProceduralFallbackForSlot(
-              slotId,
-              materials,
-              currentShadowsEnabled,
-            )!;
+            const fb =
+              slotId === "main-hall"
+                ? buildMainHallArchitectureShell(
+                    materials,
+                    currentShadowsEnabled,
+                    mainHallSpec,
+                  )
+                : slotId === "guanyin-hall"
+                  ? buildMainHallArchitectureShell(
+                      materials,
+                      currentShadowsEnabled,
+                      guanyinHallSpec,
+                    )
+                  : buildProceduralFallbackForSlot(
+                      slotId,
+                      materials,
+                      currentShadowsEnabled,
+                    )!;
             return { root: fb.group, dispose: fb.dispose };
           },
         });
@@ -2030,7 +3008,7 @@ export async function buildAiTempleExperimentScene({
       return builtEnv.restoreSlotPlaceholder(slotId);
     },
     unloadSlot: (slotId) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
+      const rt = slotMap.get(slotId) ?? mainHallRt;
       clearSlotVisual(rt);
       rt.snapshot = {
         ...rt.snapshot,
@@ -2041,33 +3019,46 @@ export async function buildAiTempleExperimentScene({
         sourceLabel:
           slotId === "shanmen-gate"
             ? "已卸载山门视觉模型（保留门洞地面与两侧碰撞代理）"
-            : "已卸载主殿外壳模型（保留内坛地面、佛像与供案锚点）",
+            : slotId === "guanyin-hall"
+              ? "已卸载观音殿外壳模型（保留内殿地面、观音像与供案陈设）"
+              : "已卸载主殿外壳模型（保留内坛地面、佛像与供案锚点）",
         sourceUrl: null,
         errorMessage: null,
         inspection: createDefaultSlotInspection(),
         worldBounds: { width: 0, height: 0, depth: 0, minY: 0 },
         materialDiagnostic: createEmptyMaterialDiagnostic(),
         normalizationReport: createEmptyNormalizationReport(rt.spec.anchorPosition[1]),
+        adaptationReport: undefined,
       };
+      onSlotCollisionChange?.(slotId, null);
+      syncSlotEnvironmentCoupling(rt);
       onWalkableFloorsChange?.(getCurrentWalkableFloors());
       updateDynamicSlotReport(slotId, rt.snapshot);
       return cloneSnapshot(rt);
     },
     restoreSlotPlaceholder: async (slotId) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
-      if (slotId === "main-hall" || !rt.spec.placeholderUrl) {
+      const rt = slotMap.get(slotId) ?? mainHallRt;
+      if (slotId === "main-hall" || slotId === "guanyin-hall" || !rt.spec.placeholderUrl) {
+        const targetSpec = slotId === "guanyin-hall" ? guanyinHallSpec : mainHallSpec;
         const rebuilt = buildMainHallArchitectureShell(
           materials,
           currentShadowsEnabled,
+          targetSpec,
         );
         const snap = mountSlotRoot(rt, {
           root: rebuilt.group,
           isPlaceholder: true,
           isFallbackVisual: false,
           visualSourceMode: "procedural-fallback",
-          sourceLabel: "V6.0 大雄宝殿分部件组合基准架构（可替换外部高精 GLB）",
+          sourceLabel:
+            slotId === "guanyin-hall"
+              ? "V7.3 观音殿三开间单檐歇山建筑引擎（可替换外部高精 GLB）"
+              : isStandaloneV72 || isDualHallsV73
+                ? "V7.2 大雄宝殿单体完整空间验证引擎（含须弥台基与可踏石阶）"
+                : "V7.0 大雄宝殿重檐歇山建筑引擎（可替换外部高精 GLB）",
           sourceUrl: null,
           customDisposer: rebuilt.dispose,
+          archStats: rebuilt.stats,
         });
         updateDynamicSlotReport(slotId, snap);
         return cloneSnapshot(rt);
@@ -2102,7 +3093,7 @@ export async function buildAiTempleExperimentScene({
       return cloneSnapshot(rt);
     },
     updateSlotTransform: (slotId, patch) => {
-      const rt = slotMap.get(slotId) ?? shanmenRt;
+      const rt = slotMap.get(slotId) ?? mainHallRt;
       rt.transform = {
         ...rt.transform,
         ...patch,
@@ -2138,6 +3129,8 @@ export async function buildAiTempleExperimentScene({
         worldBounds: nextWorldBounds,
         normalizationReport: nextNorm,
       };
+      refreshExternalSlotAdaptation(rt);
+      onWalkableFloorsChange?.(getCurrentWalkableFloors());
       return cloneSnapshot(rt);
     },
     getShanmenSlotStatus: () => builtEnv.getSlotStatus("shanmen-gate"),
@@ -2155,7 +3148,7 @@ export async function buildAiTempleExperimentScene({
     getRolloutPlan: () => AI_TEMPLE_ASSET_ROLLOUT_PLAN,
     setLodEnabled: (enabled: boolean) => {
       lodEnabled = enabled;
-      for (const lod of lodNodes) {
+      for (const lod of builtEnv.lodNodes) {
         lod.autoUpdate = enabled;
         if (!enabled) {
           lod.levels.forEach((lvl, idx) => {
@@ -2176,6 +3169,7 @@ export async function buildAiTempleExperimentScene({
     ) => {
       currentSkinMode = mode;
       currentAiSkinPool = aiSkinPool;
+      if (!shanmenRt) return;
       applyShanmenSkinToObjects({
         shanmenRoot:
           shanmenRt.snapshot.isPlaceholderAsset ||
@@ -2195,6 +3189,16 @@ export async function buildAiTempleExperimentScene({
         };
       }
     },
+    setHideOriginalSanctuaryForExternal: (hide: boolean) => {
+      hideOriginalSanctuaryForExternal = hide;
+      refreshExternalSlotAdaptation(mainHallRt);
+      if (guanyinHallRt) refreshExternalSlotAdaptation(guanyinHallRt);
+      onWalkableFloorsChange?.(getCurrentWalkableFloors());
+    },
+    getHideOriginalSanctuaryForExternal: () => hideOriginalSanctuaryForExternal,
+    isMainHallSanctuaryVisible: () => shell.sanctuary.group.visible,
+    isGuanyinHallSanctuaryVisible: () =>
+      shell.guanyinSanctuary?.group.visible ?? false,
     dispose: () => {
       for (const rt of slotMap.values()) {
         clearSlotVisual(rt);
