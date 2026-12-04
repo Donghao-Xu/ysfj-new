@@ -1,0 +1,790 @@
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Compass,
+  Eye,
+  EyeOff,
+  MapPin,
+  Mountain,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  V74_BUILDINGS,
+  V74_CLOUD_PLATFORM,
+  V74_WALKER_SPEC,
+  V74_ZONES,
+} from "@/v74Temple/v74BaselineData";
+import {
+  V74TempleRenderer,
+  type V74LandmarkPreset,
+  type V74RendererStatus,
+  type V74RenderMetrics,
+  type V74TempleRendererHandle,
+} from "@/v74Temple/V74TempleRenderer";
+import type { V74AtmosphereMode } from "@/v74Temple/v74TempleScene";
+
+const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
+  {
+    id: "south-foot",
+    label: "南麓石阶下",
+    subtitle: "Z01 · Y=-1.68m 登寺起点",
+    position: [0.0, -0.06, 87.2],
+    yawDeg: 0,
+    pitchDeg: 4,
+  },
+  {
+    id: "spawn-paifang",
+    label: "入口石牌坊前",
+    subtitle: "Z01 · Y=0.00m 御道主轴",
+    position: [0.0, 1.62, 76.0],
+    yawDeg: 0,
+    pitchDeg: -1,
+  },
+  {
+    id: "shanmen",
+    label: "#01 山门殿外",
+    subtitle: "Z02 · Y=0.00m 三门并立",
+    position: [0.0, 1.62, 51.5],
+    yawDeg: 0,
+    pitchDeg: 2,
+  },
+  {
+    id: "tianwang",
+    label: "#02 天王殿",
+    subtitle: "Z03 · Y=0.42m 弥勒韦驮双向穿殿",
+    position: [0.0, 1.62, 31.5],
+    yawDeg: 0,
+    pitchDeg: 1,
+  },
+  {
+    id: "main-hall",
+    label: "#03 大雄宝殿（V7.2冻结）",
+    subtitle: "Z05 · Y=0.62m 丹陛主殿",
+    position: [0.0, 1.62, -9.0],
+    yawDeg: 0,
+    pitchDeg: 4,
+  },
+  {
+    id: "guanyin-hall",
+    label: "#04 观音殿（V7.3冻结）",
+    subtitle: "Z05 · 东院 [+21.5, 0, -14.5]",
+    position: [12.0, 1.62, -14.5],
+    yawDeg: -90,
+    pitchDeg: 2,
+  },
+  {
+    id: "dizang-hall",
+    label: "#05 地藏殿（V7.4西移）",
+    subtitle: "Z05 · 西院 [-21.5, 0, -14.5]",
+    position: [-12.0, 1.62, -14.5],
+    yawDeg: 90,
+    pitchDeg: 2,
+  },
+  {
+    id: "lotus-pavilion",
+    label: "#23 东北莲池水榭",
+    subtitle: "Z06 · 放生莲池与水榭台地",
+    position: [26.8, 2.22, -25.8],
+    yawDeg: 22,
+    pitchDeg: -4,
+  },
+  {
+    id: "upper-library",
+    label: "#20 重楼藏经阁",
+    subtitle: "Z07 · Y=+1.64m 北上院高阁",
+    position: [0.0, 2.82, -41.0],
+    yawDeg: 0,
+    pitchDeg: 5,
+  },
+  {
+    id: "rear-gate-sl04",
+    label: "#27 后山门 · SL-04 石阶",
+    subtitle: "Z08 · 二十级登峰石阶起点",
+    position: [0.0, 2.82, -55.0],
+    yawDeg: 0,
+    pitchDeg: 8,
+  },
+  {
+    id: "lingyun-pagoda",
+    label: "#24 七层灵云宝塔",
+    subtitle: "Z08 · Y=+4.20m 山脊高塔",
+    position: [0.0, 5.82, -71.0],
+    yawDeg: 0,
+    pitchDeg: 14,
+  },
+  {
+    id: "pine-pavilion",
+    label: "#25 西松风亭",
+    subtitle: "Z09 · Y=+6.00m 苍松岭观景",
+    position: [-19.0, 7.62, -84.0],
+    yawDeg: 45,
+    pitchDeg: -2,
+  },
+  {
+    id: "bamboo-pavilion",
+    label: "#26 东竹影静修亭",
+    subtitle: "Z09 · Y=+5.40m 翠竹林幽径",
+    position: [18.5, 7.02, -80.5],
+    yawDeg: -45,
+    pitchDeg: -2,
+  },
+  {
+    id: "cloud-summit",
+    label: "云海静修台",
+    subtitle: "Z10 · Y=+24.00m 凌空云海绝顶",
+    position: [
+      V74_CLOUD_PLATFORM.anchor[0],
+      V74_CLOUD_PLATFORM.elevationY + 1.62,
+      V74_CLOUD_PLATFORM.anchor[2] + 3.2,
+    ],
+    yawDeg: 0,
+    pitchDeg: -4,
+  },
+];
+
+export function V74TemplePage() {
+  const rendererRef = useRef<V74TempleRendererHandle | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [status, setStatus] = useState<V74RendererStatus>({
+    state: "loading",
+    message: "正在初始化云上梵境 V7.4 全寺三维空间…",
+  });
+  const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [zenHudHidden, setZenHudHidden] = useState(false);
+  const [showLandmarkDrawer, setShowLandmarkDrawer] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showTouchPad, setShowTouchPad] = useState(false);
+  const [pointerLocked, setPointerLocked] = useState(false);
+
+  const [speedMetersPerSec, setSpeedMetersPerSec] = useState<number>(
+    V74_WALKER_SPEC.strollSpeedMetersPerSec,
+  );
+  const [shadowsEnabled, setShadowsEnabled] = useState(true);
+  const [lodEnabled, setLodEnabled] = useState(true);
+  const [debugCollision, setDebugCollision] = useState(false);
+  const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(false);
+  const [invertVerticalDrag, setInvertVerticalDrag] = useState(false);
+
+  const [atmosphereMode, setAtmosphereMode] =
+    useState<V74AtmosphereMode>("daylight");
+  const [cloudSeaDense, setCloudSeaDense] = useState(false);
+  const [seatedMeditation, setSeatedMeditation] = useState(false);
+  const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+
+  const handleInteractionFeedback = useCallback((msg: string) => {
+    setFeedbackToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setFeedbackToast(null);
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === "KeyH" && !e.repeat) {
+        setZenHudHidden((v) => !v);
+      } else if (e.code === "KeyM" && !e.repeat) {
+        setShowLandmarkDrawer((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleAtmosphereChange = (mode: V74AtmosphereMode) => {
+    setAtmosphereMode(mode);
+    rendererRef.current?.setAtmosphereMode(mode);
+  };
+
+  const handleJumpLandmark = (preset: V74LandmarkPreset) => {
+    setSeatedMeditation(false);
+    rendererRef.current?.jumpToPose(
+      preset.position,
+      preset.yawDeg,
+      preset.pitchDeg,
+    );
+    setShowLandmarkDrawer(false);
+    handleInteractionFeedback(`已移步至「${preset.label}」`);
+  };
+
+  const handleTriggerRitual = () => {
+    const msg = rendererRef.current?.triggerNearestInteraction();
+    if (msg) {
+      handleInteractionFeedback(msg);
+    }
+  };
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#12100d] text-[#efe5d2]">
+      <V74TempleRenderer
+        ref={rendererRef}
+        paused={paused}
+        speedMetersPerSec={speedMetersPerSec}
+        shadowsEnabled={shadowsEnabled}
+        lodEnabled={lodEnabled}
+        debugCollision={debugCollision}
+        invertHorizontalDrag={invertHorizontalDrag}
+        invertVerticalDrag={invertVerticalDrag}
+        atmosphereMode={atmosphereMode}
+        cloudSeaDense={cloudSeaDense}
+        seatedMeditation={seatedMeditation}
+        onStatusChange={setStatus}
+        onMetricsUpdate={setMetrics}
+        onPointerLockChange={setPointerLocked}
+        onTogglePause={() => setPaused((p) => !p)}
+        onInteractionFeedback={handleInteractionFeedback}
+      />
+
+      {/* Loading overlay */}
+      {status.state === "loading" && (
+        <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#14110e] px-6 text-center">
+          <div className="max-w-md border border-[#c9a86a]/35 bg-[#1b1713] px-8 py-6">
+            <p className="text-xs tracking-[0.28em] text-[#c9a86a]">
+              云上梵境 · 实景工程
+            </p>
+            <h1 className="mt-2 text-lg font-medium text-[#f4ead7]">
+              V7.4 全寺山林寺院三维空间
+            </h1>
+            <p className="mt-3 text-xs leading-relaxed text-[#bfb29b]">
+              {status.message}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {status.state === "error" && (
+        <div className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#14110e] px-6 text-center">
+          <div className="max-w-md border border-[#b95b4e]/50 bg-[#1e1514] px-8 py-6">
+            <h2 className="text-base font-medium text-[#f2cfc8]">
+              三维渲染无法启动
+            </h2>
+            <p className="mt-2 text-xs text-[#d6b6af]">{status.message}</p>
+            <Link
+              to="/"
+              className="mt-4 inline-block border border-[#c9a86a]/40 px-4 py-1.5 text-xs text-[#e5c98f] hover:bg-[#2a231c]"
+            >
+              返回首页
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Zen-mode quick restore pill */}
+      {status.state === "ready" && zenHudHidden && (
+        <button
+          type="button"
+          onClick={() => setZenHudHidden(false)}
+          className="absolute right-4 top-4 z-30 flex items-center gap-1.5 border border-[#c9a86a]/30 bg-[#17130f]/85 px-3 py-1.5 text-xs text-[#e3cca1] hover:bg-[#241e18]"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          显示导览 [H]
+        </button>
+      )}
+
+      {/* Main minimalist Zen HUD */}
+      {status.state === "ready" && !zenHudHidden && (
+        <>
+          {/* Top-left location & elevation badge */}
+          <div className="pointer-events-none absolute left-4 top-4 z-20 flex max-w-[360px] flex-col gap-2">
+            <div className="pointer-events-auto border border-[#c9a86a]/30 bg-[#16120e]/92 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Mountain className="h-4 w-4 text-[#d5b372]" />
+                  <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
+                    云上梵境 V7.4
+                  </span>
+                </div>
+                <span className="text-[11px] text-[#cbb68d]">
+                  海拔 {metrics ? `${metrics.feetY >= 0 ? "+" : ""}${metrics.feetY.toFixed(2)}m` : "+0.00m"}
+                </span>
+              </div>
+
+              <div className="mt-1.5 text-xs text-[#d8ccb7]">
+                {metrics?.currentZone.name ?? "南麓入山与入口牌坊区"}
+              </div>
+
+              {metrics?.nearestBuilding && (
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#bfa982]">
+                  <MapPin className="h-3 w-3 shrink-0" />
+                  <span>
+                    {metrics.nearestBuilding.isInside ? "殿内 · " : "邻近 · "}
+                    {metrics.nearestBuilding.building.id}{" "}
+                    {metrics.nearestBuilding.building.name}
+                    {!metrics.nearestBuilding.isInside
+                      ? ` (${metrics.nearestBuilding.distanceMeters.toFixed(1)}m)`
+                      : ""}
+                  </span>
+                </div>
+              )}
+
+              {metrics?.boundaryNotice && (
+                <div className="mt-1.5 border-t border-[#c9a86a]/20 pt-1 text-[11px] text-[#e1b878]">
+                  {metrics.boundaryNotice}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Top-right compact actions */}
+          <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-1.5">
+            <div className="flex items-center border border-[#c9a86a]/30 bg-[#16120e]/92 p-0.5 text-[11px]">
+              {(
+                [
+                  { id: "daylight", label: "晴日" },
+                  { id: "sunrise", label: "日出" },
+                  { id: "sunset", label: "暮霞" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleAtmosphereChange(item.id)}
+                  className={`px-2 py-1 transition-colors ${
+                    atmosphereMode === item.id
+                      ? "bg-[#b8924f] text-[#17120c] font-medium"
+                      : "text-[#d5c7af] hover:text-[#f5ebd8]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowLandmarkDrawer((v) => !v)}
+              className="flex items-center gap-1.5 border border-[#c9a86a]/30 bg-[#16120e]/92 px-2.5 py-1.5 text-xs text-[#ead8b8] hover:bg-[#251f18]"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#d5b372]" />
+              导览 [M]
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSeatedMeditation(false);
+                rendererRef.current?.resetToSpawn();
+                handleInteractionFeedback("已返回南门主轴起点");
+              }}
+              className="flex items-center gap-1 border border-[#c9a86a]/30 bg-[#16120e]/92 px-2.5 py-1.5 text-xs text-[#e1d2b7] hover:bg-[#251f18]"
+              title="回到起点 [R]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              起点
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaused((p) => !p)}
+              className="flex items-center gap-1 border border-[#c9a86a]/30 bg-[#16120e]/92 px-2.5 py-1.5 text-xs text-[#e1d2b7] hover:bg-[#251f18]"
+              title="暂停/恢复漫步 [Space]"
+            >
+              {paused ? (
+                <Play className="h-3.5 w-3.5 text-[#d8b46b]" />
+              ) : (
+                <Pause className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              className={`flex items-center gap-1 border border-[#c9a86a]/30 px-2.5 py-1.5 text-xs ${
+                showSettings
+                  ? "bg-[#b8924f] text-[#17120c]"
+                  : "bg-[#16120e]/92 text-[#e1d2b7] hover:bg-[#251f18]"
+              }`}
+              title="行走与显示设置"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZenHudHidden(true)}
+              className="flex items-center gap-1 border border-[#c9a86a]/30 bg-[#16120e]/92 px-2.5 py-1.5 text-xs text-[#e1d2b7] hover:bg-[#251f18]"
+              title="禅净全屏视图 [H]"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Settings popover */}
+          {showSettings && (
+            <div className="absolute right-4 top-14 z-30 w-72 border border-[#c9a86a]/35 bg-[#17130f]/95 p-3.5 text-xs shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#c9a86a]/20 pb-2">
+                <span className="font-medium text-[#eedcb9]">漫游与视效调节</span>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(false)}
+                  className="text-[#a8997f] hover:text-[#f2e6cf]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2.5">
+                <div>
+                  <div className="flex justify-between text-[11px] text-[#cbbd9f]">
+                    <span>漫步步速</span>
+                    <span>{speedMetersPerSec.toFixed(1)} m/s</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.6}
+                    max={4.5}
+                    step={0.1}
+                    value={speedMetersPerSec}
+                    onChange={(e) => setSpeedMetersPerSec(Number(e.target.value))}
+                    className="mt-1 w-full accent-[#c9a86a]"
+                  />
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>反转鼠标水平拖动视角</span>
+                  <input
+                    type="checkbox"
+                    checked={invertHorizontalDrag}
+                    onChange={(e) => setInvertHorizontalDrag(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>反转鼠标俯仰拖动视角</span>
+                  <input
+                    type="checkbox"
+                    checked={invertVerticalDrag}
+                    onChange={(e) => setInvertVerticalDrag(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>日光实时阴影</span>
+                  <input
+                    type="checkbox"
+                    checked={shadowsEnabled}
+                    onChange={(e) => setShadowsEnabled(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>宝塔 LOD 细节层级</span>
+                  <input
+                    type="checkbox"
+                    checked={lodEnabled}
+                    onChange={(e) => setLodEnabled(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>云海涌动增强</span>
+                  <input
+                    type="checkbox"
+                    checked={cloudSeaDense}
+                    onChange={(e) => setCloudSeaDense(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>显示虚拟方向垫</span>
+                  <input
+                    type="checkbox"
+                    checked={showTouchPad}
+                    onChange={(e) => setShowTouchPad(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-[#d6cab2]">
+                  <span>碰撞体积线框（核查）</span>
+                  <input
+                    type="checkbox"
+                    checked={debugCollision}
+                    onChange={(e) => setDebugCollision(e.target.checked)}
+                    className="accent-[#c9a86a]"
+                  />
+                </label>
+
+                <div className="border-t border-[#c9a86a]/20 pt-2 text-[10px] leading-relaxed text-[#9f9178]">
+                  建筑 {metrics?.sceneStats.buildingCount ?? 27} 栋 · 道路{" "}
+                  {metrics?.sceneStats.roadCount ?? 40} 条 · 地面检测{" "}
+                  {metrics?.raycastHit ? "实时网格命中" : "配置回退"} ·{" "}
+                  {metrics ? `${metrics.fps} FPS` : "—"}
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => rendererRef.current?.requestPointerLock()}
+                    className="flex-1 border border-[#c9a86a]/30 bg-[#231d16] py-1 text-[11px] text-[#e5cfa4] hover:bg-[#2f271e]"
+                  >
+                    {pointerLocked ? "已锁定鼠标视角" : "锁定指针漫游"}
+                  </button>
+                  <Link
+                    to="/"
+                    className="border border-[#c9a86a]/25 px-2.5 py-1 text-[11px] text-[#cbbd9f] hover:bg-[#231d16]"
+                  >
+                    返回首页
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Landmark & 10-zone quick guide drawer */}
+          {showLandmarkDrawer && (
+            <div className="absolute bottom-4 left-4 top-20 z-30 flex w-80 flex-col border border-[#c9a86a]/35 bg-[#15110e]/95 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#c9a86a]/20 px-4 py-3">
+                <div>
+                  <h2 className="text-sm font-medium text-[#f1e4cb]">
+                    全寺十区二十七殿导览
+                  </h2>
+                  <p className="text-[11px] text-[#a6967a]">
+                    点击节点可移步观赏，仍保持实时碰撞与行走
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLandmarkDrawer(false)}
+                  className="text-[#a8997f] hover:text-[#f2e6cf]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-3">
+                <div>
+                  <div className="mb-1.5 px-1 text-[11px] tracking-wider text-[#c9a86a]">
+                    精选朝山路线节点
+                  </div>
+                  <div className="space-y-1">
+                    {V74_LANDMARK_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleJumpLandmark(preset)}
+                        className="flex w-full items-start justify-between border border-[#c9a86a]/15 bg-[#1d1813] px-2.5 py-2 text-left hover:border-[#c9a86a]/45 hover:bg-[#262019]"
+                      >
+                        <div>
+                          <div className="text-xs font-medium text-[#efe2ca]">
+                            {preset.label}
+                          </div>
+                          <div className="text-[10px] text-[#a7987c]">
+                            {preset.subtitle}
+                          </div>
+                        </div>
+                        <span className="mt-0.5 text-[10px] text-[#c9a86a]">
+                          前往
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 px-1 text-[11px] tracking-wider text-[#c9a86a]">
+                    十大功能分区（{V74_ZONES.length}）与二十七栋建筑（
+                    {V74_BUILDINGS.length}）
+                  </div>
+                  <div className="space-y-1.5">
+                    {V74_ZONES.map((z) => {
+                      const zBuildings = V74_BUILDINGS.filter(
+                        (b) => b.zoneId === z.id,
+                      );
+                      return (
+                        <div
+                          key={z.id}
+                          className="border border-[#c9a86a]/12 bg-[#1a1511] px-2.5 py-2"
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-medium text-[#e4d2b0]">
+                            <span>{z.name}</span>
+                            <span className="text-[10px] text-[#a09073]">
+                              {z.elevationRangeY[0]}m~{z.elevationRangeY[1]}m
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {zBuildings.map((b) => (
+                              <span
+                                key={b.id}
+                                className="bg-[#251f18] px-1.5 py-0.5 text-[10px] text-[#cbb999]"
+                              >
+                                {b.id} {b.name}
+                              </span>
+                            ))}
+                            {z.id === "Z10-CLOUD-PATH-SUMMIT" && (
+                              <span className="bg-[#2a2319] px-1.5 py-0.5 text-[10px] text-[#e0bf7a]">
+                                PLAT-CLOUD-01 云海静修台
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contextual interaction / Summit meditation bar */}
+          <div className="pointer-events-none absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2 xl:bottom-5">
+            {feedbackToast && (
+              <div className="border border-[#d5b372]/50 bg-[#1a150f]/95 px-4 py-2 text-xs text-[#f6e8c8] shadow-lg">
+                {feedbackToast}
+              </div>
+            )}
+
+            {metrics?.atCloudSummit && (
+              <div className="pointer-events-auto flex items-center gap-2 border border-[#d5b372]/40 bg-[#18140f]/94 px-3 py-1.5 text-xs">
+                <Sun className="h-3.5 w-3.5 text-[#e6c173]" />
+                <span className="text-[#ead9b7]">云海静修台</span>
+                <button
+                  type="button"
+                  onClick={() => setSeatedMeditation((v) => !v)}
+                  className={`px-2 py-0.5 text-[11px] ${
+                    seatedMeditation
+                      ? "bg-[#c9a86a] text-[#17120c] font-medium"
+                      : "border border-[#c9a86a]/35 text-[#dfd0b3]"
+                  }`}
+                >
+                  {seatedMeditation ? "起身站立" : "蒲团静坐"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCloudSeaDense((v) => !v)}
+                  className={`px-2 py-0.5 text-[11px] ${
+                    cloudSeaDense
+                      ? "bg-[#c9a86a] text-[#17120c] font-medium"
+                      : "border border-[#c9a86a]/35 text-[#dfd0b3]"
+                  }`}
+                >
+                  {cloudSeaDense ? "云涌浓厚" : "轻雾缭绕"}
+                </button>
+              </div>
+            )}
+
+            {metrics?.nearbyInteraction && (
+              <button
+                type="button"
+                onClick={handleTriggerRitual}
+                className="pointer-events-auto flex items-center gap-2 border border-[#d5b372]/50 bg-[#1c1610]/94 px-4 py-2 text-xs text-[#f3e5c5] hover:bg-[#2a2117]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#e3bc6e]" />
+                <span>
+                  [E] {metrics.nearbyInteraction.title} ·{" "}
+                  {metrics.nearbyInteraction.actionLabel}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Bottom-left minimal key hint */}
+          <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden border border-[#c9a86a]/20 bg-[#16120e]/85 px-3 py-1.5 text-[11px] text-[#bca989] sm:block">
+            WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · E 殿前礼敬 · H 禅净模式
+          </div>
+
+          {/* Optional mobile virtual D-pad */}
+          {showTouchPad && (
+            <div className="absolute bottom-5 right-5 z-30 grid grid-cols-3 gap-1 border border-[#c9a86a]/30 bg-[#16120e]/90 p-2">
+              <div />
+              <button
+                type="button"
+                onPointerDown={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: 1 })
+                }
+                onPointerUp={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: 0 })
+                }
+                onPointerLeave={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: 0 })
+                }
+                className="flex h-10 w-10 items-center justify-center bg-[#251f18] text-[#ebd8b5]"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <div />
+              <button
+                type="button"
+                onPointerDown={() =>
+                  rendererRef.current?.setVirtualMovement({ right: -1 })
+                }
+                onPointerUp={() =>
+                  rendererRef.current?.setVirtualMovement({ right: 0 })
+                }
+                onPointerLeave={() =>
+                  rendererRef.current?.setVirtualMovement({ right: 0 })
+                }
+                className="flex h-10 w-10 items-center justify-center bg-[#251f18] text-[#ebd8b5]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onPointerDown={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: -1 })
+                }
+                onPointerUp={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: 0 })
+                }
+                onPointerLeave={() =>
+                  rendererRef.current?.setVirtualMovement({ forward: 0 })
+                }
+                className="flex h-10 w-10 items-center justify-center bg-[#251f18] text-[#ebd8b5]"
+              >
+                <ArrowDown className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onPointerDown={() =>
+                  rendererRef.current?.setVirtualMovement({ right: 1 })
+                }
+                onPointerUp={() =>
+                  rendererRef.current?.setVirtualMovement({ right: 0 })
+                }
+                onPointerLeave={() =>
+                  rendererRef.current?.setVirtualMovement({ right: 0 })
+                }
+                className="flex h-10 w-10 items-center justify-center bg-[#251f18] text-[#ebd8b5]"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

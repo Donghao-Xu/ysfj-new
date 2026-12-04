@@ -41,6 +41,12 @@ const AiTempleLabPage = lazy(() =>
   })),
 );
 
+const V74TemplePage = lazy(() =>
+  import("@/v74Temple/V74TemplePage").then((m) => ({
+    default: m.V74TemplePage,
+  })),
+);
+
 export function App() {
   return (
     <ErrorBoundary>
@@ -117,6 +123,20 @@ export function App() {
                   }
                 >
                   <AiTempleLabPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/v74-temple"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#12100d] text-xs text-[#d5b372]">
+                      正在加载云上梵境 V7.4 全寺三维空间…
+                    </div>
+                  }
+                >
+                  <V74TemplePage />
                 </Suspense>
               }
             />
