@@ -44,9 +44,33 @@ function getHitWorldNormalY(hit: THREE.Intersection): number {
  * - 若 real-mesh-raycast 尚未接入真实可碰撞地面 Mesh，会自动诚实降级为配置地面并标注状态，绝不伪装真实网格射线检测
  * - 带有平滑台阶高度过渡、法线/步高过滤与防坠落钳位，确保人物行走不飘浮、不穿地、不误吸附门楣栏杆
  */
+type CachedFloorEntry = {
+  obj: THREE.Object3D;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+};
+
+type TerrainHeightfieldGrid = {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  segX: number;
+  segZ: number;
+  geometry: THREE.BufferGeometry;
+};
+
+const _boundsBox = new THREE.Box3();
+
 export class SpatialGroundDetector {
   private readonly config: SpatialGroundConfig;
   private floorMeshes: THREE.Object3D[] = [];
+  private archFloorEntries: CachedFloorEntry[] = [];
+  private terrainGrid: TerrainHeightfieldGrid | null = null;
+  private terrainMeshName = "山体地形网格";
+  private readonly candidateMeshes: THREE.Object3D[] = [];
 
   constructor(config: SpatialGroundConfig) {
     this.config = config;
@@ -54,6 +78,83 @@ export class SpatialGroundDetector {
 
   public setFloorMeshes(meshes: THREE.Object3D[]) {
     this.floorMeshes = meshes;
+    this.archFloorEntries = [];
+    this.terrainGrid = null;
+
+    for (const obj of meshes) {
+      const hf = obj.userData?.heightfieldGrid as TerrainHeightfieldGrid | undefined;
+      if (hf && hf.geometry?.attributes?.position) {
+        this.terrainGrid = hf;
+        this.terrainMeshName = obj.name || "v74-mountain-terrain-heightfield";
+        continue;
+      }
+      obj.updateWorldMatrix(true, true);
+      _boundsBox.setFromObject(obj);
+      if (!_boundsBox.isEmpty()) {
+        this.archFloorEntries.push({
+          obj,
+          minX: _boundsBox.min.x - 0.08,
+          maxX: _boundsBox.max.x + 0.08,
+          minZ: _boundsBox.min.z - 0.08,
+          maxZ: _boundsBox.max.z + 0.08,
+        });
+      } else {
+        this.archFloorEntries.push({
+          obj,
+          minX: -Infinity,
+          maxX: Infinity,
+          minZ: -Infinity,
+          maxZ: Infinity,
+        });
+      }
+    }
+  }
+
+  private sampleTerrainGridExact(
+    x: number,
+    z: number,
+  ): { y: number; normalY: number; label: string } | null {
+    const g = this.terrainGrid;
+    if (!g) return null;
+    if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ) return null;
+
+    const u = ((x - g.minX) / (g.maxX - g.minX)) * g.segX;
+    const v = ((z - g.minZ) / (g.maxZ - g.minZ)) * g.segZ;
+    const ix = Math.max(0, Math.min(g.segX - 1, Math.floor(u)));
+    const iz = Math.max(0, Math.min(g.segZ - 1, Math.floor(v)));
+    const fx = u - ix;
+    const fz = v - iz;
+
+    const cols = g.segX + 1;
+    const pos = g.geometry.attributes.position as THREE.BufferAttribute;
+    const i00 = iz * cols + ix;
+    const i10 = iz * cols + ix + 1;
+    const i01 = (iz + 1) * cols + ix;
+    const i11 = (iz + 1) * cols + ix + 1;
+
+    const y00 = pos.getY(i00);
+    const y10 = pos.getY(i10);
+    const y01 = pos.getY(i01);
+    const y11 = pos.getY(i11);
+
+    // Match PlaneGeometry (rotated -PI/2 around X) triangle diagonal split: fx + fz <= 1
+    let y: number;
+    let dx: number;
+    let dz: number;
+    const cellW = (g.maxX - g.minX) / g.segX;
+    const cellD = (g.maxZ - g.minZ) / g.segZ;
+
+    if (fx + fz <= 1) {
+      y = y00 + fx * (y10 - y00) + fz * (y01 - y00);
+      dx = (y10 - y00) / cellW;
+      dz = (y01 - y00) / cellD;
+    } else {
+      y = y11 + (1 - fx) * (y01 - y11) + (1 - fz) * (y10 - y11);
+      dx = (y11 - y01) / cellW;
+      dz = (y11 - y10) / cellD;
+    }
+    const normalY = 1 / Math.hypot(dx, 1, dz);
+    return { y, normalY, label: this.terrainMeshName };
   }
 
   public sampleConfiguredElevation(x: number, z: number): {
@@ -123,23 +224,53 @@ export class SpatialGroundDetector {
         const maxReach = immediateSnap
           ? Math.max(stepOffset, 0.35) + 0.55
           : Math.max(stepOffset, 0.28) + 0.1;
-        _rayOrigin.set(x, currentFeetY + Math.max(stepOffset, 0.35) + 0.6, z);
-        _raycaster.set(_rayOrigin, _rayDir);
-        _raycaster.near = 0;
-        _raycaster.far = 6.0;
-        const hits = _raycaster.intersectObjects(this.floorMeshes, true);
         const maxAllowedY = currentFeetY + maxReach;
-        const validHit = hits.find((h) => {
-          if (!Number.isFinite(h.point.y) || h.point.y > maxAllowedY) {
-            return false;
-          }
-          return getHitWorldNormalY(h) >= 0.38;
-        });
 
-        if (validHit) {
-          targetY = validHit.point.y;
-          surfaceLabel = validHit.object.name || "真实地面网格";
+        this.candidateMeshes.length = 0;
+        for (let i = 0; i < this.archFloorEntries.length; i++) {
+          const e = this.archFloorEntries[i];
+          if (x >= e.minX && x <= e.maxX && z >= e.minZ && z <= e.maxZ) {
+            this.candidateMeshes.push(e.obj);
+          }
+        }
+
+        let bestArchY = -Infinity;
+        let bestArchLabel = "";
+        if (this.candidateMeshes.length > 0) {
+          _rayOrigin.set(x, currentFeetY + Math.max(stepOffset, 0.35) + 0.6, z);
+          _raycaster.set(_rayOrigin, _rayDir);
+          _raycaster.near = 0;
+          _raycaster.far = 6.0;
+          const hits = _raycaster.intersectObjects(this.candidateMeshes, true);
+          for (let i = 0; i < hits.length; i++) {
+            const h = hits[i];
+            if (!Number.isFinite(h.point.y) || h.point.y > maxAllowedY) continue;
+            if (getHitWorldNormalY(h) >= 0.38) {
+              bestArchY = h.point.y;
+              bestArchLabel = h.object.name || "真实地面网格";
+              break;
+            }
+          }
+        }
+
+        const terrainHit = this.sampleTerrainGridExact(x, z);
+        const validTerrain =
+          terrainHit &&
+          terrainHit.y <= maxAllowedY &&
+          terrainHit.y >= currentFeetY - 5.4 &&
+          terrainHit.normalY >= 0.38
+            ? terrainHit
+            : null;
+
+        if (bestArchY > -Infinity && (!validTerrain || bestArchY >= validTerrain.y - 0.02)) {
+          targetY = bestArchY;
+          surfaceLabel = bestArchLabel;
           effectiveModeLabel = "real-mesh-raycast（Mesh 射线检测）";
+          raycastHit = true;
+        } else if (validTerrain) {
+          targetY = validTerrain.y;
+          surfaceLabel = validTerrain.label;
+          effectiveModeLabel = "real-mesh-raycast（Mesh 地形检测）";
           raycastHit = true;
         } else {
           const fallback = this.sampleConfiguredElevation(x, z);

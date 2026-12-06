@@ -8,7 +8,14 @@ import {
   V74_ROADS,
 } from "@/v74Temple/v74BaselineData";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
+import { populateV74MountainForest } from "@/v74Temple/v74ForestBuilder";
 import { sampleV74SteppedCorridorY } from "@/v74Temple/v74StairBuilder";
+import {
+  buildAllTreeLodGeometries,
+  createV74FoliageTextureSet,
+  createV74TreeLodSpecies,
+  type V74TreeLodSpeciesHandle,
+} from "@/v74Temple/v74TreePrototypes";
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
@@ -90,61 +97,65 @@ export function getV74TerrainY(x: number, z: number): number {
     baseY += wMask * 1.8 + eMask * 1.2;
   }
 
-  // 6. Cloud Switchback & Summit (Z < -84.5): mountain ridge spine climbs 4.20 -> 23.15m under [-10, -178], dropping away on N/W/E into abyss
+  // 6. Towering Cloud Switchback Ridge & Independent +38.00m Summit Peak (Z < -84.5)
   if (z < -84.5) {
-    // Approximate ridge spine center X(z) following switchback [0,-84]->[-6,-98]->[14,-116]->[-14,-138]->[10,-156]->[-10,-172]->[-10,-178]
-    const ridgeCenterX =
-      z > -116
-        ? THREE.MathUtils.lerp(-3.0, 10.0, smoothstep(-85, -116, z)) * 0.45
-        : z > -156
-          ? Math.sin((z + 116) * 0.085) * 6.0 - 2.0
-          : THREE.MathUtils.lerp(-2.0, -10.0, smoothstep(-156, -176, z));
-    const ridgeDist = Math.abs(x - ridgeCenterX);
-    const spineMask = 1 - smoothstep(10.0, 32.0, ridgeDist);
+    // Broad climbing spur centering near X=0 at foot (-84.5) and shifting to X=-8 at summit (-214)
+    const ridgeBiasX = THREE.MathUtils.lerp(0.0, -8.0, smoothstep(-85.0, -206.0, z));
+    const ridgeDist = Math.abs(x - ridgeBiasX);
+    const spineMask = 1 - smoothstep(19.5, 42.0, ridgeDist);
 
-    const tCloud = smoothstep(-84.5, -174.0, z);
-    const spineY = 4.18 + tCloud * 18.95;
-    const valleySlopeY = 4.18 + smoothstep(-84.5, -125.0, z) * 6.8 + Math.sin(x * 0.07 + z * 0.05) * 1.4;
+    const tCloud = smoothstep(-84.5, -205.0, z);
+    const spineY = 4.18 + tCloud * 32.92; // rises smoothly 4.18 -> 37.10m beneath R21 & summit
+    const valleySlopeY =
+      4.18 +
+      smoothstep(-84.5, -138.0, z) * 7.6 +
+      Math.sin(x * 0.055 + z * 0.045) * 1.65;
     baseY = THREE.MathUtils.lerp(valleySlopeY, spineY, spineMask);
 
     if (x < -14 && z > -94) {
       const wPad = smoothstep(-14, -20, x) * (1 - smoothstep(-89, -94, z));
       baseY = THREE.MathUtils.lerp(baseY, 5.96, wPad);
     }
-    if (z <= -166.0) {
-      const dPlat = Math.hypot((x + 10.0) / 8.8, (z + 178.0) / 7.8);
-      const platMask = 1 - smoothstep(0.82, 1.55, dPlat);
-      const abyssY = 8.4 + Math.sin(x * 0.06) * Math.cos(z * 0.055) * 2.2;
-      baseY = THREE.MathUtils.lerp(Math.min(baseY, abyssY + (1 - smoothstep(-172, -196, z)) * 5.0), 23.15, platMask);
+
+    // Independent sculpted +38.00m peak pedestal centered at [-8.0, -214.0] dropping steeply into surrounding abyss
+    if (z <= -194.0) {
+      const dPlat = Math.hypot((x + 8.0) / 14.5, (z + 214.0) / 11.5);
+      const platMask = 1 - smoothstep(0.86, 1.85, dPlat);
+      const abyssY =
+        9.2 +
+        Math.sin(x * 0.055) * Math.cos(z * 0.05) * 2.4 +
+        (1 - smoothstep(-194, -238, z)) * 5.2;
+      baseY = THREE.MathUtils.lerp(Math.min(baseY, abyssY), 37.1, platMask);
     }
   }
 
-  // 7. Outer mountain flank framing (strictly capped <= 18.6m so all surrounding ridges lie below +24m Cloud Summit)
-  const outX = Math.max(0, Math.abs(x) - 36.5);
+  // 7. Outer mountain flank framing (strictly capped <= 19.2m so surrounding ridges sit ~19m below +38m Cloud Summit)
+  const outX = Math.max(0, Math.abs(x) - 38.0);
   const outZSouth = Math.max(0, z - 91.0);
-  const outZNorth = Math.max(0, -184.5 - z);
+  const outZNorth = Math.max(0, -225.0 - z);
   const outerDist = Math.hypot(outX, outZSouth + outZNorth);
 
   if (outerDist > 0.1) {
     const ridgeWave =
-      Math.sin(x * 0.052 + 0.4) * Math.cos(z * 0.044 - 0.3) * 2.8 +
-      Math.sin(x * 0.11 - z * 0.085) * 1.2;
-    const flankBoost = smoothstep(0.5, 44.0, outerDist) * 7.8;
+      Math.sin(x * 0.046 + 0.4) * Math.cos(z * 0.04 - 0.3) * 3.1 +
+      Math.sin(x * 0.1 - z * 0.08) * 1.3;
+    const flankBoost = smoothstep(0.5, 52.0, outerDist) * 8.4;
     if (z > 82 && Math.abs(x) < 28) {
       baseY -= smoothstep(82, 120, z) * 1.8;
     } else {
-      const outerCapMask = smoothstep(4.0, 26.0, outerDist);
-      const added = baseY + flankBoost + smoothstep(2.0, 20.0, outerDist) * ridgeWave;
-      const horizonRoll = 12.2 + ridgeWave * 0.95;
-      baseY = THREE.MathUtils.lerp(added, Math.min(18.2, horizonRoll), outerCapMask * 0.72);
+      const outerCapMask = smoothstep(4.0, 28.0, outerDist);
+      const added = baseY + flankBoost + smoothstep(2.0, 22.0, outerDist) * ridgeWave;
+      const horizonRoll = 12.6 + ridgeWave * 1.05;
+      baseY = THREE.MathUtils.lerp(added, Math.min(18.8, horizonRoll), outerCapMask * 0.78);
     }
   }
 
-  // Enforce strict horizon height ceiling <= 18.8m anywhere outside immediate summit peak & upper R21 spine
-  const distSummitPeak = Math.hypot(x + 10.0, z + 178.0);
-  const nearSummitZone = distSummitPeak < 24.0 || (z < -128 && z >= -176 && Math.abs(x) < 18.0);
-  if (!nearSummitZone && baseY > 18.6) {
-    baseY = 18.6 - (baseY - 18.6) * 0.15;
+  // Enforce strict horizon height ceiling <= 19.4m anywhere outside immediate +38m summit peak & R21 mountain spur
+  const distSummitPeak = Math.hypot(x + 8.0, z + 214.0);
+  const nearSummitZone =
+    distSummitPeak < 34.0 || (z < -85.0 && z >= -207.0 && Math.abs(x) < 24.5);
+  if (!nearSummitZone && baseY > 19.2) {
+    baseY = 19.2 - (baseY - 19.2) * 0.14;
   }
 
   // 8. Mountain road corridor grading via V74_ROAD_STAIR_MASTER SSOT (-0.26m below treads/landings/ramps)
@@ -155,6 +166,23 @@ export function getV74TerrainY(x: number, z: number): number {
     const w = 1 - smoothstep(0.0, 2.0, shoulderEdge);
     if (w > 0.001) {
       baseY = THREE.MathUtils.lerp(baseY, cor.targetY - 0.26, w);
+    }
+  }
+
+  // 8b. East Meditation Complex terrace pad (#28 静修院 at X in [38.0..74.5], Z in [-10.0..34.5])
+  if (x >= 34.5 && x <= 75.5 && z >= -11.5 && z <= 35.5) {
+    if (x >= 38.2 && x <= 74.2 && z >= -9.8 && z <= 34.2) {
+      const padMask =
+        smoothstep(38.0, 39.8, x) *
+        (1 - smoothstep(72.0, 74.2, x)) *
+        smoothstep(-9.8, -8.2, z) *
+        (1 - smoothstep(32.5, 34.2, z));
+      baseY = THREE.MathUtils.lerp(baseY, 0.44, padMask);
+    }
+    if (x >= 34.5 && x <= 40.0 && z >= 9.5 && z <= 14.5) {
+      const rampT = smoothstep(37.6, 39.8, x);
+      const corrMask = 1 - smoothstep(1.2, 2.4, Math.abs(z - 12.0));
+      baseY = THREE.MathUtils.lerp(baseY, rampT * 0.44, corrMask);
     }
   }
 
@@ -191,6 +219,10 @@ function isPointClearOfArchitectureAndRoads(
     z >= V74_LOTUS_POND.bounds.minZ - 1.4 &&
     z <= V74_LOTUS_POND.bounds.maxZ + 1.4
   ) {
+    return false;
+  }
+  // Keep #28 静修院 terrace & approach clear of bamboo/rocks
+  if (x >= 37.2 && x <= 74.8 && z >= -10.5 && z <= 34.8) {
     return false;
   }
 
@@ -253,7 +285,11 @@ export type BuiltV74Terrain = {
   walkableMeshes: THREE.Object3D[];
   cloudSeaMeshes: THREE.Mesh[];
   updateCloudShaderTime: (elapsedSec: number, dense: boolean, tintHex: number) => void;
+  updateTreeLod: (camera: THREE.Camera, lodEnabled: boolean) => void;
+  treeLodBucketCount: number;
   treeCount: number;
+  tallTreeCount: number;
+  maxTreeHeightMeters: number;
   bambooCount: number;
   rockCount: number;
   dispose: () => void;
@@ -271,16 +307,17 @@ export function buildV74TerrainAndNature(
   group.name = "v74-terrain-and-mountain-nature";
   const disposables: THREE.BufferGeometry[] = [];
   const ownedMaterials: THREE.Material[] = [];
+  const ownedTextures: THREE.Texture[] = [];
   const walkableMeshes: THREE.Object3D[] = [];
   const cloudSeaMeshes: THREE.Mesh[] = [];
 
-  // 1. High-resolution subdivided continuous mountain heightfield mesh
-  const segX = 160;
-  const segZ = 210;
-  const spanX = 320;
-  const spanZ = 420;
+  // 1. High-resolution subdivided continuous mountain heightfield mesh spanning expanded peak & 360° valleys
+  const segX = 200;
+  const segZ = 240;
+  const spanX = 440;
+  const spanZ = 520;
   const centerX = 0;
-  const centerZ = -55; // covers Z in [-265, +155], X in [-160, +160]
+  const centerZ = -90; // covers Z in [-350, +170], X in [-220, +220]
 
   const terrainGeo = new THREE.PlaneGeometry(spanX, spanZ, segX, segZ);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -299,7 +336,7 @@ export function buildV74TerrainAndNature(
     const inCoreCourtyard = Math.abs(vx) < 35.5 && vz > -56.5 && vz < 74.5;
     if (inCoreCourtyard) {
       vy -= 0.085;
-    } else if (vz <= -56.5 && vz >= -184.5 && Math.abs(vx) < 32) {
+    } else if (vz <= -56.5 && vz >= -224.0 && Math.abs(vx) < 36) {
       vy -= 0.08;
     }
     if (Math.abs(vx) <= 5.0 && vz >= -61.8 && vz <= -57.2) {
@@ -314,16 +351,31 @@ export function buildV74TerrainAndNature(
     if (vx >= 16.8 && vx <= 27.2 && vz >= -87.2 && vz <= -76.8) {
       vy = Math.min(vy, 5.16);
     }
+    // Keep terrain cleanly below +38.00m expanded summit platform slab
+    if (vx >= -21.0 && vx <= 5.0 && vz >= -224.0 && vz <= -204.0) {
+      vy = Math.min(vy, 37.05);
+    }
+    // Keep terrain cleanly below #28 静修院 plinth (Y=+0.60m) and R23 approach (Z in [10,14])
+    if (vx >= 39.0 && vx <= 73.2 && vz >= -9.2 && vz <= 33.4) {
+      vy = Math.min(vy, 0.44);
+    } else if (vx >= 34.4 && vx <= 39.8 && vz >= 10.0 && vz <= 14.0) {
+      vy = Math.min(vy, -0.06);
+    }
+    // Keep terrain cleanly below R01 south steps (Z in [73.5..90], |X| <= 4.6)
+    if (Math.abs(vx) <= 4.8 && vz >= 73.5 && vz <= 90.5) {
+      vy -= 0.18;
+    }
 
     posAttr.setY(i, vy);
     uvAttr.setXY(i, vx * 0.12, vz * 0.12);
 
-    const mossMix = clamp01(1 - vy / 16.0);
+    const mossMix = clamp01(1 - vy / 22.0);
+    const alpineRock = clamp01((vy - 24.0) / 14.0);
     const distEdge = Math.max(0, Math.abs(vx) - 34) / 40;
     const microVar = (hashSeed(Math.round(vx * 2), Math.round(vz * 2)) - 0.5) * 0.08;
-    const r = 0.53 + (1 - mossMix) * 0.17 - distEdge * 0.06 + microVar;
-    const g = 0.61 + mossMix * 0.09 - distEdge * 0.04 + microVar * 0.7;
-    const b = 0.45 + (1 - mossMix) * 0.18 + microVar * 0.4;
+    const r = 0.53 + (1 - mossMix) * 0.17 + alpineRock * 0.06 - distEdge * 0.05 + microVar;
+    const g = 0.61 + mossMix * 0.09 - alpineRock * 0.05 - distEdge * 0.04 + microVar * 0.7;
+    const b = 0.45 + (1 - mossMix) * 0.18 + alpineRock * 0.08 + microVar * 0.4;
     colors[i * 3] = clamp01(r);
     colors[i * 3 + 1] = clamp01(g);
     colors[i * 3 + 2] = clamp01(b);
@@ -337,6 +389,15 @@ export function buildV74TerrainAndNature(
   terrainMesh.name = "v74-mountain-terrain-heightfield";
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = false;
+  terrainMesh.userData.heightfieldGrid = {
+    minX: centerX - spanX * 0.5,
+    maxX: centerX + spanX * 0.5,
+    minZ: centerZ - spanZ * 0.5,
+    maxZ: centerZ + spanZ * 0.5,
+    segX,
+    segZ,
+    geometry: terrainGeo,
+  };
   group.add(terrainMesh);
   walkableMeshes.push(terrainMesh);
 
@@ -387,20 +448,20 @@ export function buildV74TerrainAndNature(
     },
     {
       name: "z07-retaining-wall-west",
-      x: -14.35,
+      x: -14.125,
       y: 0.6,
       z: -37.0,
-      w: 24.0,
+      w: 23.75,
       h: 1.24,
       d: 0.65,
       mat: materials.base.granite,
     },
     {
       name: "z07-retaining-wall-east",
-      x: 13.95,
+      x: 13.125,
       y: 0.6,
       z: -37.0,
-      w: 23.2,
+      w: 21.75,
       h: 1.24,
       d: 0.65,
       mat: materials.base.granite,
@@ -504,10 +565,12 @@ export function buildV74TerrainAndNature(
     d: number;
     name: string;
   }> = [
-    { name: "monastery-wall-south-west", x: -20.5, y: 1.35, z: 46.0, w: 30.2, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-south-east", x: 19.8, y: 1.35, z: 46.0, w: 28.8, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-west", x: -20.715, y: 1.35, z: 46.0, w: 31.73, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-east", x: 20.415, y: 1.35, z: 46.0, w: 31.13, h: 2.7, d: 0.42 },
     { name: "monastery-wall-west-lower", x: -36.8, y: 1.35, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
-    { name: "monastery-wall-east-lower", x: 36.2, y: 1.35, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
+    // Split east enclosure wall cleanly at Z in [10.4, 13.6] (3.2m East Zen Gate to #28 静修院)
+    { name: "monastery-wall-east-lower-south", x: 36.2, y: 1.35, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
+    { name: "monastery-wall-east-lower-north", x: 36.2, y: 1.35, z: -11.4, w: 0.44, h: 2.7, d: 43.6 },
   ];
   const wallBodyGeos: THREE.BufferGeometry[] = [];
   const wallCapGeos: THREE.BufferGeometry[] = [];
@@ -517,7 +580,10 @@ export function buildV74TerrainAndNature(
     wallBodyGeos.push(body.toNonIndexed());
     body.dispose();
 
-    const cap = new THREE.BoxGeometry(wSeg.w + 0.18, 0.22, wSeg.d + 0.24);
+    const isSouthWall = wSeg.name.startsWith("monastery-wall-south");
+    const capW = isSouthWall ? wSeg.w : wSeg.w + 0.18;
+    const capD = isSouthWall ? wSeg.d + 0.24 : wSeg.d + 0.18;
+    const cap = new THREE.BoxGeometry(capW, 0.22, capD);
     cap.translate(wSeg.x, wSeg.y + wSeg.h * 0.5 + 0.11, wSeg.z);
     wallCapGeos.push(cap.toNonIndexed());
     cap.dispose();
@@ -656,7 +722,7 @@ export function buildV74TerrainAndNature(
     { x: -16.2, z: 49.5, sc: 1.04, kind: "ginkgo" },
     { x: 16.2, z: 49.5, sc: 1.02, kind: "ginkgo" },
     { x: -17.2, z: 26.5, sc: 0.95, kind: "cypress" },
-    { x: 16.0, z: 26.5, sc: 0.96, kind: "cypress" },
+    { x: 16.8, z: 26.8, sc: 0.96, kind: "cypress" },
     { x: -16.6, z: -4.2, sc: 0.94, kind: "ginkgo" },
     { x: 15.8, z: -4.2, sc: 0.96, kind: "ginkgo" },
     { x: -7.4, z: -30.2, sc: 0.94, kind: "pine" },
@@ -685,195 +751,134 @@ export function buildV74TerrainAndNature(
     }
   }
 
-  // Deterministic mountain ring forest outside monastery & along rear mountain slopes
-  for (let gx = -110; gx <= 110; gx += 7.2) {
-    for (let gz = -205; gz <= 108; gz += 7.2) {
-      const rx = gx + (hashSeed(gx, gz) - 0.5) * 4.2;
-      const rz = gz + (hashSeed(gz, gx + 19) - 0.5) * 4.2;
-      const insideInnerFlat = Math.abs(rx) < 35.5 && rz > -56.0 && rz < 76.0;
-      if (insideInnerFlat) continue;
-      // Reserve East Bamboo Zone
-      if (rx >= 11 && rx <= 33 && rz >= -86 && rz <= -32) continue;
-      if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.7, 1.95)) continue;
-      if (rz >= 74 && rz <= 96 && Math.abs(rx) < 4.5) continue;
-      // Keep cloud summit pinnacle & panoramic cliff rim clear of tall trees blocking the view
-      if (Math.hypot(rx + 10.0, rz + 178.0) < 18.0) continue;
+  const maxAniso = Math.max(4, materials.stairTread.map?.anisotropy ?? 4);
+  const foliageTex = createV74FoliageTextureSet(maxAniso, ownedTextures);
+  const treeLodGeos = buildAllTreeLodGeometries();
+  const treeLodHandles: V74TreeLodSpeciesHandle[] = [];
 
-      const ty = getV74TerrainY(rx, rz);
-      if (ty > 19.2) continue;
-      const seed = hashSeed(gx + 5, gz + 11);
-      const scale = 0.86 + seed * 0.78;
-      const rec = {
-        x: Number(rx.toFixed(2)),
-        y: ty,
-        z: Number(rz.toFixed(2)),
-        scale: Number(scale.toFixed(2)),
-        rot: hashSeed(gx + 13, gz + 23) * Math.PI * 2,
-        tint: hashSeed(gx + 29, gz + 37),
-      };
-      if (seed < 0.46) {
-        pineList.push(rec);
-      } else if (seed < 0.88) {
-        cypressList.push(rec);
-      } else {
-        ginkgoList.push(rec);
-      }
-    }
-  }
+  const makeAlphaFoliagePair = (tex: THREE.CanvasTexture, roughness: number) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness,
+      metalness: 0.02,
+    });
+    const depthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: tex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    });
+    ownedMaterials.push(mat, depthMat);
+    return { mat, depthMat };
+  };
 
-  // Build Species A: Gnarled Mountain Pine (leaning curved multi-branch trunk + broad tiered needle clouds)
-  const pineTrunkParts: THREE.BufferGeometry[] = [
-    new THREE.CylinderGeometry(0.14, 0.23, 2.2, 7).rotateZ(0.1).translate(0.1, 1.1, 0),
-    new THREE.CylinderGeometry(0.09, 0.14, 1.9, 7).rotateZ(-0.18).translate(0.02, 2.9, 0.04),
-    new THREE.CylinderGeometry(0.05, 0.08, 1.35, 6).rotateZ(0.82).translate(-0.55, 2.85, 0.08),
-    new THREE.CylinderGeometry(0.045, 0.075, 1.25, 6).rotateZ(-0.76).translate(0.55, 3.25, -0.1),
-  ];
-  const pineTrunkGeo = mergeWithNormalsAndUV(pineTrunkParts);
-  disposables.push(pineTrunkGeo);
+  const pineNeedlePair = makeAlphaFoliagePair(foliageTex.pineNeedle, 0.86);
+  const cypressFoliagePair = makeAlphaFoliagePair(foliageTex.cypressFan, 0.85);
+  const ginkgoLeafPair = makeAlphaFoliagePair(foliageTex.ginkgoLeaf, 0.78);
+  const bambooLeafPair = makeAlphaFoliagePair(foliageTex.bambooLeaf, 0.78);
 
-  const pinePadSpecs: Array<[number, number, number, number, number]> = [
-    [-0.9, 3.2, 0.18, 1.15, 0.48],
-    [0.88, 3.65, -0.16, 1.22, 0.52],
-    [0.05, 4.35, 0.05, 1.48, 0.58],
-    [-0.38, 4.9, -0.25, 0.95, 0.44],
-    [0.32, 5.15, 0.22, 0.92, 0.42],
-  ];
-  const pineCrownParts = pinePadSpecs.map(([px, py, pz, rx, ry]) => {
-    const pad = new THREE.DodecahedronGeometry(rx, 1);
-    pad.scale(1.0, ry / rx, 0.92);
-    pad.translate(px, py, pz);
-    return pad;
-  });
-  const pineCrownGeo = mergeWithNormalsAndUV(pineCrownParts);
-  disposables.push(pineCrownGeo);
-
-  const pineNeedleMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  ownedMaterials.push(pineNeedleMat);
-
-  // Build Species B: Tall Mountain Cypress (columnar tiered organic silhouette)
-  const cypressTrunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 3.4, 7).translate(0, 1.7, 0);
-  disposables.push(cypressTrunkGeo);
-  const cyCrownParts: THREE.BufferGeometry[] = [];
-  for (let tier = 0; tier < 5; tier++) {
-    const r = 1.18 - tier * 0.18;
-    const lobe = new THREE.DodecahedronGeometry(r, 1);
-    lobe.scale(1.0, 1.12, 1.0);
-    lobe.rotateY(tier * 0.7);
-    lobe.translate(0, 2.35 + tier * 0.85, 0);
-    cyCrownParts.push(lobe);
-  }
-  const cypressCrownGeo = mergeWithNormalsAndUV(cyCrownParts);
-  disposables.push(cypressCrownGeo);
-
-  const cypressFoliageMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.86,
-    metalness: 0.02,
-  });
-  ownedMaterials.push(cypressFoliageMat);
-
-  // Build Species C: Courtyard Golden-Green Ginkgo (light grey bark + airy multi-lobe golden-chartreuse crown)
-  const ginkgoTrunkParts: THREE.BufferGeometry[] = [
-    new THREE.CylinderGeometry(0.12, 0.2, 2.4, 7).translate(0, 1.2, 0),
-    new THREE.CylinderGeometry(0.055, 0.085, 1.2, 6).rotateZ(0.45).translate(-0.35, 2.65, 0.1),
-    new THREE.CylinderGeometry(0.055, 0.085, 1.2, 6).rotateZ(-0.42).translate(0.35, 2.65, -0.1),
-  ];
-  const ginkgoTrunkGeo = mergeWithNormalsAndUV(ginkgoTrunkParts);
   const ginkgoBarkMat = new THREE.MeshStandardMaterial({
-    color: 0x7b7467,
+    color: 0x8b8376,
+    map: foliageTex.ginkgoBark,
+    normalMap: materials.base.cypressBark.normalMap,
     roughness: 0.88,
   });
-  const ginkgoLeafMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.76,
-    metalness: 0.02,
+  const bambooGreenMat = new THREE.MeshStandardMaterial({
+    color: 0x4f7e42,
+    roughness: 0.68,
+    metalness: 0.04,
   });
-  const ginkgoCrownParts = [
-    new THREE.DodecahedronGeometry(1.18, 1).translate(0, 3.85, 0),
-    new THREE.DodecahedronGeometry(0.92, 1).translate(-0.75, 3.35, 0.35),
-    new THREE.DodecahedronGeometry(0.95, 1).translate(0.72, 3.45, -0.3),
-    new THREE.DodecahedronGeometry(0.84, 1).translate(0.15, 3.35, 0.78),
-    new THREE.DodecahedronGeometry(0.82, 1).translate(-0.2, 4.4, -0.18),
-  ];
-  const ginkgoCrownGeo = mergeWithNormalsAndUV(ginkgoCrownParts);
-  disposables.push(ginkgoTrunkGeo, ginkgoCrownGeo);
-  ownedMaterials.push(ginkgoBarkMat, ginkgoLeafMat);
+  ownedMaterials.push(ginkgoBarkMat, bambooGreenMat);
 
-  const populateTreeSpecies = (
+  const mountCourtyardSpecies = (
     items: typeof pineList,
-    trunkGeo: THREE.BufferGeometry,
+    geos: (typeof treeLodGeos)["courtyardPine"],
     trunkMat: THREE.Material,
-    crownGeo: THREE.BufferGeometry,
-    crownMat: THREE.Material,
+    pair: { mat: THREE.Material; depthMat: THREE.Material },
     prefix: string,
     colorFn: (tint: number, target: THREE.Color) => void,
   ) => {
     if (items.length === 0) return;
-    const tInst = new THREE.InstancedMesh(trunkGeo, trunkMat, items.length);
-    tInst.name = `${prefix}-trunks`;
-    tInst.castShadow = castShadow;
-    tInst.receiveShadow = true;
-
-    const cInst = new THREE.InstancedMesh(crownGeo, crownMat, items.length);
-    cInst.name = `${prefix}-crowns`;
-    cInst.castShadow = castShadow;
-    cInst.receiveShadow = true;
-
-    const col = new THREE.Color();
-    for (let i = 0; i < items.length; i++) {
-      const t = items[i];
-      dummy.position.set(t.x, t.y - 0.08, t.z);
-      dummy.rotation.set(0, t.rot, 0);
-      dummy.scale.setScalar(t.scale);
-      dummy.updateMatrix();
-      tInst.setMatrixAt(i, dummy.matrix);
-      cInst.setMatrixAt(i, dummy.matrix);
-      colorFn(t.tint, col);
-      cInst.setColorAt(i, col);
-    }
-    tInst.instanceMatrix.needsUpdate = true;
-    cInst.instanceMatrix.needsUpdate = true;
-    if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
-    tInst.computeBoundingSphere();
-    cInst.computeBoundingSphere();
-    group.add(tInst, cInst);
+    const handle = createV74TreeLodSpecies(
+      items.map((t) => ({
+        x: t.x,
+        y: t.y - 0.08,
+        z: t.z,
+        rotX: 0,
+        rotY: t.rot,
+        rotZ: 0,
+        scaleX: t.scale,
+        scaleY: t.scale,
+        scaleZ: t.scale,
+        tint: t.tint,
+      })),
+      geos,
+      trunkMat,
+      pair.mat,
+      pair.depthMat,
+      (sp, col) => colorFn(sp.tint, col),
+      prefix,
+      castShadow,
+      disposables,
+    );
+    group.add(handle.group);
+    treeLodHandles.push(handle);
   };
 
-  populateTreeSpecies(
+  mountCourtyardSpecies(
     pineList,
-    pineTrunkGeo,
+    treeLodGeos.courtyardPine,
     materials.base.cypressBark,
-    pineCrownGeo,
-    pineNeedleMat,
+    pineNeedlePair,
     "v74-forest-pine",
-    (t, col) => col.setRGB(0.16 + t * 0.07, 0.31 + t * 0.09, 0.18 + t * 0.05),
+    (t, col) => col.setRGB(0.24 + t * 0.09, 0.39 + t * 0.11, 0.22 + t * 0.06),
   );
-  populateTreeSpecies(
+  mountCourtyardSpecies(
     cypressList,
-    cypressTrunkGeo,
+    treeLodGeos.courtyardCypress,
     materials.base.cypressBark,
-    cypressCrownGeo,
-    cypressFoliageMat,
+    cypressFoliagePair,
     "v74-forest-cypress",
-    (t, col) => col.setRGB(0.14 + t * 0.05, 0.28 + t * 0.08, 0.21 + t * 0.05),
+    (t, col) => col.setRGB(0.22 + t * 0.08, 0.38 + t * 0.1, 0.26 + t * 0.06),
   );
-  populateTreeSpecies(
+  mountCourtyardSpecies(
     ginkgoList,
-    ginkgoTrunkGeo,
+    treeLodGeos.courtyardGinkgo,
     ginkgoBarkMat,
-    ginkgoCrownGeo,
-    ginkgoLeafMat,
+    ginkgoLeafPair,
     "v74-courtyard-ginkgo",
-    (t, col) => col.setRGB(0.56 + t * 0.18, 0.58 + t * 0.14, 0.18 + t * 0.08),
+    (t, col) => col.setRGB(0.68 + t * 0.18, 0.66 + t * 0.14, 0.22 + t * 0.08),
   );
 
-  const totalTreeCount = pineList.length + cypressList.length + ginkgoList.length;
+  const courtyardTreeCount = pineList.length + cypressList.length + ginkgoList.length;
+  const mountainForest = populateV74MountainForest(
+    group,
+    materials,
+    getV74TerrainY,
+    castShadow,
+    disposables,
+    ownedMaterials,
+    {
+      pineNeedle: foliageTex.pineNeedle,
+      firSprig: foliageTex.firSprig,
+      cypressFan: foliageTex.cypressFan,
+      shrubFern: foliageTex.shrubFern,
+    },
+    {
+      mountainPine: treeLodGeos.mountainPine,
+      alpineFir: treeLodGeos.alpineFir,
+      mountainCypress: treeLodGeos.mountainCypress,
+      dwarfPine: treeLodGeos.dwarfPine,
+      understoryShrub: treeLodGeos.understoryShrub,
+    },
+  );
+  treeLodHandles.push(...mountainForest.lodHandles);
+  const totalTreeCount = courtyardTreeCount + mountainForest.treeCount;
 
-  // 6. Layered Multi-Culm East Bamboo Grove
+  // 6. Layered Multi-Culm East Bamboo Grove (3-tier LOD + crisp lance-leaf alpha cutouts)
   const bambooPositions: Array<{ x: number; y: number; z: number; h: number; tilt: number; rot: number; tint: number }> = [];
   for (let bx = 12.2; bx <= 34.0; bx += 2.15) {
     for (let bz = -87.0; bz <= -24.0; bz += 2.2) {
@@ -893,57 +898,32 @@ export function buildV74TerrainAndNature(
     }
   }
 
-  // 3 splayed bamboo stalks per clump + 4 airy foliage canopies
-  const culmCluster = mergeWithNormalsAndUV([
-    new THREE.CylinderGeometry(0.036, 0.052, 5.2, 6).translate(0, 2.6, 0),
-    new THREE.CylinderGeometry(0.032, 0.048, 4.8, 6).rotateZ(0.06).translate(-0.14, 2.4, 0.1),
-    new THREE.CylinderGeometry(0.03, 0.044, 4.5, 6).rotateX(-0.06).translate(0.12, 2.25, -0.12),
-  ]);
-  const leafSprayCluster = mergeWithNormalsAndUV([
-    new THREE.DodecahedronGeometry(0.68, 0).scale(1.15, 0.52, 1.05).translate(0, 4.9, 0),
-    new THREE.DodecahedronGeometry(0.58, 0).scale(1.1, 0.48, 0.95).translate(-0.24, 4.35, 0.18),
-    new THREE.DodecahedronGeometry(0.54, 0).scale(1.1, 0.48, 0.95).translate(0.24, 3.95, -0.18),
-    new THREE.DodecahedronGeometry(0.46, 0).scale(1.05, 0.46, 0.9).translate(0.08, 3.45, 0.2),
-  ]);
-  disposables.push(culmCluster, leafSprayCluster);
-
-  const bambooGreenMat = new THREE.MeshStandardMaterial({
-    color: 0x4f7e42,
-    roughness: 0.68,
-    metalness: 0.04,
-  });
-  const bambooLeafMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  ownedMaterials.push(bambooGreenMat, bambooLeafMat);
-
-  const culmInst = new THREE.InstancedMesh(culmCluster, bambooGreenMat, Math.max(1, bambooPositions.length));
-  culmInst.name = "v74-east-bamboo-culms";
-  culmInst.castShadow = castShadow;
-  const bLeafInst = new THREE.InstancedMesh(leafSprayCluster, bambooLeafMat, Math.max(1, bambooPositions.length));
-  bLeafInst.name = "v74-east-bamboo-leaves";
-  bLeafInst.castShadow = castShadow;
-
-  const bCol = new THREE.Color();
-  for (let i = 0; i < bambooPositions.length; i++) {
-    const bp = bambooPositions[i];
-    dummy.position.set(bp.x, bp.y - 0.05, bp.z);
-    dummy.rotation.set(bp.tilt, bp.rot, bp.tilt * 0.6);
-    dummy.scale.set(1, bp.h, 1);
-    dummy.updateMatrix();
-    culmInst.setMatrixAt(i, dummy.matrix);
-    bLeafInst.setMatrixAt(i, dummy.matrix);
-    bCol.setRGB(0.2 + bp.tint * 0.1, 0.42 + bp.tint * 0.14, 0.16 + bp.tint * 0.06);
-    bLeafInst.setColorAt(i, bCol);
+  if (bambooPositions.length > 0) {
+    const bambooHandle = createV74TreeLodSpecies(
+      bambooPositions.map((bp) => ({
+        x: bp.x,
+        y: bp.y - 0.05,
+        z: bp.z,
+        rotX: bp.tilt,
+        rotY: bp.rot,
+        rotZ: bp.tilt * 0.6,
+        scaleX: 1,
+        scaleY: bp.h,
+        scaleZ: 1,
+        tint: bp.tint,
+      })),
+      treeLodGeos.bambooClump,
+      bambooGreenMat,
+      bambooLeafPair.mat,
+      bambooLeafPair.depthMat,
+      (sp, bCol) => bCol.setRGB(0.28 + sp.tint * 0.12, 0.52 + sp.tint * 0.14, 0.2 + sp.tint * 0.07),
+      "v74-east-bamboo",
+      castShadow,
+      disposables,
+    );
+    group.add(bambooHandle.group);
+    treeLodHandles.push(bambooHandle);
   }
-  culmInst.instanceMatrix.needsUpdate = true;
-  bLeafInst.instanceMatrix.needsUpdate = true;
-  if (bLeafInst.instanceColor) bLeafInst.instanceColor.needsUpdate = true;
-  culmInst.computeBoundingSphere();
-  bLeafInst.computeBoundingSphere();
-  group.add(culmInst, bLeafInst);
 
   // 7. Layered Scenic Mountain Rock Clusters (InstancedMesh)
   const rockClusterGeo = mergeWithNormalsAndUV([
@@ -953,12 +933,13 @@ export function buildV74TerrainAndNature(
   ]);
   disposables.push(rockClusterGeo);
   const rockCoords: Array<{ x: number; z: number; s: number; r: number }> = [];
-  for (let i = 0; i < 64; i++) {
-    const angle = (i / 64) * Math.PI * 2;
-    const rad = i % 3 === 0 ? 43 + (i % 5) * 3.8 : i % 2 === 0 ? 37.5 : 29.0;
-    const rx = Math.cos(angle) * rad * 0.92;
-    const rz = -42 + Math.sin(angle) * 86;
-    if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.0, 1.6)) continue;
+  for (let i = 0; i < 84; i++) {
+    const angle = (i / 84) * Math.PI * 2;
+    const rad = i % 3 === 0 ? 46 + (i % 5) * 4.2 : i % 2 === 0 ? 38.5 : 29.0;
+    const rx = Math.cos(angle) * rad * 0.96;
+    const rz = -62 + Math.sin(angle) * 145;
+    if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.4, 1.9)) continue;
+    if (Math.hypot(rx + 8.0, rz + 214.0) < 16.5) continue;
     rockCoords.push({ x: rx, z: rz, s: 0.65 + (i % 4) * 0.42, r: i * 0.95 });
   }
   const rockInst = new THREE.InstancedMesh(rockClusterGeo, materials.mountainRock, Math.max(1, rockCoords.length));
@@ -978,24 +959,24 @@ export function buildV74TerrainAndNature(
   rockInst.computeBoundingSphere();
   group.add(rockInst);
 
-  // 8. Layered Distant Mountain Silhouette Horizon Rings (strictly <= +19.4m so summit at +24m enjoys an open 360° horizon)
-  const distantRingGeo = new THREE.CylinderGeometry(285, 340, 22, 64, 1, true);
+  // 8. Layered Distant Mountain Silhouette Horizon Rings (strictly <= +20m so summit at +38m commands 360° sea of clouds)
+  const distantRingGeo = new THREE.CylinderGeometry(360, 425, 24, 72, 1, true);
   const ringPos = distantRingGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < ringPos.count; i++) {
     const py = ringPos.getY(i);
     if (py > 0) {
       const ang = Math.atan2(ringPos.getZ(i), ringPos.getX(i));
       const peakMod =
-        Math.sin(ang * 7) * 1.9 +
-        Math.cos(ang * 13 + 0.8) * 1.1 +
-        Math.sin(ang * 23) * 0.4;
+        Math.sin(ang * 7) * 2.1 +
+        Math.cos(ang * 13 + 0.8) * 1.2 +
+        Math.sin(ang * 23) * 0.45;
       ringPos.setY(i, py + peakMod);
     }
   }
   distantRingGeo.computeVertexNormals();
   disposables.push(distantRingGeo);
   const distantRingMat = new THREE.MeshStandardMaterial({
-    color: 0x627786,
+    color: 0x617687,
     roughness: 0.96,
     metalness: 0.0,
     side: THREE.BackSide,
@@ -1003,20 +984,32 @@ export function buildV74TerrainAndNature(
   ownedMaterials.push(distantRingMat);
   const distantRing = new THREE.Mesh(distantRingGeo, distantRingMat);
   distantRing.name = "v74-distant-mountain-ring";
-  distantRing.position.set(0, 5.0, -75);
+  distantRing.position.set(0, 5.0, -100);
   group.add(distantRing);
 
-  // 9. Seamless 360° Multi-Layer Sea of Clouds (world-space fbm ShaderMaterial annular discs, below +24m summit, never occluding lower courtyards)
+  // 9. 360° Multi-Altitude Dynamic Sea of Clouds + Mid-Mountain Drifting Mist Layers
+  //    Lower/mid cloud banks weave through R21 upper slopes (Y=19..30m), upper billowing sea sits cleanly below +38m summit (Y=33.4m),
+  //    while central courtyard sky (Z in [-82, +96], |X| <= 38) remains completely unobstructed.
   const cloudShaderUniforms = {
     uTime: { value: 0 },
-    uDensity: { value: 0.54 },
+    uDensity: { value: 0.58 },
     uCloudTint: { value: new THREE.Color(0xf6f8fb) },
   };
 
-  const cloudLayers: Array<{ y: number; scaleFreq: number; speedX: number; speedZ: number; alphaMul: number; rInner: number; rOuter: number }> = [
-    { y: 12.6, scaleFreq: 0.018, speedX: 0.011, speedZ: -0.006, alphaMul: 0.86, rInner: 14, rOuter: 350 },
-    { y: 16.0, scaleFreq: 0.023, speedX: 0.016, speedZ: 0.008, alphaMul: 0.72, rInner: 14, rOuter: 345 },
-    { y: 19.3, scaleFreq: 0.031, speedX: 0.021, speedZ: -0.009, alphaMul: 0.56, rInner: 16, rOuter: 335 },
+  const cloudLayers: Array<{
+    y: number;
+    scaleFreq: number;
+    speedX: number;
+    speedZ: number;
+    alphaMul: number;
+    rInner: number;
+    rOuter: number;
+    summitHoleInner: number;
+    summitHoleOuter: number;
+  }> = [
+    { y: 20.4, scaleFreq: 0.015, speedX: 0.011, speedZ: -0.005, alphaMul: 0.86, rInner: 14, rOuter: 425, summitHoleInner: 14.5, summitHoleOuter: 28.0 },
+    { y: 27.2, scaleFreq: 0.023, speedX: -0.013, speedZ: 0.008, alphaMul: 0.72, rInner: 11, rOuter: 415, summitHoleInner: 12.5, summitHoleOuter: 24.0 },
+    { y: 33.4, scaleFreq: 0.032, speedX: 0.022, speedZ: 0.009, alphaMul: 0.66, rInner: 16, rOuter: 400, summitHoleInner: 17.5, summitHoleOuter: 33.0 },
   ];
 
   for (let i = 0; i < cloudLayers.length; i++) {
@@ -1033,6 +1026,8 @@ export function buildV74TerrainAndNature(
         uSpeed: { value: new THREE.Vector2(layer.speedX, layer.speedZ) },
         uLayerAlpha: { value: layer.alphaMul },
         uPhase: { value: i * 17.3 },
+        uHoleInner: { value: layer.summitHoleInner },
+        uHoleOuter: { value: layer.summitHoleOuter },
       },
       vertexShader: `
         varying vec2 vWorldXZ;
@@ -1050,6 +1045,8 @@ export function buildV74TerrainAndNature(
         uniform vec2 uSpeed;
         uniform float uLayerAlpha;
         uniform float uPhase;
+        uniform float uHoleInner;
+        uniform float uHoleOuter;
         varying vec2 vWorldXZ;
 
         float hash21(vec2 p) {
@@ -1069,56 +1066,53 @@ export function buildV74TerrainAndNature(
         }
         float fbm(vec2 p) {
           float v = 0.0;
-          float amp = 0.5;
-          for (int k = 0; k < 5; k++) {
+          float amp = 0.54;
+          for (int k = 0; k < 3; k++) {
             v += amp * noise2(p);
-            p = p * 2.03 + vec2(13.1, 7.7);
+            p = p * 2.05 + vec2(13.1, 7.7);
             amp *= 0.5;
           }
           return v;
         }
         void main() {
-          // Keep central monastery courtyard sky completely clear overhead
           float dxCourt = max(0.0, abs(vWorldXZ.x) - 38.0);
           float dzCourt = 0.0;
           if (vWorldXZ.y > 96.0) dzCourt = vWorldXZ.y - 96.0;
           else if (vWorldXZ.y < -82.0) dzCourt = -82.0 - vWorldXZ.y;
           float courtClearDist = length(vec2(dxCourt, dzCourt));
-          float courtMask = smoothstep(2.0, 22.0, courtClearDist);
+          float courtMask = smoothstep(2.0, 24.0, courtClearDist);
 
-          // Soft cutout around immediate summit cliff plinth [-10, -178]
-          float distSummit = length(vWorldXZ - vec2(-10.0, -178.0));
-          float summitMask = smoothstep(8.0, 20.0, distSummit);
+          float distSummit = length(vWorldXZ - vec2(-8.0, -214.0));
+          float summitMask = smoothstep(uHoleInner, uHoleOuter, distSummit);
 
-          // Smooth outer horizon fade toward distant mountain ring
-          float distOrigin = length(vWorldXZ - vec2(-10.0, -135.0));
-          float horizonFade = 1.0 - smoothstep(225.0, 340.0, distOrigin);
+          float distOrigin = length(vWorldXZ - vec2(-8.0, -155.0));
+          float horizonFade = 1.0 - smoothstep(275.0, 415.0, distOrigin);
 
           vec2 flowPos = vWorldXZ * uFreq + uSpeed * uTime + vec2(uPhase, -uPhase * 0.7);
           float baseN = fbm(flowPos);
-          float detailN = fbm(flowPos * 2.1 - uSpeed * (uTime * 0.65));
-          float wisp = smoothstep(0.30, 0.78, mix(baseN, detailN, 0.36));
+          float detailN = noise2(flowPos * 2.4 - uSpeed * (uTime * 0.65));
+          float wisp = smoothstep(0.28, 0.78, mix(baseN, detailN, 0.30));
 
           float alpha = courtMask * summitMask * horizonFade * wisp * uDensity * uLayerAlpha;
-          if (alpha < 0.012) discard;
+          if (alpha < 0.015) discard;
 
           vec3 shadowCol = uCloudTint * 0.80;
-          vec3 crestCol = uCloudTint * 1.08;
+          vec3 crestCol = uCloudTint * 1.09;
           vec3 col = mix(shadowCol, crestCol, smoothstep(0.32, 0.85, baseN));
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.82));
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.84));
         }
       `,
     });
     ownedMaterials.push(cloudMat);
 
-    const cloudGeo = new THREE.RingGeometry(layer.rInner, layer.rOuter, 96, 8);
+    const cloudGeo = new THREE.RingGeometry(layer.rInner, layer.rOuter, 64, 4);
     cloudGeo.rotateX(-Math.PI / 2);
     disposables.push(cloudGeo);
 
     const cm = new THREE.Mesh(cloudGeo, cloudMat);
     cm.name = `v74-sea-of-clouds-bank-${i}`;
-    cm.position.set(-10.0, layer.y, -135.0);
-    cm.userData.baseX = -10.0;
+    cm.position.set(-8.0, layer.y, -155.0);
+    cm.userData.baseX = -8.0;
     cm.userData.baseY = layer.y;
     cm.userData.phase = i;
     group.add(cm);
@@ -1131,15 +1125,27 @@ export function buildV74TerrainAndNature(
     cloudSeaMeshes,
     updateCloudShaderTime: (elapsedSec, dense, tintHex) => {
       cloudShaderUniforms.uTime.value = elapsedSec;
-      cloudShaderUniforms.uDensity.value = dense ? 0.84 : 0.56;
+      cloudShaderUniforms.uDensity.value = dense ? 0.86 : 0.60;
       cloudShaderUniforms.uCloudTint.value.setHex(tintHex);
     },
+    updateTreeLod: (camera, lodEnabled) => {
+      const cx = camera.position.x;
+      const cy = camera.position.y;
+      const cz = camera.position.z;
+      for (const h of treeLodHandles) {
+        h.update(cx, cy, cz, lodEnabled);
+      }
+    },
+    treeLodBucketCount: treeLodHandles.length * 3,
     treeCount: totalTreeCount,
+    tallTreeCount: mountainForest.tallTreeCount,
+    maxTreeHeightMeters: mountainForest.maxTreeHeightMeters,
     bambooCount: bambooPositions.length,
     rockCount: rockCoords.length,
     dispose: () => {
       for (const d of disposables) d.dispose();
       for (const m of ownedMaterials) m.dispose();
+      for (const t of ownedTextures) t.dispose();
     },
   };
 }

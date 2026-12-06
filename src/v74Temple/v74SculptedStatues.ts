@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
+import { buildV80StatueLOD } from "@/v80Statues/v80TempleStatues";
 
 function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const norm = geos.map((g) => {
@@ -648,13 +649,14 @@ export function createSculptedDisciple(
 }
 
 /**
- * 在内存中升级冻结 #03 大雄宝殿释迦牟尼金身（保留原始石座/供案/蒲团/灯台，更换多部件雕刻主尊+镂空背光+阿难迦叶胁侍+暖灯）
+ * 在内存中升级冻结 #03 大雄宝殿释迦牟尼金身（保留原始石座/供案/蒲团/灯台，更换V8.0多材质多部件雕刻主尊+镂空火焰背光+阿难迦叶尊者）
  */
 export function upgradeFrozenMainHallSanctuary(
   sanctuaryGroup: THREE.Group,
   materials: V74MaterialPool,
   castShadow: boolean,
   disposables: THREE.BufferGeometry[],
+  lodNodes?: THREE.LOD[],
 ): void {
   const oldStatue = sanctuaryGroup.getObjectByName("释迦如来金身造像");
   if (oldStatue instanceof THREE.Mesh) {
@@ -663,58 +665,69 @@ export function upgradeFrozenMainHallSanctuary(
   }
 
   // Exact world coordinates matching AI_TEMPLE_COORDS.buddhaStatuePos: [0, 0.62, -25.15]
-  const buddhaGeo = createSculptedSeatedBuddha({
-    x: 0,
-    baseY: 1.5,
-    z: -25.15,
-    scale: 1.16,
-    pose: "blessing",
-    style: "buddha",
-    withMandorla: true,
+  const buddhaLod = buildV80StatueLOD({
+    archetype: "shakyamuni-abhaya",
+    pos: [0, 1.5, -25.15],
+    scale: 1.18,
+    mats: materials.statues,
+    castShadow,
+    disposables,
+    name: "释迦如来金身造像（V8.0多材质精雕）",
   });
-  disposables.push(buddhaGeo);
-  const buddhaMesh = new THREE.Mesh(buddhaGeo, materials.base.gildedGold);
-  buddhaMesh.name = "释迦如来金身造像（V7.4多部件雕刻+镂空火焰背光）";
-  buddhaMesh.castShadow = castShadow;
-  buddhaMesh.receiveShadow = true;
-  sanctuaryGroup.add(buddhaMesh);
+  sanctuaryGroup.add(buddhaLod);
+  lodNodes?.push(buddhaLod);
 
-  // Flanking sculpted Ananda & Kasyapa disciples on side wings (Z = -25.15, X = ±1.62 — completely clear of worship aisle)
+  // Flanking sculpted Ananda (youthful, Anjali palms) & Kasyapa (elder ascetic, ringed staff)
   const discipleStone = mergeSafe([
-    box(0.72, 0.44, 0.72, -1.62, 0.84, -25.15),
-    box(0.72, 0.44, 0.72, 1.62, 0.84, -25.15),
+    box(0.76, 0.44, 0.76, -1.65, 0.84, -25.15),
+    box(0.76, 0.44, 0.76, 1.65, 0.84, -25.15),
   ]);
-  const discipleGold = mergeSafe([
-    createSculptedDisciple(-1.62, 1.06, -25.15, 0.84, 0.14),
-    createSculptedDisciple(1.62, 1.06, -25.15, 0.84, -0.14),
-  ]);
-  disposables.push(discipleStone, discipleGold);
+  disposables.push(discipleStone);
 
   const discPedMesh = new THREE.Mesh(discipleStone, materials.base.granite);
   discPedMesh.name = "大雄宝殿胁侍石座";
   discPedMesh.castShadow = castShadow;
   discPedMesh.receiveShadow = true;
-  const discGoldMesh = new THREE.Mesh(discipleGold, materials.base.gildedGold);
-  discGoldMesh.name = "大雄宝殿阿难迦叶尊者立像";
-  discGoldMesh.castShadow = castShadow;
-  discGoldMesh.receiveShadow = true;
-  sanctuaryGroup.add(discPedMesh, discGoldMesh);
+  sanctuaryGroup.add(discPedMesh);
 
-  // Warm sanctuary interior illumination highlighting gold statue & relief screen
-  const warmSanctuaryLight = new THREE.PointLight(0xffdfb4, 2.3, 14, 1.35);
+  const anandaLod = buildV80StatueLOD({
+    archetype: "ananda-anjali",
+    pos: [-1.65, 1.06, -25.15],
+    rotY: 0.14,
+    scale: 0.86,
+    mats: materials.statues,
+    castShadow,
+    disposables,
+    name: "大雄宝殿阿难尊者像",
+  });
+  const kasyapaLod = buildV80StatueLOD({
+    archetype: "kasyapa-staff",
+    pos: [1.65, 1.06, -25.15],
+    rotY: -0.14,
+    scale: 0.86,
+    mats: materials.statues,
+    castShadow,
+    disposables,
+    name: "大雄宝殿迦叶尊者像",
+  });
+  sanctuaryGroup.add(anandaLod, kasyapaLod);
+  lodNodes?.push(anandaLod, kasyapaLod);
+
+  const warmSanctuaryLight = new THREE.PointLight(0xffdfb4, 2.35, 14, 1.35);
   warmSanctuaryLight.position.set(0, 3.65, -23.1);
   warmSanctuaryLight.castShadow = false;
   sanctuaryGroup.add(warmSanctuaryLight);
 }
 
 /**
- * 在内存中升级冻结 #04 观音殿观自在菩萨立像（保留原始石座/供案/拜垫，更换雕刻立像+净瓶杨柳+镂空莲瓣背光）
+ * 在内存中升级冻结 #04 观音殿观自在菩萨立像（保留原始石座/供案/拜垫，更换V8.0多材质雕刻立像+青玉净瓶杨柳+莲瓣背光）
  */
 export function upgradeFrozenGuanyinSanctuary(
   sanctuaryGroup: THREE.Group,
   materials: V74MaterialPool,
   castShadow: boolean,
   disposables: THREE.BufferGeometry[],
+  lodNodes?: THREE.LOD[],
 ): void {
   const oldMeshes: THREE.Mesh[] = [];
   sanctuaryGroup.traverse((obj) => {
@@ -728,11 +741,15 @@ export function upgradeFrozenGuanyinSanctuary(
   }
 
   // Pedestal top in Guanyin Hall local coordinates = floorY (0.44) + 0.74 = 1.18m, Z = -2.05
-  const gyGeo = createSculptedGuanyin(0, 1.18, -2.05, 1.05);
-  disposables.push(gyGeo);
-  const gyMesh = new THREE.Mesh(gyGeo, materials.base.gildedGold);
-  gyMesh.name = "观自在菩萨立像（V7.4多部件雕刻+镂空莲瓣背光）";
-  gyMesh.castShadow = castShadow;
-  gyMesh.receiveShadow = true;
-  sanctuaryGroup.add(gyMesh);
+  const gyLod = buildV80StatueLOD({
+    archetype: "guanyin-willow-vase",
+    pos: [0, 1.18, -2.05],
+    scale: 1.06,
+    mats: materials.statues,
+    castShadow,
+    disposables,
+    name: "观自在菩萨立像（V8.0多材质精雕）",
+  });
+  sanctuaryGroup.add(gyLod);
+  lodNodes?.push(gyLod);
 }

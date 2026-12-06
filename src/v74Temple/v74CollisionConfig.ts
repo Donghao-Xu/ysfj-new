@@ -21,7 +21,15 @@ import {
   type V74BuildingId,
 } from "@/v74Temple/v74BaselineData";
 import { buildV74DizangHallSpec, buildV74WingHallSpec } from "@/v74Temple/v74BuildingSpecs";
+import { buildV74ForestCollisionProxies } from "@/v74Temple/v74ForestBuilder";
 import { buildV74RoadStairCollisionData } from "@/v74Temple/v74StairBuilder";
+import { getV74TerrainY } from "@/v74Temple/v74TerrainBuilder";
+import { buildV80EntranceCollisionProxies } from "@/v80Entrance/v80EntranceRedesign";
+import { buildV80MeditationCollisionData } from "@/v80Meditation/v80MeditationCompound";
+import {
+  V80_PRAYER_PAVILION_SURFACE,
+  buildV80PrayerPavilionCollisionProxies,
+} from "@/v80Wishes/v80PrayerPavilion";
 
 function v74LocalBoxProxy(
   id: string,
@@ -363,29 +371,8 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
     );
   }
 
-  // #09 入口牌坊 4 pillars at X=±1.90, ±4.95, Z=66.0
-  for (const px of [-4.95, -1.9, 1.9, 4.95]) {
-    proxies.push({
-      id: `#09-pillar-${px}`,
-      label: "入口石牌坊柱墩",
-      kind: "box",
-      category: "pillar",
-      center: [px, 2.0, 66.0],
-      size: [0.84, 4.0, 1.35],
-      isTestProxy: false,
-    });
-  }
-
-  // #10 万佛照壁 [0, 0, 56.5]
-  proxies.push({
-    id: "#10-spirit-screen-wall",
-    label: "万佛照壁",
-    kind: "box",
-    category: "building",
-    center: [0, 2.1, 56.5],
-    size: [6.8, 4.2, 1.1],
-    isTestProxy: false,
-  });
+  // V8.0 Open Gate Entrance: #09 Paifang removed, #10 refactored into symmetric off-axis wing screens + flanking stone lanterns
+  proxies.push(...buildV80EntranceCollisionProxies());
 
   // #11 鼓楼 & #12 钟楼
   proxies.push(
@@ -440,22 +427,33 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
     { id: "#27-wing-e", label: "后山门东翼墙", kind: "box", category: "building", center: [2.4, 3.4, -59.5], size: [2.0, 3.2, 2.4], isTestProxy: false },
   );
 
-  // PLAT-CLOUD-01 云海静修台护栏、观海静修亭四柱与佛香鼎 [-10, 24, -178]
+  // PLAT-CLOUD-01 云海静修台护栏、观海静修亭四柱、观云石凳与佛香鼎 [-8, 38, -214] (24m x 18m, 南口4.4m贯通)
   {
     const cp = V74_CLOUD_PLATFORM.anchor;
-    const pavZ = -3.4;
-    const pavHalf = 2.25;
+    const halfW = V74_CLOUD_PLATFORM.width * 0.5;
+    const halfD = V74_CLOUD_PLATFORM.depth * 0.5;
+    const railX = halfW - 0.14;
+    const railZ = halfD - 0.14;
+    const southSegW = railX - 2.2;
+    const southSegCx = 2.2 + southSegW * 0.5;
+    const pavZ = -4.2;
+    const pavHalfX = 3.15;
+    const pavHalfZ = 2.35;
     proxies.push(
-      v74LocalBoxProxy("plat-rail-n", "云海台北护栏", "wall", 0, 0.55, -5.87, [14.0, 1.15, 0.3], cp, 0),
-      v74LocalBoxProxy("plat-rail-w", "云海台西护栏", "wall", -6.87, 0.55, 0, [0.3, 1.15, 12.0], cp, 0),
-      v74LocalBoxProxy("plat-rail-e", "云海台东护栏", "wall", 6.87, 0.55, 0, [0.3, 1.15, 12.0], cp, 0),
-      v74LocalBoxProxy("plat-rail-sw", "云海台南西护栏", "wall", -4.25, 0.55, 5.87, [5.5, 1.15, 0.3], cp, 0),
-      v74LocalBoxProxy("plat-rail-se", "云海台南东护栏", "wall", 4.25, 0.55, 5.87, [5.5, 1.15, 0.3], cp, 0),
-      v74LocalCylinderProxy("plat-censer", "云海台铜香鼎", "obstacle", 0, pavZ, 0.56, 0, 1.2, cp, 0),
-      v74LocalCylinderProxy("plat-pav-col-nw", "观海静修亭西北柱", "pillar", -pavHalf, pavZ - pavHalf * 0.72, 0.19, 0, 3.2, cp, 0),
-      v74LocalCylinderProxy("plat-pav-col-ne", "观海静修亭东北柱", "pillar", pavHalf, pavZ - pavHalf * 0.72, 0.19, 0, 3.2, cp, 0),
-      v74LocalCylinderProxy("plat-pav-col-sw", "观海静修亭西南柱", "pillar", -pavHalf, pavZ + pavHalf * 0.72, 0.19, 0, 3.2, cp, 0),
-      v74LocalCylinderProxy("plat-pav-col-se", "观海静修亭东南柱", "pillar", pavHalf, pavZ + pavHalf * 0.72, 0.19, 0, 3.2, cp, 0),
+      v74LocalBoxProxy("plat-rail-n", "云海台北护栏", "wall", 0, 0.58, -railZ, [V74_CLOUD_PLATFORM.width, 1.2, 0.3], cp, 0),
+      v74LocalBoxProxy("plat-rail-w", "云海台西护栏", "wall", -railX, 0.58, 0, [0.3, 1.2, V74_CLOUD_PLATFORM.depth], cp, 0),
+      v74LocalBoxProxy("plat-rail-e", "云海台东护栏", "wall", railX, 0.58, 0, [0.3, 1.2, V74_CLOUD_PLATFORM.depth], cp, 0),
+      v74LocalBoxProxy("plat-rail-sw", "云海台南西护栏", "wall", -southSegCx, 0.58, railZ, [southSegW + 0.2, 1.2, 0.3], cp, 0),
+      v74LocalBoxProxy("plat-rail-se", "云海台南东护栏", "wall", southSegCx, 0.58, railZ, [southSegW + 0.2, 1.2, 0.3], cp, 0),
+      v74LocalCylinderProxy("plat-censer", "云海台铜香鼎", "obstacle", 0, pavZ, 0.62, 0, 1.3, cp, 0),
+      v74LocalCylinderProxy("plat-pav-col-nw", "观海静修亭西北柱", "pillar", -pavHalfX, pavZ - pavHalfZ, 0.21, 0, 3.8, cp, 0),
+      v74LocalCylinderProxy("plat-pav-col-ne", "观海静修亭东北柱", "pillar", pavHalfX, pavZ - pavHalfZ, 0.21, 0, 3.8, cp, 0),
+      v74LocalCylinderProxy("plat-pav-col-sw", "观海静修亭西南柱", "pillar", -pavHalfX, pavZ + pavHalfZ, 0.21, 0, 3.8, cp, 0),
+      v74LocalCylinderProxy("plat-pav-col-se", "观海静修亭东南柱", "pillar", pavHalfX, pavZ + pavHalfZ, 0.21, 0, 3.8, cp, 0),
+      v74LocalBoxProxy("plat-bench-w1", "云海台西侧南石凳", "obstacle", -10.1, 0.25, 2.2, [0.6, 0.55, 2.18], cp, 0),
+      v74LocalBoxProxy("plat-bench-w2", "云海台西侧北石凳", "obstacle", -10.1, 0.25, -2.2, [0.6, 0.55, 2.18], cp, 0),
+      v74LocalBoxProxy("plat-bench-e1", "云海台东侧南石凳", "obstacle", 10.1, 0.25, 2.2, [0.6, 0.55, 2.18], cp, 0),
+      v74LocalBoxProxy("plat-bench-e2", "云海台东侧北石凳", "obstacle", 10.1, 0.25, -2.2, [0.6, 0.55, 2.18], cp, 0),
     );
   }
 
@@ -467,14 +465,21 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
     { id: "pond-bridge-rail-s", label: "莲池拱桥南木栏", kind: "box", category: "wall", center: [21.5, 0.9, -28.42], size: [6.8, 1.1, 0.18], isTestProxy: false },
     { id: "courtyard-censer-w", label: "前院西青铜宝鼎", kind: "cylinder", category: "obstacle", center: [-3.8, -10.8], radius: 0.65, minY: 0, maxY: 1.6, isTestProxy: false },
     { id: "courtyard-censer-e", label: "前院东青铜宝鼎", kind: "cylinder", category: "obstacle", center: [3.8, -10.8], radius: 0.65, minY: 0, maxY: 1.6, isTestProxy: false },
-    { id: "monastery-wall-sw", label: "寺院南垣西墙", kind: "box", category: "exterior-wall", center: [-20.5, 1.35, 46.0], size: [30.2, 2.7, 0.44], isTestProxy: false },
-    { id: "monastery-wall-se", label: "寺院南垣东墙", kind: "box", category: "exterior-wall", center: [19.8, 1.35, 46.0], size: [28.8, 2.7, 0.44], isTestProxy: false },
+    { id: "monastery-wall-sw", label: "寺院南垣西墙", kind: "box", category: "exterior-wall", center: [-20.715, 1.35, 46.0], size: [31.73, 2.7, 0.44], isTestProxy: false },
+    { id: "monastery-wall-se", label: "寺院南垣东墙", kind: "box", category: "exterior-wall", center: [20.415, 1.35, 46.0], size: [31.13, 2.7, 0.44], isTestProxy: false },
     { id: "monastery-wall-w", label: "寺院西围垣", kind: "box", category: "exterior-wall", center: [-36.8, 1.35, 6.5], size: [0.44, 2.7, 79.4], isTestProxy: false },
-    { id: "monastery-wall-e", label: "寺院东围垣", kind: "box", category: "exterior-wall", center: [36.2, 1.35, 6.5], size: [0.44, 2.7, 79.4], isTestProxy: false },
+    { id: "monastery-wall-e-s", label: "寺院东围垣南段", kind: "box", category: "exterior-wall", center: [36.2, 1.35, 29.9], size: [0.44, 2.7, 32.6], isTestProxy: false },
+    { id: "monastery-wall-e-n", label: "寺院东围垣北段", kind: "box", category: "exterior-wall", center: [36.2, 1.35, -11.4], size: [0.44, 2.7, 43.6], isTestProxy: false },
+    { id: "m28-r23-cheek-n", label: "东禅门石阶北垂带", kind: "box", category: "wall", center: [38.8, 0.35, 10.48], size: [2.1, 0.9, 0.28], isTestProxy: false },
+    { id: "m28-r23-cheek-s", label: "东禅门石阶南垂带", kind: "box", category: "wall", center: [38.8, 0.35, 13.52], size: [2.1, 0.9, 0.28], isTestProxy: false },
   );
+
+  const meditationCol = buildV80MeditationCollisionData();
+  proxies.push(...meditationCol.proxies);
 
   const roadStairCol = buildV74RoadStairCollisionData();
   proxies.push(...roadStairCol.cheekProxies);
+  proxies.push(...buildV74ForestCollisionProxies(getV74TerrainY));
 
   // ============================================================================
   // 4. Multi-region Overlapping WalkableArea (union of courtyards + SSOT road/stair polygons)
@@ -482,14 +487,15 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   // ============================================================================
   const regions: WalkableAreaRegion[] = [
     { id: "walk-entry-approach", label: "南麓入山阶道", kind: "stone-path", shape: "rect", minX: -2.2, maxX: 2.2, minZ: 72.5, maxZ: 89.2 },
-    { id: "walk-entry-plaza", label: "牌坊及照壁迎宾广场", kind: "courtyard", shape: "rect", minX: -14.5, maxX: 14.5, minZ: 50.0, maxZ: 76.0 },
-    { id: "walk-shanmen-forecourt", label: "山门及钟鼓楼前院广场", kind: "courtyard", shape: "rect", minX: -35.8, maxX: 35.4, minZ: -34.2, maxZ: 51.8 },
+    { id: "walk-entry-plaza", label: "南麓开阔御道与双翼照壁广场", kind: "courtyard", shape: "rect", minX: -14.5, maxX: 14.5, minZ: 50.0, maxZ: 76.0 },
+    { id: "walk-shanmen-forecourt", label: "山门及钟鼓楼前院广场", kind: "courtyard", shape: "rect", minX: -35.8, maxX: 36.2, minZ: -34.2, maxZ: 51.8 },
     { id: "walk-upper-dharma-terrace", label: "北上院藏经阁及方丈戒堂台地", kind: "courtyard", shape: "rect", minX: -26.5, maxX: 24.5, minZ: -56.6, maxZ: -32.8 },
     { id: "walk-rear-gate-through", label: "后山门穿堂门洞", kind: "stone-path", shape: "rect", minX: -1.8, maxX: 1.8, minZ: -62.2, maxZ: -57.0 },
     { id: "walk-pagoda-plateau", label: "灵云宝塔圆角环道广场", kind: "courtyard", shape: "rect", minX: -10.5, maxX: 10.5, minZ: -86.2, maxZ: -66.8 },
     { id: "walk-west-pine-pavilion", label: "西山松风亭台地", kind: "courtyard", shape: "rect", minX: -30.5, maxX: -19.5, minZ: -93.2, maxZ: -81.0 },
     { id: "walk-east-bamboo-pavilion", label: "东山竹影亭台地", kind: "courtyard", shape: "rect", minX: 17.5, maxX: 29.5, minZ: -89.8, maxZ: -76.0 },
-    { id: "walk-cloud-summit", label: "云海静修台", kind: "courtyard", shape: "rect", minX: -17.2, maxX: -2.8, minZ: -184.2, maxZ: -171.8 },
+    { id: "walk-cloud-summit", label: "云海静修台", kind: "courtyard", shape: "rect", minX: -19.8, maxX: 3.8, minZ: -222.8, maxZ: -204.2 },
+    ...meditationCol.walkableRegions,
     ...roadStairCol.walkableRegions,
   ];
 
@@ -555,14 +561,17 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   }
 
   // Summit, Stairs & Rear Mountain Zone Surfaces (specific steps/landings first, broad plateaus second)
+  proxies.push(...buildV80PrayerPavilionCollisionProxies());
   surfaces.push(
+    ...meditationCol.groundSurfaces,
     ...roadStairCol.groundSurfaces,
+    V80_PRAYER_PAVILION_SURFACE,
     { id: "fb-plat-cloud", label: "云海静修台", ...V74_CLOUD_PLATFORM.bounds, elevationY: V74_CLOUD_PLATFORM.elevationY },
     { id: "fb-pagoda-plateau", label: "灵云宝塔台地", minX: -11.5, maxX: 11.5, minZ: -85.5, maxZ: -68.0, elevationY: 4.2 },
     { id: "fb-upper-dharma", label: "北上院台地", minX: -26.5, maxX: 24.5, minZ: -56.2, maxZ: -37.2, elevationY: 1.2 },
     { id: "fb-pond-bridge", label: "莲池木构拱桥", minX: 18.1, maxX: 24.9, minZ: -30.5, maxZ: -28.5, elevationY: 0.72 },
     { id: "fb-waterside-deck", label: "莲池水榭石台", minX: 24.7, maxX: 33.4, minZ: -34.6, maxZ: -25.1, elevationY: 0.6 },
-    { id: "fb-main-courtyard", label: "寺院主中庭广场", minX: -36.0, maxX: 35.5, minZ: -34.0, maxZ: 74.5, elevationY: 0.0 },
+    { id: "fb-main-courtyard", label: "寺院主中庭广场", minX: -36.0, maxX: 37.8, minZ: -34.0, maxZ: 74.5, elevationY: 0.0 },
   );
 
   // Confirm reference count unused lint safety
@@ -571,7 +580,7 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   return {
     isTestProxyConfig: false,
     proxyNotice:
-      "云上梵境 V7.4 全寺真实三维碰撞代理与地面射线检测配置（含 27 栋殿堂、40 条道路、SL-04 及 92 级通天云径）。",
+      "云上梵境 V8.0 全寺真实三维碰撞代理与地面射线检测配置（含开阔南山门、#28 静修院、SL-04、148 级通天云径及沿途参天古木树干）。",
     walker: {
       shape: V74_WALKER_SPEC.shape,
       radius: V74_WALKER_SPEC.radius,

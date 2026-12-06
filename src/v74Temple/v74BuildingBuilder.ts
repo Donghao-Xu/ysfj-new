@@ -38,6 +38,10 @@ import {
   upgradeFrozenGuanyinSanctuary,
   upgradeFrozenMainHallSanctuary,
 } from "@/v74Temple/v74SculptedStatues";
+import { buildV80OpenEntranceGroup } from "@/v80Entrance/v80EntranceRedesign";
+import { buildV80MeditationCompound } from "@/v80Meditation/v80MeditationCompound";
+import { buildV80PrayerPavilion } from "@/v80Wishes/v80PrayerPavilion";
+import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 import {
   buildUnifiedStairFlight,
   type XYZPoint,
@@ -142,27 +146,7 @@ function createPlaqueBoard(
 }
 
 /**
- * 构建石牌坊抱鼓石夹柱石座（前后滚鼓+须弥座底座）
- */
-function createBaogushiPlinth(px: number, isInner: boolean): THREE.BufferGeometry {
-  const s = isInner ? 1.0 : 0.88;
-  const parts: THREE.BufferGeometry[] = [
-    box(0.84 * s, 0.2, 1.38 * s, px, 0.1, 0),
-    box(0.68 * s, 0.34, 0.72 * s, px, 0.37, 0),
-  ];
-  for (const zSign of [-1, 1] as const) {
-    // Sculpted scroll drum stones front & back clamping the granite shaft
-    const drum = new THREE.CylinderGeometry(0.24 * s, 0.24 * s, 0.28 * s, 14).toNonIndexed();
-    drum.rotateZ(Math.PI * 0.5);
-    drum.translate(px, 0.44 * s, zSign * 0.44 * s);
-    parts.push(drum);
-    parts.push(box(0.32 * s, 0.24 * s, 0.32 * s, px, 0.28 * s, zSign * 0.42 * s));
-  }
-  return mergeSafe(parts);
-}
-
-/**
- * 构建雕刻雀替斜撑与斗拱支座（用于牌坊与后山门过梁下）
+ * 构建雕刻雀替斜撑与斗拱支座（用于后山门与亭台梁柱下）
  */
 function createBracketSet(x: number, y: number, z: number, scale = 1): THREE.BufferGeometry {
   return mergeSafe([
@@ -172,13 +156,24 @@ function createBracketSet(x: number, y: number, z: number, scale = 1): THREE.Buf
   ]);
 }
 
+export type V74WorldLightAnchor = {
+  pos: [number, number, number];
+  color: number;
+  intensity: number;
+  distance: number;
+  decay: number;
+};
+
 export type BuiltV74Buildings = {
   group: THREE.Group;
   walkableFloorMeshes: THREE.Object3D[];
   lodNodes: THREE.LOD[];
   buildingGroups: Map<string, THREE.Group>;
+  lightAnchors: V74WorldLightAnchor[];
   builtBuildingCount: number;
   cloudPlatformY: number;
+  refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
+  updatePrayerPavilion: (elapsedSec: number) => void;
   dispose: () => void;
 };
 
@@ -196,8 +191,33 @@ export function buildV74AllBuildings(
   const walkableFloorMeshes: THREE.Object3D[] = [];
   const lodNodes: THREE.LOD[] = [];
   const buildingGroups = new Map<string, THREE.Group>();
+  const lightAnchors: V74WorldLightAnchor[] = [];
   const subDisposers: Array<() => void> = [];
   const rawDisposables: THREE.BufferGeometry[] = [];
+
+  const pushLocalLightAnchors = (
+    anchor: readonly [number, number, number],
+    rotYDeg: number,
+    locals: ReadonlyArray<{ localPos: [number, number, number]; color: number; intensity: number; distance: number; decay: number }>,
+  ) => {
+    const rad = THREE.MathUtils.degToRad(rotYDeg);
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    for (const la of locals) {
+      const [lx, ly, lz] = la.localPos;
+      lightAnchors.push({
+        pos: [
+          anchor[0] + lx * cos + lz * sin,
+          anchor[1] + ly,
+          anchor[2] - lx * sin + lz * cos,
+        ],
+        color: la.color,
+        intensity: la.intensity,
+        distance: la.distance,
+        decay: la.decay,
+      });
+    }
+  };
 
   const registerCustomMesh = (
     parent: THREE.Group,
@@ -368,6 +388,8 @@ export function buildV74AllBuildings(
       const floorOffsetY = spec.stylobateHeight + spec.interior.floorTopOffsetY;
       const sanctuary = buildV74HallSanctuaryProps(id, floorOffsetY, materials, castShadow);
       subDisposers.push(sanctuary.dispose);
+      lodNodes.push(...sanctuary.lodNodes);
+      pushLocalLightAnchors(spec.anchorPosition, spec.anchorRotationYDeg, sanctuary.lightAnchors);
       wrapper.add(sanctuary.group);
     }
 
@@ -399,7 +421,7 @@ export function buildV74AllBuildings(
 
     const mainSanctuary = buildMainHallSanctuaryEnsemble(materials.base, castShadow);
     subDisposers.push(mainSanctuary.dispose);
-    upgradeFrozenMainHallSanctuary(mainSanctuary.group, materials, castShadow, rawDisposables);
+    upgradeFrozenMainHallSanctuary(mainSanctuary.group, materials, castShadow, rawDisposables, lodNodes);
     root.add(mainSanctuary.group);
     buildingGroups.set("#03", mainWrapper);
   }
@@ -423,7 +445,7 @@ export function buildV74AllBuildings(
 
     const gySanctuary = buildGuanyinHallSanctuaryEnsemble(gyPlacement, materials.base, castShadow);
     subDisposers.push(gySanctuary.dispose);
-    upgradeFrozenGuanyinSanctuary(gySanctuary.group, materials, castShadow, rawDisposables);
+    upgradeFrozenGuanyinSanctuary(gySanctuary.group, materials, castShadow, rawDisposables, lodNodes);
     root.add(gySanctuary.group);
     buildingGroups.set("#04", gyWrapper);
   }
@@ -458,17 +480,29 @@ export function buildV74AllBuildings(
       });
     }
     const rails: THREE.BufferGeometry[] = [];
+    // Front/rear horizontal parapet rails trimmed strictly between adjacent Wangzhu posts (post half-width ~ 0.14)
+    const frontRailSpans: Array<[number, number]> = [
+      [-7.74, -5.34],
+      [-5.06, -2.64],
+      [2.64, 5.06],
+      [5.34, 7.74],
+    ];
     for (const dir of [1, -1] as const) {
-      for (const sx of [-1, 1] as const) {
-        rails.push(box(5.4, 0.54, 0.22, sx * 5.2, 0.69, dir * 4.88));
+      for (const [x0, x1] of frontRailSpans) {
+        const len = x1 - x0;
+        const cx = (x0 + x1) * 0.5;
+        rails.push(box(len, 0.44, 0.18, cx, 0.69, dir * 4.88));
       }
-      rails.push(box(0.22, 0.54, 9.76, dir * 7.88, 0.69, 0));
+      // Side parapet rails divided cleanly at corner posts [-4.88..0] & [0..4.88] with intermediate post at Z=0
+      rails.push(box(0.18, 0.44, 4.6, dir * 7.88, 0.69, -2.44));
+      rails.push(box(0.18, 0.44, 4.6, dir * 7.88, 0.69, 2.44));
     }
     const postProto = createWangzhuNewelPostGeometry(0.14, 0.7);
     for (const dir of [1, -1] as const) {
       for (const px of [-7.88, -5.2, -2.5, 2.5, 5.2, 7.88]) {
         rails.push(postProto.clone().translate(px, 0.42, dir * 4.88));
       }
+      rails.push(postProto.clone().translate(dir * 7.88, 0.42, 0));
     }
     postProto.dispose();
     registerCustomMesh(twStylo, mergeSafe(rails), materials.base.granite, "tw-balustrades");
@@ -484,11 +518,13 @@ export function buildV74AllBuildings(
 
     const twSanctuary = buildV74HallSanctuaryProps("#02", 0.44, materials, castShadow);
     subDisposers.push(twSanctuary.dispose);
+    lodNodes.push(...twSanctuary.lodNodes);
+    pushLocalLightAnchors(rec.anchor, 0, twSanctuary.lightAnchors);
     twStylo.add(twSanctuary.group);
     twGroup.parent?.add(twStylo);
   }
 
-  mountSpecBuilding("#05", buildV74DizangHallSpec(), "地藏宝殿", true);
+  mountSpecBuilding("#05", buildV74DizangHallSpec(), "地藏殿", true);
   mountSpecBuilding("#06", buildV74WingHallSpec("#06", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.5, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), "祖师殿", true);
   mountSpecBuilding("#07", buildV74WingHallSpec("#07", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.5, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), "伽蓝殿", true);
   mountSpecBuilding("#08", buildV74WingHallSpec("#08", { roofStyle: "xieshan", doorClearWidth: 2.4, doorClearHeight: 2.7, porchDepth: 1.3, stairWidth: 3.0, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.45 }), "药师宝殿", true);
@@ -503,218 +539,13 @@ export function buildV74AllBuildings(
   mountSpecBuilding("#23", buildV74WingHallSpec("#23", { roofStyle: "xuanshan", doorClearWidth: 2.4, doorClearHeight: 2.5, porchDepth: 0.9, stairWidth: 2.6, stairSteps: 2, stairRun: 0.8, eaveHeight: 2.9 }), "莲池水榭", true);
 
   // ============================================================================
-  // C. #09 入口四柱三间石牌坊（[0, 0, 66.0] · 方案9A 完整精雕花岗岩牌坊）
+  // C & D. V8.0 南麓开阔山门重塑（移除 #09 正中牌坊，#10 移离中轴为双翼对称琉璃屏）
   // ============================================================================
   {
-    const rec = findV74BuildingById("#09");
-    const pfGroup = new THREE.Group();
-    pfGroup.name = "building-#09-paifang";
-    pfGroup.position.set(...rec.anchor);
-    const stoneParts: THREE.BufferGeometry[] = [];
-    const goldParts: THREE.BufferGeometry[] = [];
-
-    // 4 Carved granite columns with Baogushi drum-stone clamping plinths, lotus collars & stone capitals
-    const pillarXs = [-4.95, -1.9, 1.9, 4.95];
-    for (let i = 0; i < pillarXs.length; i++) {
-      const px = pillarXs[i];
-      const isInner = i === 1 || i === 2;
-      const shaftH = isInner ? 6.18 : 4.74;
-      const rBot = isInner ? 0.26 : 0.22;
-      const rTop = isInner ? 0.225 : 0.19;
-
-      stoneParts.push(createBaogushiPlinth(px, isInner));
-      // Lotus necking collar at column base
-      stoneParts.push(
-        new THREE.CylinderGeometry(rBot * 1.15, rBot * 1.32, 0.16, 12).toNonIndexed().translate(px, 0.62, 0),
-      );
-      // Tapered octagonal-like stone shaft (12 segs)
-      stoneParts.push(
-        new THREE.CylinderGeometry(rTop, rBot, shaftH, 12).toNonIndexed().translate(px, 0.7 + shaftH * 0.5, 0),
-      );
-      // Capital collar + stone Dougong corbel under roof eaves
-      const capY = 0.7 + shaftH;
-      stoneParts.push(createBracketSet(px, capY - 0.12, 0, isInner ? 1.05 : 0.9));
-    }
-
-    // Center bay carved crossbeams (大额枋, 花板, 小额枋, 雀替, 斗拱) leaving clear 3.80m x 4.50m opening!
-    stoneParts.push(
-      // Lower 大额枋 at Y=4.82 (clear underside Y = 4.56m >= 4.50m!)
-      box(3.8, 0.52, 0.42, 0, 4.82, 0),
-      // Upper 小额枋 at Y=6.32
-      box(3.8, 0.4, 0.36, 0, 6.32, 0),
-      // Carved relief Huaban panel & vertical struts flanking central plaque frame
-      box(0.56, 1.02, 0.24, -1.48, 5.6, 0),
-      box(0.56, 1.02, 0.24, 1.48, 5.6, 0),
-      box(2.26, 0.98, 0.26, 0, 5.6, 0),
-      // Center bay corner Queti brackets
-      box(0.55, 0.34, 0.3, -1.46, 4.44, 0),
-      box(0.55, 0.34, 0.3, 1.46, 4.44, 0),
-      // Intermediate stone Dougong sets supporting center roof
-      createBracketSet(-0.85, 6.52, 0, 0.85),
-      createBracketSet(0, 6.52, 0, 0.92),
-      createBracketSet(0.85, 6.52, 0, 0.85),
-    );
-
-    // Side bay crossbeams & relief panels leaving clear 1.90m x 3.20m openings!
-    for (const sx of [-1, 1] as const) {
-      const cx = sx * 3.425;
-      stoneParts.push(
-        box(3.05, 0.44, 0.36, cx, 3.68, 0),
-        box(3.05, 0.34, 0.32, cx, 4.92, 0),
-        box(2.45, 0.86, 0.2, cx, 4.3, 0),
-        box(0.42, 0.28, 0.24, cx - 1.1, 3.36, 0),
-        box(0.42, 0.28, 0.24, cx + 1.1, 3.36, 0),
-        createBracketSet(cx, 5.1, 0, 0.8),
-      );
-      // Relief lotus discs on side Huaban panels
-      for (const fz of [-0.12, 0.12]) {
-        goldParts.push(
-          new THREE.CylinderGeometry(0.24, 0.24, 0.04, 12).toNonIndexed().rotateX(Math.PI * 0.5).translate(cx, 4.3, fz),
-        );
-      }
-    }
-
-    // Three authentic curved flying-eave Xieshan roofs (center grand + 2 flanking)
-    const centerRoof = createCurvedXieshanRoof({
-      style: "xieshan",
-      spanWidth: 5.3,
-      spanDepth: 2.55,
-      eaveY: 6.76,
-      ridgeY: 8.22,
-      feiyanLift: 0.36,
-      juzheSag: 0.26,
-      withChiwen: true,
-      chiwenScale: 0.85,
-    });
-    const westRoof = createCurvedXieshanRoof({
-      style: "xieshan",
-      spanWidth: 3.7,
-      spanDepth: 2.05,
-      eaveY: 5.26,
-      ridgeY: 6.28,
-      feiyanLift: 0.28,
-      juzheSag: 0.24,
-      withChiwen: true,
-      chiwenScale: 0.65,
-    });
-    westRoof.tileGeo.translate(-3.45, 0, 0);
-    westRoof.soffitGeo.translate(-3.45, 0, 0);
-    westRoof.ridgeGeo.translate(-3.45, 0, 0);
-    westRoof.goldGeo.translate(-3.45, 0, 0);
-    westRoof.gableGeo?.translate(-3.45, 0, 0);
-
-    const eastRoof = createCurvedXieshanRoof({
-      style: "xieshan",
-      spanWidth: 3.7,
-      spanDepth: 2.05,
-      eaveY: 5.26,
-      ridgeY: 6.28,
-      feiyanLift: 0.28,
-      juzheSag: 0.24,
-      withChiwen: true,
-      chiwenScale: 0.65,
-    });
-    eastRoof.tileGeo.translate(3.45, 0, 0);
-    eastRoof.soffitGeo.translate(3.45, 0, 0);
-    eastRoof.ridgeGeo.translate(3.45, 0, 0);
-    eastRoof.goldGeo.translate(3.45, 0, 0);
-    eastRoof.gableGeo?.translate(3.45, 0, 0);
-
-    registerCustomMesh(pfGroup, mergeSafe(stoneParts), materials.base.granite, "paifang-carved-granite");
-    registerCustomMesh(
-      pfGroup,
-      mergeSafe([centerRoof.tileGeo, westRoof.tileGeo, eastRoof.tileGeo]),
-      materials.base.roofTileGrey,
-      "paifang-curved-tiles",
-    );
-    registerCustomMesh(
-      pfGroup,
-      mergeSafe([centerRoof.soffitGeo, westRoof.soffitGeo, eastRoof.soffitGeo]),
-      materials.base.timberDark,
-      "paifang-soffit-rafters",
-    );
-    registerCustomMesh(
-      pfGroup,
-      mergeSafe([centerRoof.ridgeGeo, westRoof.ridgeGeo, eastRoof.ridgeGeo]),
-      materials.base.ridgeTrim,
-      "paifang-curved-ridges",
-    );
-    const gableGeos = [centerRoof.gableGeo, westRoof.gableGeo, eastRoof.gableGeo].filter(
-      (g): g is THREE.BufferGeometry => Boolean(g),
-    );
-    if (gableGeos.length > 0) {
-      registerCustomMesh(pfGroup, mergeSafe(gableGeos), materials.base.plasterOchre, "paifang-shanhua-gables");
-    }
-    registerCustomMesh(
-      pfGroup,
-      mergeSafe([...goldParts, centerRoof.goldGeo, westRoof.goldGeo, eastRoof.goldGeo]),
-      materials.base.gildedGold,
-      "paifang-chiwen-gold",
-    );
-
-    pfGroup.add(createPlaqueBoard("灵山胜境", 2.05, 0.62, 0, 5.6, 0.18, 0, materials, rawDisposables));
-    pfGroup.add(createPlaqueBoard("回头是岸", 2.05, 0.62, 0, 5.6, -0.18, Math.PI, materials, rawDisposables));
-
-    root.add(pfGroup);
-    buildingGroups.set("#09", pfGroup);
-  }
-
-  // ============================================================================
-  // D. #10 万佛照壁（[0, 0, 56.5] · 升级真实曲面悬山琉璃瓦顶 + 浮雕金龛）
-  // ============================================================================
-  {
-    const rec = findV74BuildingById("#10");
-    const ssGroup = new THREE.Group();
-    ssGroup.name = "building-#10-spirit-screen";
-    ssGroup.position.set(...rec.anchor);
-    registerCustomMesh(ssGroup, box(6.8, 0.34, 1.1, 0, 0.17, 0), materials.base.granite, "screen-xumi-base");
-    registerCustomMesh(ssGroup, box(6.5, 0.62, 0.84, 0, 0.65, 0), materials.base.brickBase, "screen-brick-plinth");
-    registerCustomMesh(ssGroup, box(6.3, 2.55, 0.72, 0, 2.23, 0), materials.base.timberCrimson, "screen-wall-core");
-    // Decorative stone border molding around relief face
-    registerCustomMesh(
-      ssGroup,
-      mergeSafe([
-        box(5.8, 0.1, 0.78, 0, 1.48, 0),
-        box(5.8, 0.1, 0.78, 0, 3.28, 0),
-        box(0.14, 1.8, 0.78, -2.83, 2.38, 0),
-        box(0.14, 1.8, 0.78, 2.83, 2.38, 0),
-      ]),
-      materials.base.granite,
-      "screen-stone-frame",
-    );
-
-    const screenRoof = createCurvedXieshanRoof({
-      style: "xuanshan",
-      spanWidth: 7.45,
-      spanDepth: 1.68,
-      eaveY: 3.55,
-      ridgeY: 4.38,
-      feiyanLift: 0.24,
-      juzheSag: 0.22,
-      withChiwen: true,
-      chiwenScale: 0.68,
-    });
-    registerCustomMesh(ssGroup, screenRoof.tileGeo, materials.base.roofTileGrey, "screen-curved-tiles");
-    registerCustomMesh(ssGroup, screenRoof.soffitGeo, materials.base.timberDark, "screen-soffit-rafters");
-    registerCustomMesh(ssGroup, screenRoof.ridgeGeo, materials.base.ridgeTrim, "screen-curved-ridges");
-    if (screenRoof.gableGeo) {
-      registerCustomMesh(ssGroup, screenRoof.gableGeo, materials.base.plasterOchre, "screen-gables");
-    }
-
-    const medallions: THREE.BufferGeometry[] = [screenRoof.goldGeo];
-    for (const faceZ of [-0.39, 0.39]) {
-      for (const mx of [-2.2, -1.1, 0, 1.1, 2.2]) {
-        const disc = new THREE.CylinderGeometry(0.24, 0.24, 0.05, 16).toNonIndexed();
-        disc.rotateX(Math.PI * 0.5);
-        disc.translate(mx, 2.35, faceZ);
-        medallions.push(disc);
-      }
-    }
-    registerCustomMesh(ssGroup, mergeSafe(medallions), materials.base.gildedGold, "screen-buddha-medallions-gold");
-    ssGroup.add(createPlaqueBoard("万佛照壁", 1.9, 0.56, 0, 3.05, 0.44, 0, materials, rawDisposables));
-
-    root.add(ssGroup);
-    buildingGroups.set("#10", ssGroup);
+    const openEntrance = buildV80OpenEntranceGroup(materials, castShadow);
+    subDisposers.push(openEntrance.dispose);
+    root.add(openEntrance.group);
+    buildingGroups.set("#10", openEntrance.group);
   }
 
   // ============================================================================
@@ -744,6 +575,11 @@ export function buildV74AllBuildings(
       box(3.16, 0.48, 0.1, 0, 3.83, -1.45),
       box(0.1, 0.48, 2.8, -1.45, 3.83, 0),
       box(0.1, 0.48, 2.8, 1.45, 3.83, 0),
+      // Upper eave tie beams spanning corner columns to anchor plaques solidly
+      box(3.04, 0.2, 0.2, 0, 5.24, 1.42),
+      box(3.04, 0.2, 0.2, 0, 5.24, -1.42),
+      box(0.2, 0.2, 2.64, -1.42, 5.24, 0),
+      box(0.2, 0.2, 2.64, 1.42, 5.24, 0),
     );
     registerCustomMesh(tGroup, mergeSafe(colGeos), materials.base.timberCrimson, `${kind}-2f-columns-rails`);
 
@@ -764,13 +600,13 @@ export function buildV74AllBuildings(
         box(0.12, 0.96, 0.12, 0, 4.07, 0.68),
       ]);
       registerCustomMesh(tGroup, drumFrame, materials.base.timberDark, "drum-rack");
-      tGroup.add(createPlaqueBoard("暮鼓楼", 1.35, 0.42, 0, 5.22, 1.58, 0, materials, rawDisposables));
+      tGroup.add(createPlaqueBoard("暮鼓楼", 1.35, 0.42, 0, 5.2, 1.565, 0, materials, rawDisposables));
     } else {
       const bellGeo = new THREE.CylinderGeometry(0.32, 0.54, 1.04, 16).toNonIndexed();
       bellGeo.translate(0, 4.56, 0);
       registerCustomMesh(tGroup, bellGeo, materials.bronzeBell, "bell-instrument");
       registerCustomMesh(tGroup, box(2.8, 0.16, 0.16, 0, 5.2, 0), materials.base.timberDark, "bell-beam");
-      tGroup.add(createPlaqueBoard("晨钟楼", 1.35, 0.42, 0, 5.22, 1.58, 0, materials, rawDisposables));
+      tGroup.add(createPlaqueBoard("晨钟楼", 1.35, 0.42, 0, 5.2, 1.565, 0, materials, rawDisposables));
     }
 
     root.add(tGroup);
@@ -851,7 +687,7 @@ export function buildV74AllBuildings(
       registerCustomMesh(pGroup, bench, materials.base.timberDark, `${pavId}-seating`);
     }
 
-    pGroup.add(createPlaqueBoard(rec.plaqueTitle, 1.25, 0.38, 0, beamY - 0.04, cOff + 0.155, 0, materials, rawDisposables));
+    pGroup.add(createPlaqueBoard(rec.plaqueTitle, 1.25, 0.38, 0, beamY - 0.06, cOff + 0.16, 0, materials, rawDisposables));
     root.add(pGroup);
     buildingGroups.set(pavId, pGroup);
   }
@@ -878,17 +714,38 @@ export function buildV74AllBuildings(
       skirtDepth: 0.45,
     });
     const pagPost = createWangzhuNewelPostGeometry(0.14, 0.68);
-    const pagRailGeos: THREE.BufferGeometry[] = [
-      box(2.33, 0.52, 0.22, -2.715, 0.86, 3.88),
-      box(2.33, 0.52, 0.22, 2.715, 0.86, 3.88),
-      box(7.8, 0.52, 0.22, 0, 0.86, -3.88),
-      box(0.22, 0.52, 7.8, -3.88, 0.86, 0),
-      box(0.22, 0.52, 7.8, 3.88, 0.86, 0),
-    ];
+    const pagRailGeos: THREE.BufferGeometry[] = [];
+    // Bay-by-bay balustrade panels strictly clear of Wangzhu posts (half-width 0.14m)
+    const addPagBayX = (xA: number, xB: number, zCoord: number) => {
+      const clearW = Math.abs(xB - xA) - 0.28;
+      if (clearW > 0.12) {
+        pagRailGeos.push(box(clearW, 0.46, 0.18, (xA + xB) * 0.5, 0.85, zCoord));
+      }
+    };
+    const addPagBayZ = (zA: number, zB: number, xCoord: number) => {
+      const clearD = Math.abs(zB - zA) - 0.28;
+      if (clearD > 0.12) {
+        pagRailGeos.push(box(0.18, 0.46, clearD, xCoord, 0.85, (zA + zB) * 0.5));
+      }
+    };
+    const pagFrontXs = [-3.88, -2.72, -1.55];
+    for (let i = 0; i < pagFrontXs.length - 1; i++) {
+      addPagBayX(pagFrontXs[i], pagFrontXs[i + 1], 3.88);
+      addPagBayX(-pagFrontXs[i + 1], -pagFrontXs[i], 3.88);
+    }
+    const pagBackXs = [-3.88, -1.94, 0, 1.94, 3.88];
+    for (let i = 0; i < pagBackXs.length - 1; i++) {
+      addPagBayX(pagBackXs[i], pagBackXs[i + 1], -3.88);
+    }
+    const pagSideZs = [-3.88, -1.94, 0, 1.94, 3.88];
+    for (let i = 0; i < pagSideZs.length - 1; i++) {
+      addPagBayZ(pagSideZs[i], pagSideZs[i + 1], -3.88);
+      addPagBayZ(pagSideZs[i], pagSideZs[i + 1], 3.88);
+    }
     for (const px of [-3.88, -2.72, -1.55, 1.55, 2.72, 3.88]) {
       pagRailGeos.push(pagPost.clone().translate(px, 0.6, 3.88));
     }
-    for (const px of [-3.88, -1.94, 0, 1.94, 3.88]) {
+    for (const px of pagBackXs) {
       pagRailGeos.push(pagPost.clone().translate(px, 0.6, -3.88));
     }
     for (const pz of [-1.94, 0, 1.94]) {
@@ -911,8 +768,10 @@ export function buildV74AllBuildings(
 
     const pagSanctuary = buildV74HallSanctuaryProps("#24", 0.63, materials, castShadow);
     subDisposers.push(pagSanctuary.dispose);
+    lodNodes.push(...pagSanctuary.lodNodes);
+    pushLocalLightAnchors(rec.anchor, 0, pagSanctuary.lightAnchors);
     pagGroup.add(pagSanctuary.group);
-    pagGroup.add(createPlaqueBoard("灵云宝塔", 1.5, 0.44, 0, 3.55, 2.74, 0, materials, rawDisposables));
+    pagGroup.add(createPlaqueBoard("灵云宝塔", 1.5, 0.44, 0, 3.46, 2.74, 0, materials, rawDisposables));
 
     const tiersHigh = new THREE.Group();
     const tiersLow = new THREE.Group();
@@ -1009,26 +868,37 @@ export function buildV74AllBuildings(
       box(2.0, 0.85, 2.4, 2.4, 0.665, 0),
     ]);
     const rgPlaster = mergeSafe([
-      box(1.94, 2.05, 2.28, -2.4, 2.115, 0),
-      box(1.94, 2.05, 2.28, 2.4, 2.115, 0),
+      box(1.94, 2.05, 2.24, -2.4, 2.115, 0),
+      box(1.94, 2.05, 2.24, 2.4, 2.115, 0),
       box(2.86, 0.32, 2.22, 0, 2.98, 0),
     ]);
     registerCustomMesh(rgGroup, rgBrick, materials.base.brickBase, "rear-gate-brick");
     registerCustomMesh(rgGroup, rgPlaster, materials.base.plasterOchre, "rear-gate-plaster");
 
     const rgCols: THREE.BufferGeometry[] = [];
-    for (const cx of [-1.46, 1.46]) {
+    for (const cx of [-3.3, -1.46, 1.46, 3.3]) {
       for (const cz of [-1.15, 1.15]) {
         rgCols.push(new THREE.CylinderGeometry(0.14, 0.16, 2.8, 10).toNonIndexed().translate(cx, 1.64, cz));
       }
-      rgCols.push(box(0.45, 0.28, 2.04, cx > 0 ? 1.18 : -1.18, 2.74, 0));
+      if (Math.abs(cx) < 2.0) {
+        rgCols.push(box(0.45, 0.28, 2.04, cx > 0 ? 1.18 : -1.18, 2.74, 0));
+      }
       rgCols.push(box(0.24, 0.24, 2.04, cx, 3.16, 0));
     }
     rgCols.push(
-      box(6.9, 0.24, 0.24, 0, 3.16, 1.15),
-      box(6.9, 0.24, 0.24, 0, 3.16, -1.15),
+      box(6.88, 0.24, 0.24, 0, 3.16, 1.15),
+      box(6.88, 0.24, 0.24, 0, 3.16, -1.15),
     );
     registerCustomMesh(rgGroup, mergeSafe(rgCols), materials.base.timberCrimson, "rear-gate-pillars");
+
+    // Recessed dark-timber Pingbanfang & eave frieze sealing beam top (Y=3.28) cleanly up into curved xieshan soffit
+    const rgFrieze = mergeSafe([
+      box(6.88, 0.18, 0.22, 0, 3.37, 1.13),
+      box(6.88, 0.18, 0.22, 0, 3.37, -1.13),
+      box(0.22, 0.18, 2.04, -3.29, 3.37, 0),
+      box(0.22, 0.18, 2.04, 3.29, 3.37, 0),
+    ]);
+    registerCustomMesh(rgGroup, rgFrieze, materials.base.timberDark, "rear-gate-eave-frieze");
 
     const rgRoof = createCurvedXieshanRoof({
       style: "xieshan",
@@ -1057,33 +927,51 @@ export function buildV74AllBuildings(
   }
 
   // ============================================================================
-  // I. PLAT-CLOUD-01 云海静修台（[-10.0, 24.0, -178.0] · 凌空山崖石基 + 望柱莲花石栏 + 观海静修亭）
+  // I. PLAT-CLOUD-01 云海静修台（[-8.0, 38.0, -214.0] · 24m×18m 扩建高山之巅广场 + 深山崖石基 + 望柱莲花石栏 + 观海静修亭 + 观云石凳禅垫）
   // ============================================================================
   {
     const cp = V74_CLOUD_PLATFORM;
+    const halfW = cp.width * 0.5; // 12.0m
+    const halfD = cp.depth * 0.5; // 9.0m
     const cpGroup = new THREE.Group();
     cpGroup.name = "PLAT-CLOUD-01-cloud-sea-meditation-platform";
     cpGroup.position.set(...cp.anchor);
 
-    registerCustomMesh(cpGroup, box(cp.width, 0.72, cp.depth, 0, -0.36, 0), materials.base.bluestone, "cloud-plat-deck", castShadow, true);
+    registerCustomMesh(cpGroup, box(cp.width, 0.85, cp.depth, 0, -0.425, 0), materials.base.bluestone, "cloud-plat-deck", castShadow, true);
 
-    // Sculpted multi-tiered mountain peak cliff crag extending -16m deep into the summit ridge & cloud sea
+    // Granite outer border trim framing the 24m x 18m summit deck
+    const borderTrim = mergeSafe([
+      box(cp.width, 0.03, 0.65, 0, 0.004, -halfD + 0.325),
+      box(9.8, 0.03, 0.65, -7.1, 0.004, halfD - 0.325),
+      box(9.8, 0.03, 0.65, 7.1, 0.004, halfD - 0.325),
+      box(0.65, 0.03, cp.depth - 1.3, -halfW + 0.325, 0.004, 0),
+      box(0.65, 0.03, cp.depth - 1.3, halfW - 0.325, 0.004, 0),
+    ]);
+    registerCustomMesh(cpGroup, borderTrim, materials.base.granite, "cloud-plat-granite-border", false, true);
+
+    // Sculpted multi-tiered mountain peak granite cliff foundation reaching -24m down into the peak & sea of clouds
     const cliffRockParts: THREE.BufferGeometry[] = [
-      box(cp.width + 0.65, 1.35, cp.depth + 0.65, 0, -1.35, 0),
-      box(cp.width + 1.4, 3.8, cp.depth + 1.4, 0, -3.9, 0),
-      box(cp.width + 2.8, 5.2, cp.depth + 2.8, 0, -8.3, 0),
-      box(cp.width + 5.2, 6.4, cp.depth + 5.2, 0, -13.9, 0),
+      box(cp.width + 0.9, 1.5, cp.depth + 0.9, 0, -1.55, 0),
+      box(cp.width + 2.2, 4.4, cp.depth + 2.2, 0, -4.4, 0),
+      box(cp.width + 4.4, 6.2, cp.depth + 4.4, 0, -9.6, 0),
+      box(cp.width + 7.6, 7.2, cp.depth + 7.6, 0, -16.1, 0),
+      box(cp.width + 11.4, 7.6, cp.depth + 11.4, 0, -23.2, 0),
     ];
     const rockSpurs: Array<[number, number, number, number, number, number, number]> = [
-      [-6.8, -4.6, -5.8, 4.6, 8.8, 4.2, 0.28],
-      [6.9, -4.8, -5.6, 4.4, 8.6, 4.4, -0.35],
-      [-7.2, -5.2, 4.2, 4.2, 9.2, 4.0, 0.52],
-      [7.1, -5.0, 4.4, 4.5, 8.8, 4.1, -0.44],
-      [0.0, -5.8, -6.8, 7.6, 9.8, 4.2, 0.14],
-      [-3.8, -9.5, -7.2, 6.2, 11.4, 5.4, 0.41],
-      [4.2, -9.8, -6.9, 6.0, 11.2, 5.2, -0.26],
-      [-8.2, -9.4, -0.6, 5.4, 11.5, 6.4, 0.68],
-      [8.2, -9.6, -0.4, 5.4, 11.4, 6.2, -0.58],
+      [-11.8, -5.2, -8.8, 6.4, 11.2, 5.8, 0.28],
+      [11.9, -5.4, -8.6, 6.2, 11.0, 5.8, -0.35],
+      [-12.2, -5.8, 7.2, 6.0, 11.4, 5.4, 0.52],
+      [12.1, -5.6, 7.4, 6.2, 11.2, 5.5, -0.44],
+      [0.0, -6.4, -9.8, 11.4, 12.6, 5.6, 0.14],
+      [-6.5, -11.8, -10.4, 8.8, 14.4, 7.4, 0.41],
+      [6.8, -12.2, -10.1, 8.6, 14.2, 7.2, -0.26],
+      [-13.4, -12.0, -0.8, 7.8, 14.8, 8.8, 0.68],
+      [13.4, -12.2, -0.6, 7.8, 14.6, 8.6, -0.58],
+      [-9.2, -17.8, 8.6, 8.4, 13.8, 7.2, 0.34],
+      [9.4, -18.0, 8.4, 8.4, 13.8, 7.0, -0.48],
+      [0.0, -19.2, -11.6, 12.8, 14.5, 7.6, 0.08],
+      [-14.8, -18.5, -6.4, 8.2, 14.2, 8.4, 0.72],
+      [14.8, -18.6, -6.2, 8.2, 14.2, 8.4, -0.66],
     ];
     for (const [rx, ry, rz, sx, sy, sz, rot] of rockSpurs) {
       const crag = new THREE.DodecahedronGeometry(0.5, 1).toNonIndexed();
@@ -1094,74 +982,142 @@ export function buildV74AllBuildings(
     }
     registerCustomMesh(cpGroup, mergeSafe(cliffRockParts), materials.mountainRock, "cloud-plat-cliff-base");
 
-    // Etched meditation mandala circle centered cleanly in front of overlook pavilion (Z_local = +1.4)
-    const circleRingGeo = new THREE.RingGeometry(2.85, 3.0, 40).toNonIndexed();
-    circleRingGeo.rotateX(-Math.PI / 2);
-    circleRingGeo.translate(0, 0.008, 1.4);
-    registerCustomMesh(cpGroup, circleRingGeo, materials.base.granite, "cloud-plat-meditation-circle", false);
+    // Etched dual-ring lotus meditation mandala centered in front of 观海静修亭 (Z_local = +1.8)
+    const mandalaParts: THREE.BufferGeometry[] = [];
+    const outerRing = new THREE.RingGeometry(3.75, 3.98, 48).toNonIndexed();
+    outerRing.rotateX(-Math.PI / 2);
+    outerRing.translate(0, 0.01, 1.8);
+    const innerRing = new THREE.RingGeometry(2.05, 2.22, 40).toNonIndexed();
+    innerRing.rotateX(-Math.PI / 2);
+    innerRing.translate(0, 0.01, 1.8);
+    mandalaParts.push(outerRing, innerRing);
+    for (let k = 0; k < 8; k++) {
+      const ang = (k * Math.PI) / 4;
+      const spoke = box(0.12, 0.012, 1.56, Math.sin(ang) * 2.98, 0.008, 1.8 + Math.cos(ang) * 2.98, 0, ang, 0);
+      mandalaParts.push(spoke);
+    }
+    registerCustomMesh(cpGroup, mergeSafe(mandalaParts), materials.base.granite, "cloud-plat-meditation-circle", false, true);
 
-    // Sculpted lotus-post granite balustrade around N/W/E & split South entry (leaving X_local in [-1.5, 1.5] open)
-    const railParts: THREE.BufferGeometry[] = [
-      // Lower plinth curb & top handrail beams
-      box(13.8, 0.2, 0.24, 0, 0.1, -5.87),
-      box(13.8, 0.12, 0.22, 0, 0.92, -5.87),
-      box(0.24, 0.2, 11.8, -6.87, 0.1, 0),
-      box(0.22, 0.12, 11.8, -6.87, 0.92, 0),
-      box(0.24, 0.2, 11.8, 6.87, 0.1, 0),
-      box(0.22, 0.12, 11.8, 6.87, 0.92, 0),
-      box(5.3, 0.2, 0.24, -4.25, 0.1, 5.87),
-      box(5.3, 0.12, 0.22, -4.25, 0.92, 5.87),
-      box(5.3, 0.2, 0.24, 4.25, 0.1, 5.87),
-      box(5.3, 0.12, 0.22, 4.25, 0.92, 5.87),
-    ];
-    // Carved baluster slats & lotus-crowned Wangzhu posts
-    const postGeo = createWangzhuNewelPostGeometry(0.14, 1.12);
-    for (let px = -6.87; px <= 6.88; px += 2.29) {
-      railParts.push(postGeo.clone().translate(px, 0, -5.87));
-      if (Math.abs(px) > 1.45) {
-        railParts.push(postGeo.clone().translate(px, 0, 5.87));
+    // 6 woven Zen meditation cushions (禅修蒲团) flanking the mandala ring, leaving central X aisle unobstructed
+    const cushionParts: THREE.BufferGeometry[] = [];
+    const cushionAnglesDeg = [52, 108, 148, -52, -108, -148];
+    for (const deg of cushionAnglesDeg) {
+      const rad = THREE.MathUtils.degToRad(deg);
+      const cx = Math.sin(rad) * 3.05;
+      const cz = 1.8 + Math.cos(rad) * 3.05;
+      cushionParts.push(
+        new THREE.CylinderGeometry(0.36, 0.4, 0.09, 14).toNonIndexed().translate(cx, 0.045, cz),
+      );
+    }
+    registerCustomMesh(cpGroup, mergeSafe(cushionParts), materials.base.plasterOchre, "cloud-plat-meditation-cushions", castShadow, false);
+
+    // 4 carved granite cliff-overlook benches along E & W promenades (X_local = ±10.1, Z_local = ±2.2)
+    const benchParts: THREE.BufferGeometry[] = [];
+    for (const bx of [-10.1, 10.1] as const) {
+      for (const bz of [-2.2, 2.2] as const) {
+        benchParts.push(
+          box(0.56, 0.09, 2.15, bx, 0.44, bz),
+          box(0.42, 0.39, 0.24, bx, 0.195, bz - 0.76),
+          box(0.42, 0.39, 0.24, bx, 0.195, bz + 0.76),
+        );
       }
     }
-    for (let pz = -3.91; pz <= 3.92; pz += 1.96) {
-      railParts.push(postGeo.clone().translate(-6.87, 0, pz));
-      railParts.push(postGeo.clone().translate(6.87, 0, pz));
+    registerCustomMesh(cpGroup, mergeSafe(benchParts), materials.base.granite, "cloud-plat-viewing-benches", castShadow, true);
+
+    // Sculpted lotus-post granite balustrade around 24m x 18m rim, leaving wide 4.4m South entrance (X_local in [-2.2, +2.2]) open
+    // Every rail beam & vertical baluster is trimmed strictly inside adjacent Wangzhu post faces (zero Z-fighting or pass-through!)
+    const railX = halfW - 0.14; // 11.86
+    const railZ = halfD - 0.14; // 8.86
+    const postHalf = 0.15;
+    const railParts: THREE.BufferGeometry[] = [];
+    const postGeo = createWangzhuNewelPostGeometry(postHalf, 1.16);
+
+    const addCloudBayX = (x0: number, x1: number, zPos: number) => {
+      const a = x0 + postHalf;
+      const b = x1 - postHalf;
+      const clearW = b - a;
+      if (clearW <= 0.2) return;
+      const midX = (a + b) * 0.5;
+      railParts.push(
+        box(clearW, 0.22, 0.22, midX, 0.11, zPos),
+        box(clearW, 0.12, 0.2, midX, 0.96, zPos),
+      );
+      for (const f of [0.33, 0.67]) {
+        railParts.push(box(0.13, 0.68, 0.12, a + clearW * f, 0.56, zPos));
+      }
+    };
+    const addCloudBayZ = (z0: number, z1: number, xPos: number) => {
+      const a = z0 + postHalf;
+      const b = z1 - postHalf;
+      const clearD = b - a;
+      if (clearD <= 0.2) return;
+      const midZ = (a + b) * 0.5;
+      railParts.push(
+        box(0.22, 0.22, clearD, xPos, 0.11, midZ),
+        box(0.2, 0.12, clearD, xPos, 0.96, midZ),
+      );
+      for (const f of [0.33, 0.67]) {
+        railParts.push(box(0.12, 0.68, 0.13, xPos, 0.56, a + clearD * f));
+      }
+    };
+
+    const northPostXs = Array.from({ length: 11 }, (_, i) => -railX + (i * (railX * 2)) / 10);
+    for (let i = 0; i < northPostXs.length; i++) {
+      railParts.push(postGeo.clone().translate(northPostXs[i], 0, -railZ));
+      if (i < northPostXs.length - 1) addCloudBayX(northPostXs[i], northPostXs[i + 1], -railZ);
+    }
+
+    const southRightXs = [2.26, 4.66, 7.06, 9.46, railX];
+    const southLeftXs = [...southRightXs].reverse().map((v) => -v);
+    for (let i = 0; i < southLeftXs.length; i++) {
+      railParts.push(postGeo.clone().translate(southLeftXs[i], 0, railZ));
+      if (i < southLeftXs.length - 1) addCloudBayX(southLeftXs[i], southLeftXs[i + 1], railZ);
+    }
+    for (let i = 0; i < southRightXs.length; i++) {
+      railParts.push(postGeo.clone().translate(southRightXs[i], 0, railZ));
+      if (i < southRightXs.length - 1) addCloudBayX(southRightXs[i], southRightXs[i + 1], railZ);
+    }
+
+    const sidePostZs = Array.from({ length: 9 }, (_, i) => -railZ + (i * (railZ * 2)) / 8);
+    for (let i = 0; i < sidePostZs.length; i++) {
+      if (i > 0 && i < sidePostZs.length - 1) {
+        railParts.push(postGeo.clone().translate(-railX, 0, sidePostZs[i]));
+        railParts.push(postGeo.clone().translate(railX, 0, sidePostZs[i]));
+      }
+      if (i < sidePostZs.length - 1) {
+        addCloudBayZ(sidePostZs[i], sidePostZs[i + 1], -railX);
+        addCloudBayZ(sidePostZs[i], sidePostZs[i + 1], railX);
+      }
     }
     postGeo.dispose();
-    for (let px = -6.2; px <= 6.2; px += 0.68) {
-      railParts.push(box(0.14, 0.66, 0.12, px, 0.52, -5.87));
-      if (Math.abs(px) > 1.72) railParts.push(box(0.14, 0.66, 0.12, px, 0.52, 5.87));
-    }
-    for (let pz = -5.2; pz <= 5.2; pz += 0.68) {
-      railParts.push(box(0.12, 0.66, 0.14, -6.87, 0.52, pz));
-      railParts.push(box(0.12, 0.66, 0.14, 6.87, 0.52, pz));
-    }
     registerCustomMesh(cpGroup, mergeSafe(railParts), materials.stoneParapet, "cloud-plat-lotus-balustrades");
 
-    // Open Timber Zen Overlook Pavilion (观海静修亭) on north overlook (Z_local in [-5.2, -1.6], X_local in [-2.4, +2.4])
-    const pavZ = -3.4;
-    const pavHalf = 2.25;
-    const pavColH = 2.85;
-    const pavShaftH = pavColH - 0.11;
-    const pavBeamY = 0.14 + pavColH;
+    // Proportionally scaled Timber Zen Overlook Pavilion (观海静修亭) on north overlook (Z_local = -4.2)
+    const pavZ = -4.2;
+    const pavHalfX = 3.15;
+    const pavHalfZ = 2.35;
+    const pavColH = 3.45;
+    const pavShaftH = pavColH - 0.12;
+    const pavBeamY = 0.16 + pavColH;
     const pavPlinths: THREE.BufferGeometry[] = [];
     const pavCols: THREE.BufferGeometry[] = [];
-    for (const cx of [-pavHalf, pavHalf]) {
-      for (const cz of [pavZ - pavHalf * 0.72, pavZ + pavHalf * 0.72]) {
-        pavPlinths.push(box(0.42, 0.14, 0.42, cx, 0.07, cz));
-        pavCols.push(new THREE.CylinderGeometry(0.13, 0.15, pavShaftH, 10).toNonIndexed().translate(cx, 0.14 + pavShaftH * 0.5, cz));
-        pavCols.push(createBracketSet(cx, pavBeamY - 0.11 - 0.275 * 0.7, cz, 0.7));
+    for (const cx of [-pavHalfX, pavHalfX]) {
+      for (const cz of [pavZ - pavHalfZ, pavZ + pavHalfZ]) {
+        pavPlinths.push(box(0.5, 0.16, 0.5, cx, 0.08, cz));
+        pavCols.push(new THREE.CylinderGeometry(0.155, 0.175, pavShaftH, 10).toNonIndexed().translate(cx, 0.16 + pavShaftH * 0.5, cz));
+        pavCols.push(createBracketSet(cx, pavBeamY - 0.12 - 0.275 * 0.85, cz, 0.85));
       }
     }
     pavCols.push(
-      box(pavHalf * 2 + 0.22, 0.22, 0.22, 0, pavBeamY, pavZ + pavHalf * 0.72),
-      box(pavHalf * 2 + 0.22, 0.22, 0.22, 0, pavBeamY, pavZ - pavHalf * 0.72),
-      box(0.22, 0.22, pavHalf * 1.44 - 0.23, -pavHalf, pavBeamY, pavZ),
-      box(0.22, 0.22, pavHalf * 1.44 - 0.23, pavHalf, pavBeamY, pavZ),
+      box(pavHalfX * 2 + 0.26, 0.26, 0.26, 0, pavBeamY, pavZ + pavHalfZ),
+      box(pavHalfX * 2 + 0.26, 0.26, 0.26, 0, pavBeamY, pavZ - pavHalfZ),
+      box(0.26, 0.26, pavHalfZ * 2 - 0.27, -pavHalfX, pavBeamY, pavZ),
+      box(0.26, 0.26, pavHalfZ * 2 - 0.27, pavHalfX, pavBeamY, pavZ),
     );
     registerCustomMesh(cpGroup, mergeSafe(pavPlinths), materials.base.granite, "cloud-pav-plinths");
     registerCustomMesh(cpGroup, mergeSafe(pavCols), materials.base.timberCrimson, "cloud-pav-columns-beams");
 
-    const pavRoof = createCurvedCuanshanRoof(pavHalf + 0.1, pavHalf * 0.72 + 0.1, pavBeamY + 0.18, 1.58, 0.75, 0.36, 0.26);
+    const pavRoof = createCurvedCuanshanRoof(pavHalfX + 0.12, pavHalfZ + 0.12, pavBeamY + 0.2, 2.05, 0.92, 0.42, 0.3);
     pavRoof.tileGeo.translate(0, 0, pavZ);
     pavRoof.soffitGeo.translate(0, 0, pavZ);
     pavRoof.ridgeGeo.translate(0, 0, pavZ);
@@ -1170,19 +1126,23 @@ export function buildV74AllBuildings(
     registerCustomMesh(cpGroup, pavRoof.soffitGeo, materials.base.timberDark, "cloud-pav-soffit-rafters");
     registerCustomMesh(cpGroup, pavRoof.ridgeGeo, materials.base.ridgeTrim, "cloud-pav-ridges");
     registerCustomMesh(cpGroup, pavRoof.goldGeo, materials.base.gildedGold, "cloud-pav-finial-bells");
-    cpGroup.add(createPlaqueBoard("观海静修亭", 1.45, 0.42, 0, pavBeamY - 0.04, pavZ + pavHalf * 0.72 + 0.155, 0, materials, rawDisposables));
+    cpGroup.add(createPlaqueBoard("观海静修亭", 1.85, 0.5, 0, pavBeamY - 0.05, pavZ + pavHalfZ + 0.18, 0, materials, rawDisposables));
 
-    // Summit bronze incense cauldron inside overlook pavilion (open, uncluttered stone terrace for 360° cloud contemplation)
+    // Summit bronze incense cauldron inside overlook pavilion
     const brazierGeo = mergeSafe([
-      new THREE.CylinderGeometry(0.45, 0.56, 0.48, 12).toNonIndexed().translate(0, 0.24, pavZ),
-      new THREE.CylinderGeometry(0.38, 0.26, 0.34, 12).toNonIndexed().translate(0, 0.65, pavZ),
+      new THREE.CylinderGeometry(0.5, 0.62, 0.54, 12).toNonIndexed().translate(0, 0.27, pavZ),
+      new THREE.CylinderGeometry(0.42, 0.3, 0.38, 12).toNonIndexed().translate(0, 0.72, pavZ),
     ]);
     registerCustomMesh(cpGroup, brazierGeo, materials.base.bronze, "cloud-plat-summit-censer");
 
-    // Warm summit pavilion lantern light for sunrise/sunset ambiance
-    const summitLight = new THREE.PointLight(0xffe1b4, 1.85, 13, 1.4);
-    summitLight.position.set(0, 2.85, pavZ);
-    cpGroup.add(summitLight);
+    // Warm summit pavilion lantern anchor for pooled sunrise/sunset ambiance
+    lightAnchors.push({
+      pos: [cp.anchor[0], cp.anchor[1] + 3.4, cp.anchor[2] + pavZ],
+      color: 0xffe1b4,
+      intensity: 2.4,
+      distance: 18,
+      decay: 1.35,
+    });
 
     root.add(cpGroup);
   }
@@ -1239,13 +1199,45 @@ export function buildV74AllBuildings(
     root.add(decorGroup);
   }
 
+  // ============================================================================
+  // K. #28 静修院（东麓独立木构禅院组团：迎静门厅 + 大禅堂 + 4共修室 + 10个人静修室）
+  // ============================================================================
+  {
+    const med = buildV80MeditationCompound(materials, castShadow);
+    subDisposers.push(med.dispose);
+    lodNodes.push(...med.lodNodes);
+    walkableFloorMeshes.push(...med.walkableFloorMeshes);
+    for (const la of med.lightAnchors) {
+      lightAnchors.push({
+        pos: la.worldPos,
+        color: la.color,
+        intensity: la.intensity,
+        distance: la.distance,
+        decay: la.decay,
+      });
+    }
+    root.add(med.group);
+    buildingGroups.set("#28", med.group);
+  }
+
+  // ============================================================================
+  // L. 东中庭祈愿长廊（木构歇山廊亭 + 24 挂钩动态木质祈愿牌架）
+  // ============================================================================
+  const prayerPavilion = buildV80PrayerPavilion(materials, castShadow);
+  subDisposers.push(prayerPavilion.dispose);
+  walkableFloorMeshes.push(...prayerPavilion.walkableFloorMeshes);
+  root.add(prayerPavilion.group);
+
   return {
     group: root,
     walkableFloorMeshes,
     lodNodes,
     buildingGroups,
+    lightAnchors,
     builtBuildingCount: V74_BUILDINGS.length,
     cloudPlatformY: V74_CLOUD_PLATFORM.elevationY,
+    refreshPrayerPlaques: prayerPavilion.refreshPlaques as (wishes: readonly V80PrayerWishItem[]) => void,
+    updatePrayerPavilion: prayerPavilion.update,
     dispose: () => {
       for (const fn of subDisposers) fn();
       for (const g of rawDisposables) g.dispose();

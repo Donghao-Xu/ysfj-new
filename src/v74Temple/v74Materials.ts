@@ -4,11 +4,17 @@ import {
   type AiTempleMaterialPool,
 } from "@/aiTempleLab/aiTempleMaterials";
 
+import {
+  createV80StatueMaterialPool,
+  type V80StatueMaterialPool,
+} from "@/v80Statues/v80StatueMaterials";
+
 export type V74MaterialPool = {
   base: AiTempleMaterialPool;
+  statues: V80StatueMaterialPool;
   mountainRock: THREE.MeshStandardMaterial;
   mountainForestGround: THREE.MeshStandardMaterial;
-  lotusWater: THREE.MeshPhysicalMaterial;
+  lotusWater: THREE.MeshStandardMaterial;
   lotusLeaf: THREE.MeshStandardMaterial;
   lotusPetal: THREE.MeshStandardMaterial;
   stoneParapet: THREE.MeshStandardMaterial;
@@ -312,6 +318,7 @@ function createCustomPlaqueTexture(title: string): THREE.CanvasTexture {
  */
 export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   const base = createAiTempleMaterialPool(maxAnisotropy);
+  const statues = createV80StatueMaterialPool();
   const ownedTextures: THREE.Texture[] = [];
   const ownedMaterials: THREE.Material[] = [];
   const plaqueByText = new Map<string, THREE.MeshStandardMaterial>();
@@ -342,16 +349,13 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   });
   mountainForestGround.envMapIntensity = 0.55;
 
-  const lotusWater = new THREE.MeshPhysicalMaterial({
+  const lotusWater = new THREE.MeshStandardMaterial({
     color: 0x26544e,
     roughness: 0.14,
-    metalness: 0.08,
-    transmission: 0.25,
+    metalness: 0.22,
     transparent: true,
-    opacity: 0.86,
-    reflectivity: 0.78,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    opacity: 0.84,
+    envMapIntensity: 1.45,
   });
 
   const lotusLeaf = new THREE.MeshStandardMaterial({
@@ -473,6 +477,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
 
   return {
     base,
+    statues,
     mountainRock,
     mountainForestGround,
     lotusWater,
@@ -491,6 +496,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
     dispose: () => {
       for (const t of ownedTextures) t.dispose();
       for (const m of ownedMaterials) m.dispose();
+      statues.dispose();
       base.dispose();
     },
   };

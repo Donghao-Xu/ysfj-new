@@ -13,6 +13,9 @@ import {
 } from "@/v74Temple/v74Materials";
 import { buildV74RoadNetwork } from "@/v74Temple/v74RoadBuilder";
 import { buildV74TerrainAndNature } from "@/v74Temple/v74TerrainBuilder";
+import { buildV80CloudRetreatEnhancer } from "@/v80CloudRetreat/v80CloudRetreatEnhancer";
+
+import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 
 export type V74AtmosphereMode = "daylight" | "sunrise" | "sunset";
 
@@ -25,6 +28,7 @@ export type V74InteractionAnchor = {
   radius: number;
   feedbackText: string;
   tone: "bell" | "drum" | "incense" | "chime" | "meditate";
+  modalAction?: "prayer-wall" | "sutra-library";
 };
 
 export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
@@ -85,7 +89,7 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     buildingId: "#05",
     pos: [-21.5, 0.44, -14.5],
     radius: 5.5,
-    feedbackText: "西院地藏宝殿金灯长明，慈悲宏愿护持诸方。",
+    feedbackText: "西院地藏殿金灯长明，慈悲宏愿护持诸方。",
     tone: "chime",
   },
   {
@@ -99,14 +103,25 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     tone: "meditate",
   },
   {
+    id: "anchor-v80-prayer-pavilion",
+    title: "东中庭祈愿长廊 · 祈愿牌架",
+    actionLabel: "敬写 / 查看祈愿牌",
+    pos: [11.2, 0.0, 25.5],
+    radius: 4.8,
+    feedbackText: "步入祈愿长廊木架前，可敬悬清净祈愿木牌。",
+    tone: "chime",
+    modalAction: "prayer-wall",
+  },
+  {
     id: "v74-library-sutra",
     title: "重楼藏经阁 · 阅经礼卷",
-    actionLabel: "瞻阅经藏",
+    actionLabel: "开启藏经阅览",
     buildingId: "#20",
     pos: [0.0, 1.64, -48.0],
     radius: 6.5,
-    feedbackText: "登北上院藏经高阁，法海经函静陈于红木书架之中。",
+    feedbackText: "登北上院藏经高阁，红木经橱陈列汉传佛典，敬请展卷静阅。",
     tone: "chime",
+    modalAction: "sutra-library",
   },
   {
     id: "v74-lingyun-pagoda",
@@ -119,6 +134,16 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     tone: "bell",
   },
   {
+    id: "v80-meditation-hall",
+    title: "大禅堂 · 禅坐入静",
+    actionLabel: "合十礼佛安坐",
+    buildingId: "#28",
+    pos: [65.0, 0.62, 12.0],
+    radius: 6.5,
+    feedbackText: "步入东院静修大禅堂，万缘放下，木鱼声里安心观照。",
+    tone: "meditate",
+  },
+  {
     id: "v74-cloud-summit",
     title: "云海静修台 · 山顶静坐",
     actionLabel: "禅台静观",
@@ -127,8 +152,8 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
       V74_CLOUD_PLATFORM.anchor[1],
       V74_CLOUD_PLATFORM.anchor[2],
     ],
-    radius: 8.0,
-    feedbackText: "登临海拔 +24.00m 云海静修台，远眺三百六十度云海翻涌、群山万壑。",
+    radius: 11.5,
+    feedbackText: "登临海拔 +38.00m 扩建云海静修台（432m²），独踞群峰之巅，远眺三百六十度云海翻涌、苍松云杉尽收眼底。",
     tone: "meditate",
   },
 ];
@@ -256,16 +281,21 @@ export type BuiltV74TempleScene = {
     buildingCount: number;
     roadCount: number;
     treeCount: number;
+    tallTreeCount: number;
+    maxTreeHeightMeters: number;
     bambooCount: number;
     rockCount: number;
     r21TotalSteps: number;
     sl04TotalSteps: number;
     walkableFloorMeshCount: number;
     lodCount: number;
+    lightAnchorCount: number;
+    activeDynamicPointLights: number;
   };
   setAtmosphereMode: (mode: V74AtmosphereMode) => void;
   setCloudSeaDense: (dense: boolean) => void;
   triggerRitualAnchor: (anchor: V74InteractionAnchor) => string;
+  refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
   updateFrame: (
     elapsedSec: number,
     camera: THREE.Camera,
@@ -288,7 +318,7 @@ export function buildV74TempleScene({
   scene.fog = fog;
 
   // Atmospheric SkyDome sphere that tracks camera XZ
-  const skyDomeGeo = new THREE.SphereGeometry(440, 32, 20);
+  const skyDomeGeo = new THREE.SphereGeometry(620, 32, 20);
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -355,11 +385,11 @@ export function buildV74TempleScene({
   sunLight.castShadow = castShadow;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 6;
-  sunLight.shadow.camera.far = 280;
-  sunLight.shadow.camera.left = -64;
-  sunLight.shadow.camera.right = 64;
-  sunLight.shadow.camera.top = 128;
-  sunLight.shadow.camera.bottom = -160;
+  sunLight.shadow.camera.far = 360;
+  sunLight.shadow.camera.left = -72;
+  sunLight.shadow.camera.right = 72;
+  sunLight.shadow.camera.top = 140;
+  sunLight.shadow.camera.bottom = -250;
   sunLight.shadow.bias = -0.00014;
   sunLight.shadow.normalBias = 0.009;
   sunLight.shadow.radius = 1.5;
@@ -383,8 +413,8 @@ export function buildV74TempleScene({
   scene.add(buildings.group);
   scene.add(roads.group);
 
-  // Subtle golden beacon ring on summit meditation platform (aligned with meditation circle at Z_local = +1.4)
-  const summitRingGeo = new THREE.RingGeometry(2.3, 2.45, 32).toNonIndexed();
+  // Subtle golden beacon ring on expanded summit meditation platform (aligned with mandala circle at Z_local = +1.8)
+  const summitRingGeo = new THREE.RingGeometry(3.3, 3.5, 40).toNonIndexed();
   summitRingGeo.rotateX(-Math.PI / 2);
   const summitRingMat = new THREE.MeshBasicMaterial({
     color: 0xe6c173,
@@ -396,9 +426,12 @@ export function buildV74TempleScene({
   summitRing.position.set(
     V74_CLOUD_PLATFORM.anchor[0],
     V74_CLOUD_PLATFORM.elevationY + 0.03,
-    V74_CLOUD_PLATFORM.anchor[2] + 1.4,
+    V74_CLOUD_PLATFORM.anchor[2] + 1.8,
   );
   scene.add(summitRing);
+
+  const cloudRetreatEnhancer = buildV80CloudRetreatEnhancer(materials);
+  scene.add(cloudRetreatEnhancer.group);
 
   // Courtyard sacred artifacts outside walkways: twin Sutra Victory Pillars, Lotus Planter Urns & Upper Steles
   const decorDisposables: THREE.BufferGeometry[] = [];
@@ -464,9 +497,20 @@ export function buildV74TempleScene({
     ...roads.walkableRoadMeshes,
   ];
 
+  // Pooled dynamic interior/summit point-light rig (replaces 20 static PointLights with <=2 nearest active lights)
+  const pooledLights = [
+    new THREE.PointLight(0xffdfb4, 0, 14, 1.4),
+    new THREE.PointLight(0xffdfb4, 0, 14, 1.4),
+  ];
+  for (const pl of pooledLights) {
+    pl.visible = false;
+    scene.add(pl);
+  }
+
   let cloudSeaDense = false;
   let currentCloudTintHex = 0xf6f8fb;
   let lastElapsedSec = 0;
+  let lastLightUpdateElapsed = -10;
 
   const setAtmosphereMode = (mode: V74AtmosphereMode) => {
     if (mode === "sunrise") {
@@ -516,6 +560,7 @@ export function buildV74TempleScene({
       currentCloudTintHex = 0xf6f8fb;
     }
     terrain.updateCloudShaderTime(lastElapsedSec, cloudSeaDense, currentCloudTintHex);
+    cloudRetreatEnhancer.setAtmosphereMode(mode);
   };
 
   const setCloudSeaDense = (dense: boolean) => {
@@ -525,6 +570,7 @@ export function buildV74TempleScene({
       cm.position.y = baseY + (dense ? 1.4 : 0);
     }
     terrain.updateCloudShaderTime(lastElapsedSec, cloudSeaDense, currentCloudTintHex);
+    cloudRetreatEnhancer.setCloudSeaDense(dense);
     fog.density = dense ? 0.0037 : 0.0028;
   };
 
@@ -546,13 +592,65 @@ export function buildV74TempleScene({
     skyDome.position.set(camera.position.x, camera.position.y * 0.4, camera.position.z);
 
     terrain.updateCloudShaderTime(elapsedSec, cloudSeaDense, currentCloudTintHex);
+    cloudRetreatEnhancer.update(elapsedSec);
+    buildings.updatePrayerPavilion(elapsedSec);
 
     // Gentle pulse on summit meditation ring
     summitRingMat.opacity = 0.34 + 0.14 * Math.sin(elapsedSec * 1.4);
 
+    terrain.updateTreeLod(camera, lodEnabled);
+
     if (lodEnabled) {
       for (const lod of buildings.lodNodes) {
         lod.update(camera);
+      }
+    }
+
+    // Update 2 nearest pooled interior/summit lights (throttled ~12 Hz, zero allocations)
+    if (elapsedSec - lastLightUpdateElapsed >= 0.085 && buildings.lightAnchors.length > 0) {
+      lastLightUpdateElapsed = elapsedSec;
+      const cx = camera.position.x;
+      const cy = camera.position.y;
+      const cz = camera.position.z;
+      let best0Idx = -1;
+      let best0DistSq = 36 * 36;
+      let best1Idx = -1;
+      let best1DistSq = 36 * 36;
+
+      const anchors = buildings.lightAnchors;
+      for (let i = 0; i < anchors.length; i++) {
+        const p = anchors[i].pos;
+        const dx = p[0] - cx;
+        const dy = p[1] - cy;
+        const dz = p[2] - cz;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq < best0DistSq) {
+          best1DistSq = best0DistSq;
+          best1Idx = best0Idx;
+          best0DistSq = dSq;
+          best0Idx = i;
+        } else if (dSq < best1DistSq) {
+          best1DistSq = dSq;
+          best1Idx = i;
+        }
+      }
+
+      const picks = [best0Idx, best1Idx];
+      for (let slot = 0; slot < 2; slot++) {
+        const pl = pooledLights[slot];
+        const idx = picks[slot];
+        if (idx >= 0) {
+          const src = anchors[idx];
+          pl.position.set(src.pos[0], src.pos[1], src.pos[2]);
+          pl.color.setHex(src.color);
+          pl.intensity = src.intensity;
+          pl.distance = src.distance;
+          pl.decay = src.decay;
+          pl.visible = true;
+        } else {
+          pl.visible = false;
+          pl.intensity = 0;
+        }
       }
     }
   };
@@ -561,6 +659,7 @@ export function buildV74TempleScene({
     terrain.dispose();
     buildings.dispose();
     roads.dispose();
+    cloudRetreatEnhancer.dispose();
     materials.dispose();
     skyDomeGeo.dispose();
     skyDomeMat.dispose();
@@ -581,16 +680,23 @@ export function buildV74TempleScene({
       buildingCount: buildings.builtBuildingCount,
       roadCount: roads.builtRoadIds.length,
       treeCount: terrain.treeCount,
+      tallTreeCount: terrain.tallTreeCount,
+      maxTreeHeightMeters: terrain.maxTreeHeightMeters,
       bambooCount: terrain.bambooCount,
       rockCount: terrain.rockCount,
       r21TotalSteps: roads.r21TotalSteps,
       sl04TotalSteps: roads.sl04TotalSteps,
       walkableFloorMeshCount: walkableFloorMeshes.length,
-      lodCount: buildings.lodNodes.length,
+      lodCount: buildings.lodNodes.length + terrain.treeLodBucketCount,
+      lightAnchorCount: buildings.lightAnchors.length,
+      activeDynamicPointLights: 2,
     },
     setAtmosphereMode,
     setCloudSeaDense,
     triggerRitualAnchor,
+    refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => {
+      buildings.refreshPrayerPlaques(wishes);
+    },
     updateFrame,
     dispose,
   };

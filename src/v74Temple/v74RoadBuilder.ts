@@ -201,32 +201,44 @@ function buildLotusPondBridge({
     const mx = (xm0 + xm1) * 0.5;
     const my = (y0 + y1) * 0.5;
 
-    const plank = new THREE.BoxGeometry(segLen + 0.02, 0.14, bridgeWidth);
+    // Trim plank slightly (segLen - 0.004) to prevent Z-fighting at arch plank seams
+    const plank = new THREE.BoxGeometry(Math.max(0.1, segLen - 0.004), 0.14, bridgeWidth);
     plank.rotateZ(roll);
     plank.translate(mx, my - 0.07, zc);
     stairTreadGeos.push(applyPlanarUVs(plank, 1.0));
 
-    // Side rails & carved posts
+    // Carved vertical bridge posts (avoid overlapping adjacent rails)
     for (const sideZ of [-1, 1] as const) {
       const rz = zc + sideZ * (bridgeWidth * 0.5 - 0.06);
-      const rail = new THREE.BoxGeometry(segLen + 0.02, 0.07, 0.09);
-      rail.rotateZ(roll);
-      rail.translate(mx, my + 0.72, rz);
-      woodGeos.push(applyPlanarUVs(rail, 0.8));
-
-      const lowRail = new THREE.BoxGeometry(segLen + 0.02, 0.06, 0.07);
-      lowRail.rotateZ(roll);
-      lowRail.translate(mx, my + 0.36, rz);
-      woodGeos.push(applyPlanarUVs(lowRail, 0.8));
-
-      const post = new THREE.BoxGeometry(0.11, 0.82, 0.11);
-      post.translate(xm0, y0 + 0.41, rz);
+      const post = new THREE.BoxGeometry(0.11, 0.84, 0.11);
+      post.translate(xm0, y0 + 0.42, rz);
       woodGeos.push(applyPlanarUVs(post, 0.7));
       if (i === segCount - 1) {
-        const endPost = new THREE.BoxGeometry(0.11, 0.82, 0.11);
-        endPost.translate(xm1, y1 + 0.41, rz);
+        const endPost = new THREE.BoxGeometry(0.11, 0.84, 0.11);
+        endPost.translate(xm1, y1 + 0.42, rz);
         woodGeos.push(applyPlanarUVs(endPost, 0.7));
       }
+    }
+  }
+
+  // Smooth continuous arched handrails via TubeGeometry (zero segmented box overlap corners)
+  for (const sideZ of [-1, 1] as const) {
+    const rz = zc + sideZ * (bridgeWidth * 0.5 - 0.06);
+    for (const hOff of [0.76, 0.38]) {
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = k / 12;
+        pts.push(
+          new THREE.Vector3(
+            THREE.MathUtils.lerp(x0, x1, t),
+            0.62 + Math.sin(t * Math.PI) * 0.24 + hOff,
+            rz,
+          ),
+        );
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const tube = new THREE.TubeGeometry(curve, 16, hOff > 0.5 ? 0.044 : 0.032, 6, false).toNonIndexed();
+      woodGeos.push(applyPlanarUVs(tube, 0.8));
     }
   }
 
@@ -249,9 +261,9 @@ export type BuiltV74RoadNetwork = {
 
 /**
  * 构建 V7.4 全寺 40 条零闪烁连续道路网络：
- * - 单一连续斜接带状网格（消除分段盒重影与圆盘共面重叠）
- * - 严格高程分层（御道/主道 +0.052m、花岗石阶 +0.042m、南北青石道 +0.024m、东西横道 +0.032m、外环/廊道 +0.016m）
- * - 完整 92 级通天云径实体石阶 + 歇脚坪 + 护石边沿 + 山道木护栏与石灯
+ * - 单一连续斜接带状网格（消除分段盒重影与共面重叠）
+ * - 严格高程分层（御道/主道 +0.052m、花岗石阶 +0.042m、南北青石道 +0.024m、东西横道 +0.032m、外环/廊道 +0.018m）
+ * - 完整 148 级通天云径实体石阶 + 歇脚坪 + 护石边沿 + 山道木护栏与石灯
  * - 东北莲池拱桥（R12-LP 跨 POND-LOTUS-01 通向 #23 水榭）
  */
 export function buildV74RoadNetwork(
@@ -354,6 +366,7 @@ export function buildV74RoadNetwork(
     }
   }
 
+  const placedHandrailPostKeys = new Set<string>();
   for (const seg of V74_ROAD_STAIR_MASTER.handrailSegments) {
     buildSegmentedHandrail(
       seg.start,
@@ -362,10 +375,11 @@ export function buildV74RoadNetwork(
       seg.topBias,
       handrailWoodGeos,
       stairCheekGeos,
+      placedHandrailPostKeys,
     );
   }
 
-  // 2. Build remaining flat/courtyard/bridge segments from V74_ROADS
+  // 2. Build remaining flat/courtyard/bridge segments from V74_ROADS (zero collinear overlaps!)
   const masterHandledIds = new Set(["R01", "R14", "SL-04", "R21", "R19-W", "R19-E", "R19-EB", "R20"]);
   for (const r of V74_ROADS) {
     builtRoadIds.push(r.id);
@@ -377,19 +391,16 @@ export function buildV74RoadNetwork(
     if (r.id === "R02") {
       imperialGeos.push(
         buildContinuousRibbonGeometry(r.waypoints, r.width, Y_TIER_IMPERIAL),
-        // Flush junction plazas flanking J-PLAZA-S & J-PLAZA-N so angled R03-W/E leave zero wedge notches
-        buildContinuousRibbonGeometry([[0, 0, 60.65], [0, 0, 58.55]], 4.8, Y_TIER_IMPERIAL),
-        buildContinuousRibbonGeometry([[0, 0, 54.45], [0, 0, 52.35]], 4.8, Y_TIER_IMPERIAL),
       );
       continue;
     }
 
     if (r.id === "R04") {
-      // Flush strictly with #01 south (Z=48.60) & north (Z=43.40) stairs (3.72m total width incl. cheeks)
+      // Exact abutting joints matching #01 south (Z=48.54) & north (Z=43.46) stairs -> zero Z-fighting
       flagstoneGeos.push(
         buildContinuousRibbonGeometry([[0, 0, 52.5], [0, 0, 49.8]], r.width, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[0, 0, 49.85], [0, 0, 48.54]], 3.72, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[0, 0, 43.46], [0, 0, 42.15]], 3.72, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[0, 0, 49.8], [0, 0, 48.54]], 3.72, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[0, 0, 43.46], [0, 0, 42.2]], 3.72, Y_TIER_FLAGSTONE),
         buildContinuousRibbonGeometry([[0, 0, 42.2], [0, 0, 39.0]], r.width, Y_TIER_FLAGSTONE),
       );
       continue;
@@ -397,40 +408,37 @@ export function buildV74RoadNetwork(
 
     if (r.id === "R05") {
       imperialGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 39.0], [0, 0, 31.25]], r.width, Y_TIER_IMPERIAL),
-        // Flush 4.88m apron matching #02 Tianwang south stair + cheeks (4.40 + 0.48)
+        buildContinuousRibbonGeometry([[0, 0, 39.0], [0, 0, 31.3]], r.width, Y_TIER_IMPERIAL),
         buildContinuousRibbonGeometry([[0, 0, 31.3], [0, 0, 30.2]], 4.88, Y_TIER_IMPERIAL),
       );
       continue;
     }
 
     if (r.id === "R07") {
-      // #02 Tianwang Hall N/S unified stairs & interior floor directly bridge R05 (30.26) and R08 (17.74)
       continue;
     }
 
     if (r.id === "R08") {
       imperialGeos.push(
         buildContinuousRibbonGeometry([[0, 0, 17.8], [0, 0, 16.7]], 4.88, Y_TIER_IMPERIAL),
-        buildContinuousRibbonGeometry([[0, 0, 16.75], [0, 0, -12.6]], r.width, Y_TIER_IMPERIAL),
-        // Forecourt landing apron closing the empty corner gaps between R08 (3.6m), R11-W/E, and FROZEN #03 (4.8m stairs + 0.6m cheeks)
-        buildContinuousRibbonGeometry([[0, 0, -12.55], [0, 0, -15.66]], 5.4, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 16.7], [0, 0, -12.6]], r.width, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, -12.6], [0, 0, -15.66]], 5.4, Y_TIER_IMPERIAL),
       );
       continue;
     }
 
     if (r.id === "R11-W") {
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[-2.4, 0, -14.5], [-13.5, 0, -14.5]], r.width, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[-13.45, 0, -14.5], [-14.3, 0, -14.5]], 3.9, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-2.7, 0, -14.5], [-13.5, 0, -14.5]], r.width, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-13.5, 0, -14.5], [-14.3, 0, -14.5]], 3.9, Y_TIER_FLAGSTONE),
       );
       continue;
     }
 
     if (r.id === "R11-E") {
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[2.4, 0, -14.5], [11.5, 0, -14.5]], r.width, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[11.45, 0, -14.5], [12.3, 0, -14.5]], 3.9, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[2.7, 0, -14.5], [11.5, 0, -14.5]], r.width, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[11.5, 0, -14.5], [12.3, 0, -14.5]], 3.9, Y_TIER_FLAGSTONE),
       );
       continue;
     }
@@ -438,7 +446,7 @@ export function buildV74RoadNetwork(
     if (r.id === "R12-LP") {
       bluestoneEWGeos.push(
         buildContinuousRibbonGeometry(
-          [[10.52, 0, -32.0], [16.5, 0, -32.0], [16.5, 0, -29.5]],
+          [[11.62, 0, -32.0], [16.5, 0, -32.0], [16.5, 0, -29.5]],
           r.width,
           Y_TIER_BLUESTONE_EW,
         ),
@@ -451,11 +459,11 @@ export function buildV74RoadNetwork(
       continue;
     }
 
-    // Visual overlap elimination for collinear / branching shared segments (Zero Z-fighting!)
+    // Visual overlap elimination for loop / branch junctions (zero Z-fighting!)
     if (r.id === "R06-LoopW") {
       bluestoneNSGeos.push(
         buildContinuousRibbonGeometry(
-          [[-5.5, 0, 36.5], [-5.5, 0, 40.6], [-12.9, 0, 40.6], [-12.9, 0, 36.5]],
+          [[-5.5, 0, 37.6], [-5.5, 0, 40.6], [-12.9, 0, 40.6], [-12.9, 0, 37.6]],
           r.width,
           Y_TIER_BLUESTONE_NS,
         ),
@@ -465,7 +473,7 @@ export function buildV74RoadNetwork(
     if (r.id === "R06-LoopE") {
       bluestoneNSGeos.push(
         buildContinuousRibbonGeometry(
-          [[5.5, 0, 36.5], [5.5, 0, 40.6], [12.9, 0, 40.6], [12.9, 0, 36.5]],
+          [[5.5, 0, 37.6], [5.5, 0, 40.6], [12.9, 0, 40.6], [12.9, 0, 37.6]],
           r.width,
           Y_TIER_BLUESTONE_NS,
         ),
@@ -474,37 +482,22 @@ export function buildV74RoadNetwork(
     }
     if (r.id === "R10-MW") {
       cloisterGeos.push(
-        buildContinuousRibbonGeometry([[-7.6, 0, 14.5], [-7.6, 0, -5.2]], r.width, Y_TIER_CLOISTER),
-        // Flush spur bridging 12cm gap to #06 stair (outer X=-9.02, width+cheeks=3.28)
-        buildContinuousRibbonGeometry([[-7.6, 0, 3.0], [-9.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
+        buildContinuousRibbonGeometry([[-7.6, 0, 13.4], [-7.6, 0, -4.1]], r.width, Y_TIER_CLOISTER),
+        buildContinuousRibbonGeometry([[-8.6, 0, 3.0], [-9.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
       );
       continue;
     }
     if (r.id === "R10-ME") {
       cloisterGeos.push(
-        buildContinuousRibbonGeometry([[6.7, 0, 14.5], [6.7, 0, -5.2]], r.width, Y_TIER_CLOISTER),
-        // Flush spur bridging 12cm gap to #07 stair (outer X=+8.02, width+cheeks=3.28)
-        buildContinuousRibbonGeometry([[6.7, 0, 3.0], [8.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
-      );
-      continue;
-    }
-    if (r.id === "R03-W" || r.id === "R03-E") {
-      const sign = r.id === "R03-W" ? -1 : 1;
-      const pts: Array<[number, number, number]> = [
-        [0, 0, 59.7],
-        [sign * 5.1, 0, 58.5],
-        [sign * 5.1, 0, 54.5],
-        [0, 0, 53.3],
-      ];
-      bluestoneNSGeos.push(
-        buildContinuousRibbonGeometry(pts, r.width, sign < 0 ? 0.023 : 0.025),
+        buildContinuousRibbonGeometry([[6.7, 0, 13.4], [6.7, 0, -4.1]], r.width, Y_TIER_CLOISTER),
+        buildContinuousRibbonGeometry([[7.7, 0, 3.0], [8.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
       );
       continue;
     }
     if (r.id === "R03-WS" || r.id === "R03-ES") {
       const sign = r.id === "R03-WS" ? -1 : 1;
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[sign * 5.1, 0, 56.5], [sign * 8.31, 0, 56.5]], 2.44, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[sign * 1.8, 0, 56.5], [sign * 8.31, 0, 56.5]], 2.44, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -514,13 +507,13 @@ export function buildV74RoadNetwork(
     }
     if (r.id === "R16-W") {
       bluestoneNSGeos.push(
-        buildContinuousRibbonGeometry([[-12.0, 1.2, -43.5], [-12.0, 1.2, -55.0], [-1.64, 1.2, -55.0]], r.width, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[-12.0, 1.2, -44.54], [-12.0, 1.2, -55.0], [-1.64, 1.2, -55.0]], r.width, Y_TIER_BLUESTONE_NS),
       );
       continue;
     }
     if (r.id === "R16-E") {
       bluestoneNSGeos.push(
-        buildContinuousRibbonGeometry([[11.5, 1.2, -43.5], [11.5, 1.2, -55.0], [1.64, 1.2, -55.0]], r.width, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[11.5, 1.2, -44.54], [11.5, 1.2, -55.0], [1.64, 1.2, -55.0]], r.width, Y_TIER_BLUESTONE_NS),
       );
       continue;
     }
@@ -531,8 +524,7 @@ export function buildV74RoadNetwork(
           2.08,
           Y_TIER_BLUESTONE_EW,
         ),
-        // Flush 3.28m threshold pad matching #22 stair + cheeks at X=-15.72
-        buildContinuousRibbonGeometry([[-14.75, 1.2, -43.5], [-15.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-14.8, 1.2, -43.5], [-15.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -543,45 +535,69 @@ export function buildV74RoadNetwork(
           2.08,
           Y_TIER_BLUESTONE_EW,
         ),
-        // Flush 3.28m threshold pad matching #21 stair + cheeks at X=+13.72
-        buildContinuousRibbonGeometry([[12.85, 1.2, -43.5], [13.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[12.9, 1.2, -43.5], [13.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R06-W") {
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 36.5], [-5.5, 0, 36.5], [-5.5, 0, 32.4], [-12.9, 0, 32.4], [-12.9, 0, 36.5], [-21.4, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
-        // Flush 3.48m threshold pad matching #14 stair + cheeks at X=-22.72
-        buildContinuousRibbonGeometry([[-21.35, 0, 36.5], [-22.78, 0, 36.5]], 3.48, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-1.8, 0, 36.5], [-5.5, 0, 36.5], [-5.5, 0, 32.4], [-12.9, 0, 32.4], [-12.9, 0, 36.5], [-21.4, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-21.4, 0, 36.5], [-22.78, 0, 36.5]], 3.48, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R06-E") {
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[1.3, 0, 36.5], [5.5, 0, 36.5], [5.5, 0, 32.4], [12.9, 0, 32.4], [12.9, 0, 36.5], [20.1, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
-        // Flush 3.08m threshold pad matching #17 stair + cheeks at X=+21.12
-        buildContinuousRibbonGeometry([[20.05, 0, 36.5], [21.18, 0, 36.5]], 3.08, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[1.8, 0, 36.5], [5.5, 0, 36.5], [5.5, 0, 32.4], [12.9, 0, 32.4], [12.9, 0, 36.5], [20.1, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.1, 0, 36.5], [21.18, 0, 36.5]], 3.08, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R10-W") {
       bluestoneNSGeos.push(
-        buildContinuousRibbonGeometry([[-20.8, 0, 36.5], [-20.8, 0, 20.0], [-20.8, 0, 3.0], [-20.8, 0, -5.2]], r.width, Y_TIER_BLUESTONE_NS),
-        buildContinuousRibbonGeometry([[-11.5, 0, -5.2], [-11.5, 0, -14.5]], r.width, Y_TIER_BLUESTONE_NS),
-        // Flush threshold spurs closing 22cm-42cm gaps to #13 (X=-22.92) and #08 (X=-22.72)
-        buildContinuousRibbonGeometry([[-20.8, 0, 20.0], [-22.98, 0, 20.0]], 3.28, Y_TIER_BLUESTONE_NS),
-        buildContinuousRibbonGeometry([[-20.8, 0, 3.0], [-22.78, 0, 3.0]], 3.48, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[-20.8, 0, 35.4], [-20.8, 0, 20.0], [-20.8, 0, 3.0], [-20.8, 0, -5.2]], r.width, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[-11.5, 0, -6.3], [-11.5, 0, -13.4]], r.width, Y_TIER_BLUESTONE_NS),
+      );
+      bluestoneEWGeos.push(
+        buildContinuousRibbonGeometry([[-21.9, 0, 20.0], [-22.98, 0, 20.0]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-21.9, 0, 3.0], [-22.78, 0, 3.0]], 3.48, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R10-E") {
       bluestoneNSGeos.push(
-        buildContinuousRibbonGeometry([[19.2, 0, 36.5], [19.2, 0, 20.0], [19.2, 0, 3.0], [19.2, 0, -5.2]], r.width, Y_TIER_BLUESTONE_NS),
-        buildContinuousRibbonGeometry([[10.52, 0, -5.2], [10.52, 0, -14.5]], r.width, Y_TIER_BLUESTONE_NS),
-        // Flush threshold spurs closing 22cm-42cm gaps to #16 (X=+20.82) and #15 (X=+21.02)
-        buildContinuousRibbonGeometry([[19.2, 0, 20.0], [20.88, 0, 20.0]], 3.48, Y_TIER_BLUESTONE_NS),
-        buildContinuousRibbonGeometry([[19.2, 0, 3.0], [21.08, 0, 3.0]], 3.28, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[19.2, 0, 35.4], [19.2, 0, 20.0], [19.2, 0, 3.0], [19.2, 0, -5.2]], r.width, Y_TIER_BLUESTONE_NS),
+        buildContinuousRibbonGeometry([[10.52, 0, -6.3], [10.52, 0, -13.4]], r.width, Y_TIER_BLUESTONE_NS),
       );
+      bluestoneEWGeos.push(
+        buildContinuousRibbonGeometry([[20.3, 0, 20.0], [20.88, 0, 20.0]], 3.48, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.3, 0, 3.0], [21.08, 0, 3.0]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.3, 0, 12.0], [34.5, 0, 12.0]], 2.8, Y_TIER_BLUESTONE_EW),
+      );
+      continue;
+    }
+    if (r.id === "R23-MEDITATION") {
+      flagstoneGeos.push(
+        buildContinuousRibbonGeometry([[34.5, 0, 12.0], [37.8, 0, 12.0]], 2.8, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[39.8, 0.6, 12.0], [40.15, 0.6, 12.0]], 2.8, 0.0),
+      );
+      const r23Built = buildUnifiedStairFlight({
+        id: "R23-MEDITATION-stairs",
+        label: "东禅门至静修院石阶",
+        start: [37.8, 0.0, 12.0],
+        end: [39.8, 0.6, 12.0],
+        width: 2.8,
+        stepCount: 4,
+        topBias: 0.0,
+        withCheeks: true,
+        cheekWidth: 0.24,
+        cheekAboveTread: 0.14,
+        skirtDepth: 0.4,
+        withEndPiers: false,
+      });
+      stairTreadGeos.push(...r23Built.treadGeos);
+      stairRiserGeos.push(...r23Built.riserGeos);
+      stairCheekGeos.push(...r23Built.cheekGeos, ...r23Built.pierGeos);
       continue;
     }
     if (r.id === "R22") {
@@ -611,11 +627,13 @@ export function buildV74RoadNetwork(
     [-1.92, 3.12, -64.05],
     [1.92, 3.12, -64.05],
     [-3.45, 7.202, -98.2],
-    [16.35, 11.246, -116.0],
-    [-16.35, 16.542, -138.0],
-    [12.35, 20.63, -156.0],
-    [-12.15, 24.0, -172.65],
-    [-7.85, 24.0, -172.65],
+    [20.6, 11.722, -118.0],
+    [-20.6, 17.654, -138.0],
+    [20.6, 23.586, -158.0],
+    [-20.6, 29.222, -176.0],
+    [16.6, 34.162, -191.0],
+    [-10.65, 38.0, -205.55],
+    [-5.35, 38.0, -205.55],
     [-16.2, 6.601, -91.75],
   ];
   for (const [lx, ly, lz] of mountainLanternPositions) {

@@ -1,0 +1,998 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+export type V74TreeLodTierGeos = {
+  trunk0: THREE.BufferGeometry;
+  crown0: THREE.BufferGeometry;
+  trunk1: THREE.BufferGeometry;
+  crown1: THREE.BufferGeometry;
+  trunk2: THREE.BufferGeometry;
+  crown2: THREE.BufferGeometry;
+};
+
+export type V74TreeInstanceSpec = {
+  x: number;
+  y: number;
+  z: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  tint: number;
+};
+
+export type V74TreeLodSpeciesHandle = {
+  group: THREE.Group;
+  update: (camX: number, camY: number, camZ: number, lodEnabled: boolean) => void;
+  getCounts: () => { lod0: number; lod1: number; lod2: number };
+};
+
+function hashSeed(i: number, j: number): number {
+  let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+export function mergeTreeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const norm = geos.map((g) => {
+    const c = g.index ? g.toNonIndexed() : g.clone();
+    if (!c.attributes.normal) c.computeVertexNormals();
+    const count = c.attributes.position.count;
+    if (!c.attributes.uv) {
+      c.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    if (!c.attributes.uv1) {
+      c.setAttribute(
+        "uv1",
+        new THREE.BufferAttribute(new Float32Array(c.attributes.uv.array as Float32Array), 2),
+      );
+    }
+    for (const k of Object.keys(c.attributes)) {
+      if (k !== "position" && k !== "normal" && k !== "uv" && k !== "uv1") {
+        c.deleteAttribute(k);
+      }
+    }
+    return c;
+  });
+  const m = mergeGeometries(norm, false);
+  for (const g of geos) g.dispose();
+  for (const g of norm) g.dispose();
+  if (!m) {
+    throw new Error("v74TreePrototypes mergeTreeGeometries failed");
+  }
+  return m;
+}
+
+/**
+ * Builds a single bowed / arched botanical sprig quad (2x2 subdivided slightly domed card)
+ * so foliage cards catch sunlight from multiple angles without looking like flat cardboard.
+ */
+function makeArchedSprigQuad(
+  w: number,
+  h: number,
+  droop: number,
+): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(w, h, 2, 2);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const nx = px / (w * 0.5 || 1);
+    const ny = py / (h * 0.5 || 1);
+    const radial = Math.min(1, nx * nx * 0.65 + ny * ny * 0.65);
+    pos.setZ(i, -radial * droop);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Creates a volumetric 3D foliage bough cluster out of intersecting angled sprig cards
+ * (one tilted canopy disc + crossed vertical/oblique planes) so crowns look lush from every camera angle.
+ */
+function makeSprigCluster(
+  cx: number,
+  cy: number,
+  cz: number,
+  radiusXZ: number,
+  heightY: number,
+  yaw: number,
+  droop = 0.22,
+  dense = true,
+): THREE.BufferGeometry[] {
+  const cards: THREE.BufferGeometry[] = [];
+
+  // 1. Horizontal/slightly tilted bough plane
+  const flat = makeArchedSprigQuad(radiusXZ * 2.05, radiusXZ * 1.95, radiusXZ * droop);
+  flat.rotateX(-Math.PI * 0.5 + 0.08);
+  flat.rotateY(yaw);
+  flat.translate(cx, cy + heightY * 0.08, cz);
+  cards.push(flat);
+
+  // 2. Crossed vertical/oblique planes for full 3D silhouette
+  const tilts = dense ? [0, Math.PI / 3, (Math.PI * 2) / 3] : [0, Math.PI * 0.5];
+  for (let i = 0; i < tilts.length; i++) {
+    const c = makeArchedSprigQuad(radiusXZ * 1.85, heightY * 1.65, radiusXZ * droop * 0.7);
+    c.rotateX((i % 2 === 0 ? 1 : -1) * 0.18);
+    c.rotateY(yaw + tilts[i]);
+    c.translate(cx, cy, cz);
+    cards.push(c);
+  }
+
+  return cards;
+}
+
+/**
+ * Generates crisp procedural 512x512 alpha-cutout botanical foliage textures
+ * (pine needles, fir sprays, cypress scale fans, ginkgo fan leaves, bamboo leaves, and forest ferns).
+ */
+export function createV74FoliageTextureSet(
+  maxAnisotropy: number,
+  ownedTextures: THREE.Texture[],
+): {
+  pineNeedle: THREE.CanvasTexture;
+  firSprig: THREE.CanvasTexture;
+  cypressFan: THREE.CanvasTexture;
+  ginkgoLeaf: THREE.CanvasTexture;
+  bambooLeaf: THREE.CanvasTexture;
+  shrubFern: THREE.CanvasTexture;
+  ginkgoBark: THREE.CanvasTexture;
+} {
+  const wrapTex = (canvas: HTMLCanvasElement, repeat = false) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, maxAnisotropy);
+    tex.needsUpdate = true;
+    ownedTextures.push(tex);
+    return tex;
+  };
+
+  // 1. Pine Needle Fascicle Bough (针叶苍松枝簇)
+  const makePineTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    // Woody radiating twigs from center
+    ctx.strokeStyle = "#4d3826";
+    ctx.lineCap = "round";
+    for (let b = 0; b < 9; b++) {
+      const ang = (b / 9) * Math.PI * 2 + (hashSeed(b, 3) - 0.5) * 0.3;
+      const len = 135 + hashSeed(b, 9) * 55;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(ang) * len, 256 + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    // Radiating needle tufts in layered depth (dark inner -> sunlit emerald tips)
+    for (let i = 0; i < 420; i++) {
+      const rNorm = Math.pow(hashSeed(i, 17), 0.72);
+      const ang = hashSeed(i, 31) * Math.PI * 2;
+      const dist = 26 + rNorm * 165;
+      const bx = 256 + Math.cos(ang) * dist;
+      const by = 256 + Math.sin(ang) * dist;
+
+      const shade = hashSeed(i, 53);
+      const rCol = Math.round(132 + shade * 68 + rNorm * 28);
+      const gCol = Math.round(170 + shade * 55 + rNorm * 25);
+      const bCol = Math.round(118 + shade * 42);
+      ctx.strokeStyle = `rgb(${rCol},${gCol},${bCol})`;
+      ctx.lineWidth = 2.4;
+
+      const fanCount = 6;
+      for (let n = 0; n < fanCount; n++) {
+        const na = ang + (n - (fanCount - 1) * 0.5) * 0.24 + (hashSeed(i + n, 7) - 0.5) * 0.12;
+        const nLen = 28 + hashSeed(i, n + 11) * 26;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(na) * nLen, by + Math.sin(na) * nLen);
+        ctx.stroke();
+      }
+    }
+    return wrapTex(c);
+  };
+
+  // 2. Alpine Fir / Cryptomeria Feathery Spray (云杉/柳杉羽状枝条)
+  const makeFirTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    // 7 radiating feathery branchlets
+    for (let b = 0; b < 8; b++) {
+      const baseAng = (b / 8) * Math.PI * 2 + 0.2;
+      const bLen = 175 + hashSeed(b, 41) * 42;
+      ctx.strokeStyle = "#483628";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(baseAng) * bLen, 256 + Math.sin(baseAng) * bLen);
+      ctx.stroke();
+
+      for (let step = 0.14; step <= 1.0; step += 0.042) {
+        const sx = 256 + Math.cos(baseAng) * (bLen * step);
+        const sy = 256 + Math.sin(baseAng) * (bLen * step);
+        const sideW = (1 - step * 0.55) * 52;
+        for (const side of [-1, 1] as const) {
+          const nAng = baseAng + side * (0.65 + hashSeed(Math.round(step * 100), b) * 0.25);
+          const shade = hashSeed(Math.round(step * 90), b * 7 + (side > 0 ? 1 : 2));
+          ctx.strokeStyle = `rgb(${Math.round(115 + shade * 68)}, ${Math.round(168 + shade * 62)}, ${Math.round(122 + shade * 45)})`;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + Math.cos(nAng) * sideW, sy + Math.sin(nAng) * sideW);
+          ctx.stroke();
+        }
+      }
+    }
+    return wrapTex(c);
+  };
+
+  // 3. Ancient Cypress Lace Fan Sprig (古柏鳞叶云片)
+  const makeCypressTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    for (let i = 0; i < 320; i++) {
+      const rNorm = Math.pow(hashSeed(i, 61), 0.78);
+      const ang = hashSeed(i, 67) * Math.PI * 2;
+      const dist = 16 + rNorm * 180;
+      const px = 256 + Math.cos(ang) * dist;
+      const py = 256 + Math.sin(ang) * dist;
+      const shade = hashSeed(i, 73);
+      ctx.fillStyle = `rgb(${Math.round(126 + shade * 62)}, ${Math.round(176 + shade * 55)}, ${Math.round(132 + shade * 48)})`;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + (shade - 0.5) * 0.6);
+      const rw = 16 + shade * 14;
+      const rh = 7 + shade * 6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    return wrapTex(c);
+  };
+
+  // 4. Courtyard Ginkgo Fan-Leaf Cluster (银杏扇叶)
+  const makeGinkgoTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    // Slender stems
+    ctx.strokeStyle = "#6e5c3f";
+    ctx.lineWidth = 3;
+    for (let b = 0; b < 7; b++) {
+      const a = (b / 7) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(a) * 168, 256 + Math.sin(a) * 168);
+      ctx.stroke();
+    }
+
+    // Distinct bi-lobed ginkgo fan leaves
+    for (let i = 0; i < 165; i++) {
+      const rNorm = Math.pow(hashSeed(i, 81), 0.72);
+      const ang = hashSeed(i, 89) * Math.PI * 2;
+      const dist = 24 + rNorm * 176;
+      const px = 256 + Math.cos(ang) * dist;
+      const py = 256 + Math.sin(ang) * dist;
+      const shade = hashSeed(i, 97);
+      const size = 21 + shade * 15;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + Math.PI * 0.5 + (shade - 0.5) * 0.8);
+      ctx.fillStyle = `rgb(${Math.round(188 + shade * 60)}, ${Math.round(202 + shade * 46)}, ${Math.round(92 + shade * 55)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.55);
+      ctx.quadraticCurveTo(-size * 0.95, -size * 0.25, -size * 0.14, -size * 0.72);
+      ctx.lineTo(0, -size * 0.42);
+      ctx.lineTo(size * 0.14, -size * 0.72);
+      ctx.quadraticCurveTo(size * 0.95, -size * 0.25, 0, size * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    return wrapTex(c);
+  };
+
+  // 5. Bamboo Lance-Leaf Spray (翠竹修叶)
+  const makeBambooTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    for (let i = 0; i < 130; i++) {
+      const rNorm = Math.pow(hashSeed(i, 103), 0.76);
+      const ang = hashSeed(i, 109) * Math.PI * 2;
+      const dist = 16 + rNorm * 165;
+      const px = 256 + Math.cos(ang) * dist;
+      const py = 256 + Math.sin(ang) * dist;
+      const shade = hashSeed(i, 113);
+      const len = 36 + shade * 28;
+      const wid = 7 + shade * 4;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + 0.35 + (shade - 0.5) * 0.55);
+      ctx.fillStyle = `rgb(${Math.round(128 + shade * 58)}, ${Math.round(182 + shade * 56)}, ${Math.round(94 + shade * 42)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
+      ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+    return wrapTex(c);
+  };
+
+  // 6. Mountain Understory Fern & Broadleaf Shrub (山林蕨类灌木)
+  const makeShrubTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    for (let frond = 0; frond < 12; frond++) {
+      const ang = (frond / 12) * Math.PI * 2 + (hashSeed(frond, 127) - 0.5) * 0.25;
+      const fLen = 175 + hashSeed(frond, 131) * 45;
+      ctx.strokeStyle = "#4d6134";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(ang) * fLen, 256 + Math.sin(ang) * fLen);
+      ctx.stroke();
+
+      for (let t = 0.16; t <= 0.96; t += 0.065) {
+        const px = 256 + Math.cos(ang) * fLen * t;
+        const py = 256 + Math.sin(ang) * fLen * t;
+        const leafL = (1 - t * 0.62) * 44;
+        for (const side of [-1, 1] as const) {
+          const shade = hashSeed(Math.round(t * 100), frond * 3 + side);
+          ctx.fillStyle = `rgb(${Math.round(126 + shade * 64)}, ${Math.round(184 + shade * 52)}, ${Math.round(108 + shade * 44)})`;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(ang + side * 0.85);
+          ctx.beginPath();
+          ctx.ellipse(leafL * 0.5, 0, leafL * 0.5, 7.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+    return wrapTex(c);
+  };
+
+  // 7. Furrowed Silver-Grey Ginkgo Bark Texture
+  const makeGinkgoBarkTex = () => {
+    const s = 256;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#7a7367";
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 240; i++) {
+      const x = hashSeed(i, 151) * s;
+      const y = hashSeed(i, 157) * s;
+      const h = 24 + hashSeed(i, 163) * 55;
+      const shade = hashSeed(i, 167);
+      ctx.fillStyle = shade > 0.5 ? "rgba(155,148,136,0.34)" : "rgba(74,69,61,0.38)";
+      ctx.fillRect(x, y, 3 + shade * 4, h);
+    }
+    return wrapTex(c, true);
+  };
+
+  return {
+    pineNeedle: makePineTex(),
+    firSprig: makeFirTex(),
+    cypressFan: makeCypressTex(),
+    ginkgoLeaf: makeGinkgoTex(),
+    bambooLeaf: makeBambooTex(),
+    shrubFern: makeShrubTex(),
+    ginkgoBark: makeGinkgoBarkTex(),
+  };
+}
+
+/**
+ * Builds 3-tier LOD Trunk + Volumetric Alpha-Cutout Foliage Sprig Geometries
+ * for all mountain & courtyard tree species.
+ */
+export function buildAllTreeLodGeometries(): {
+  mountainPine: V74TreeLodTierGeos;
+  alpineFir: V74TreeLodTierGeos;
+  mountainCypress: V74TreeLodTierGeos;
+  dwarfPine: V74TreeLodTierGeos;
+  courtyardPine: V74TreeLodTierGeos;
+  courtyardCypress: V74TreeLodTierGeos;
+  courtyardGinkgo: V74TreeLodTierGeos;
+  bambooClump: V74TreeLodTierGeos;
+  understoryShrub: V74TreeLodTierGeos;
+} {
+  // 1. Towering Ancient Mountain Pine (18.6m base height)
+  const mountainPine = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.32, 0.56, 5.2, 8).rotateZ(0.04).translate(0.08, 2.6, 0),
+      new THREE.CylinderGeometry(0.22, 0.33, 5.6, 8).rotateZ(-0.07).translate(-0.02, 7.8, 0.05),
+      new THREE.CylinderGeometry(0.14, 0.22, 5.4, 7).rotateZ(0.05).translate(0.04, 12.9, -0.04),
+      new THREE.CylinderGeometry(0.14, 0.26, 1.8, 6).rotateZ(0.45).translate(-0.36, 0.75, 0.14),
+      new THREE.CylinderGeometry(0.14, 0.26, 1.8, 6).rotateZ(-0.42).translate(0.38, 0.75, -0.14),
+      new THREE.CylinderGeometry(0.08, 0.15, 4.4, 6).rotateZ(0.95).translate(-1.85, 10.6, 0.25),
+      new THREE.CylinderGeometry(0.08, 0.15, 4.6, 6).rotateZ(-0.92).translate(1.95, 12.2, -0.22),
+      new THREE.CylinderGeometry(0.07, 0.13, 3.8, 6).rotateX(0.88).translate(0.25, 14.0, 1.65),
+      new THREE.CylinderGeometry(0.07, 0.13, 3.6, 6).rotateX(-0.9).translate(-0.22, 14.8, -1.55),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.22, 0.52, 10.2, 6).translate(0, 5.1, 0),
+      new THREE.CylinderGeometry(0.12, 0.22, 5.8, 5).translate(0.04, 12.6, 0),
+      new THREE.CylinderGeometry(0.08, 0.14, 4.1, 5).rotateZ(0.95).translate(-1.8, 10.8, 0.2),
+      new THREE.CylinderGeometry(0.08, 0.14, 4.2, 5).rotateZ(-0.92).translate(1.85, 12.2, -0.2),
+    ]);
+    const trunk2 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.16, 0.48, 15.2, 5).translate(0, 7.6, 0),
+    ]);
+
+    const pads: Array<[number, number, number, number, number]> = [
+      [-3.1, 11.4, 0.4, 2.75, 1.35],
+      [3.2, 13.0, -0.35, 2.85, 1.4],
+      [0.35, 14.8, 2.65, 2.55, 1.25],
+      [-0.3, 15.5, -2.55, 2.45, 1.2],
+      [-1.4, 15.8, 0.55, 2.6, 1.3],
+      [1.45, 16.4, -0.4, 2.65, 1.3],
+      [0.0, 17.5, 0.0, 3.05, 1.45],
+      [-0.65, 18.0, -0.5, 2.15, 1.1],
+      [0.55, 18.2, 0.45, 2.05, 1.05],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    pads.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 0.82, 0.16, true));
+      if (idx < 7) {
+        c1.push(...makeSprigCluster(px, py, pz, r * 1.08, h * 1.08, idx * 0.9, 0.12, false));
+      }
+    });
+    const c2 = [
+      ...makeSprigCluster(0, 14.8, 0, 5.2, 4.4, 0.4, 0.06, false),
+    ];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 2. Towering Alpine Fir / Cryptomeria (19.8m base height)
+  const alpineFir = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.26, 0.52, 8.6, 8).translate(0, 4.3, 0),
+      new THREE.CylinderGeometry(0.11, 0.26, 9.2, 7).translate(0, 13.1, 0),
+      new THREE.CylinderGeometry(0.12, 0.24, 1.9, 6).rotateZ(0.38).translate(-0.32, 0.78, 0.1),
+      new THREE.CylinderGeometry(0.12, 0.24, 1.9, 6).rotateX(-0.38).translate(0.1, 0.78, -0.32),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.12, 0.5, 17.5, 6).translate(0, 8.75, 0),
+    ]);
+    const trunk2 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.11, 0.46, 17.0, 5).translate(0, 8.5, 0),
+    ]);
+
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    for (let tier = 0; tier < 9; tier++) {
+      const t = tier / 8;
+      const tierY = 6.2 + tier * 1.48;
+      const rad = THREE.MathUtils.lerp(3.15, 0.85, Math.pow(t, 0.86));
+      if (tier >= 7) {
+        c0.push(...makeSprigCluster(0, tierY + 0.35, 0, rad * 1.15, 1.6, tier * 0.7, 0.2, true));
+      } else {
+        for (let b = 0; b < 4; b++) {
+          const ang = (b / 4) * Math.PI * 2 + tier * 0.55;
+          c0.push(
+            ...makeSprigCluster(
+              Math.cos(ang) * rad * 0.48,
+              tierY,
+              Math.sin(ang) * rad * 0.48,
+              rad * 0.68,
+              1.15,
+              ang,
+              0.24,
+              false,
+            ),
+          );
+        }
+      }
+      if (tier % 2 === 0) {
+        c1.push(...makeSprigCluster(0, tierY, 0, rad * 1.08, 1.85, tier * 0.6, 0.16, false));
+      }
+    }
+    const c2 = [
+      ...makeSprigCluster(0, 12.2, 0, 3.2, 11.8, 0.2, 0.08, false),
+    ];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 3. Ancient Mountain Cypress (17.2m base height)
+  const mountainCypress = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.24, 0.48, 7.6, 8).translate(0, 3.8, 0),
+      new THREE.CylinderGeometry(0.12, 0.24, 7.2, 7).rotateZ(0.12).translate(-0.42, 10.6, 0.08),
+      new THREE.CylinderGeometry(0.1, 0.2, 6.2, 7).rotateZ(-0.22).translate(0.68, 9.8, -0.14),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.14, 0.45, 14.2, 6).translate(0, 7.1, 0),
+    ]);
+    const trunk2 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.12, 0.42, 13.8, 5).translate(0, 6.9, 0),
+    ]);
+
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    for (let tier = 0; tier < 7; tier++) {
+      const r = 2.55 - tier * 0.24;
+      const px = tier % 2 === 0 ? -0.25 : 0.35;
+      const py = 6.2 + tier * 1.52;
+      const pz = tier % 3 === 0 ? 0.2 : -0.18;
+      c0.push(...makeSprigCluster(px, py, pz, r, 1.85, tier * 0.85, 0.18, true));
+      if (tier % 2 === 0) {
+        c1.push(...makeSprigCluster(px, py, pz, r * 1.1, 2.2, tier * 0.85, 0.14, false));
+      }
+    }
+    const c2 = [
+      ...makeSprigCluster(0, 11.2, 0, 2.8, 9.8, 0.4, 0.08, false),
+    ];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 4. Subalpine Dwarf Krummholz Pine (3.4m base height)
+  const dwarfPine = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.08, 0.17, 1.65, 6).rotateZ(0.28).translate(-0.2, 0.8, 0),
+      new THREE.CylinderGeometry(0.05, 0.09, 1.35, 6).rotateZ(-0.45).translate(0.28, 1.65, 0.08),
+    ]);
+    const trunk1 = trunk0.clone();
+    const trunk2 = new THREE.CylinderGeometry(0.07, 0.15, 2.0, 5).translate(0, 1.0, 0);
+    const c0 = [
+      ...makeSprigCluster(-0.35, 2.05, 0, 1.15, 0.72, 0.2, 0.18, true),
+      ...makeSprigCluster(0.55, 2.35, 0.14, 0.98, 0.65, 1.3, 0.18, true),
+      ...makeSprigCluster(0.05, 2.75, -0.12, 0.88, 0.65, 2.1, 0.18, true),
+    ];
+    const c1 = [
+      ...makeSprigCluster(0.1, 2.25, 0.05, 1.45, 0.95, 0.5, 0.14, false),
+    ];
+    const c2 = [
+      ...makeSprigCluster(0.05, 2.2, 0, 1.5, 1.1, 0.5, 0.06, false),
+    ];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 5. Courtyard Welcoming Pine (迎客松, ~5.5m base height)
+  const courtyardPine = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.14, 0.23, 2.2, 7).rotateZ(0.1).translate(0.1, 1.1, 0),
+      new THREE.CylinderGeometry(0.09, 0.14, 1.9, 7).rotateZ(-0.18).translate(0.02, 2.9, 0.04),
+      new THREE.CylinderGeometry(0.05, 0.08, 1.35, 6).rotateZ(0.82).translate(-0.55, 2.85, 0.08),
+      new THREE.CylinderGeometry(0.045, 0.075, 1.25, 6).rotateZ(-0.76).translate(0.55, 3.25, -0.1),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.11, 0.22, 3.6, 6).translate(0, 1.8, 0),
+    ]);
+    const trunk2 = new THREE.CylinderGeometry(0.1, 0.2, 3.5, 5).translate(0, 1.75, 0);
+    const pads: Array<[number, number, number, number, number]> = [
+      [-0.95, 3.2, 0.18, 1.28, 0.7],
+      [0.92, 3.65, -0.16, 1.34, 0.75],
+      [0.05, 4.35, 0.05, 1.62, 0.85],
+      [-0.38, 4.9, -0.25, 1.08, 0.65],
+      [0.32, 5.15, 0.22, 1.05, 0.62],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    pads.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 0.9, 0.16, true));
+      if (idx < 3) c1.push(...makeSprigCluster(px, py, pz, r * 1.1, h * 1.1, idx * 0.9, 0.12, false));
+    });
+    const c2 = [...makeSprigCluster(0, 4.1, 0, 2.1, 2.0, 0.3, 0.06, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 6. Courtyard Tall Cypress (苍翠古柏, ~6.4m base height)
+  const courtyardCypress = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.11, 0.22, 4.2, 7).translate(0, 2.1, 0),
+      new THREE.CylinderGeometry(0.06, 0.1, 1.4, 6).rotateZ(0.28).translate(-0.22, 4.2, 0.08),
+    ]);
+    const trunk1 = new THREE.CylinderGeometry(0.1, 0.21, 4.2, 6).translate(0, 2.1, 0);
+    const trunk2 = new THREE.CylinderGeometry(0.09, 0.19, 4.0, 5).translate(0, 2.0, 0);
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    for (let tier = 0; tier < 5; tier++) {
+      const r = 1.32 - tier * 0.18;
+      const py = 2.4 + tier * 0.88;
+      c0.push(...makeSprigCluster(0, py, 0, r, 1.1, tier * 0.7, 0.18, true));
+      if (tier % 2 === 0) c1.push(...makeSprigCluster(0, py, 0, r * 1.1, 1.35, tier * 0.7, 0.12, false));
+    }
+    const c2 = [...makeSprigCluster(0, 4.1, 0, 1.5, 4.0, 0.4, 0.06, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 7. Courtyard Ginkgo (金叶银杏, ~5.3m base height)
+  const courtyardGinkgo = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.12, 0.2, 2.4, 7).translate(0, 1.2, 0),
+      new THREE.CylinderGeometry(0.055, 0.085, 1.35, 6).rotateZ(0.45).translate(-0.35, 2.65, 0.1),
+      new THREE.CylinderGeometry(0.055, 0.085, 1.35, 6).rotateZ(-0.42).translate(0.35, 2.65, -0.1),
+      new THREE.CylinderGeometry(0.045, 0.075, 1.2, 6).rotateX(0.4).translate(0.05, 2.7, 0.35),
+    ]);
+    const trunk1 = new THREE.CylinderGeometry(0.1, 0.19, 2.8, 6).translate(0, 1.4, 0);
+    const trunk2 = new THREE.CylinderGeometry(0.09, 0.18, 2.7, 5).translate(0, 1.35, 0);
+    const lobes: Array<[number, number, number, number, number]> = [
+      [0, 3.85, 0, 1.42, 1.25],
+      [-0.82, 3.35, 0.35, 1.12, 0.98],
+      [0.78, 3.45, -0.3, 1.15, 1.02],
+      [0.15, 3.35, 0.82, 1.05, 0.95],
+      [-0.2, 4.45, -0.18, 1.02, 0.92],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    lobes.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 1.1, 0.16, true));
+      if (idx < 3) c1.push(...makeSprigCluster(px, py, pz, r * 1.15, h * 1.15, idx * 1.1, 0.12, false));
+    });
+    const c2 = [...makeSprigCluster(0, 3.7, 0, 2.0, 2.2, 0.5, 0.06, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 8. East Bamboo Clump (翠竹丛, ~5.3m base height)
+  const bambooClump = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.036, 0.052, 5.2, 6).translate(0, 2.6, 0),
+      new THREE.CylinderGeometry(0.032, 0.048, 4.8, 6).rotateZ(0.06).translate(-0.14, 2.4, 0.1),
+      new THREE.CylinderGeometry(0.03, 0.044, 4.5, 6).rotateX(-0.06).translate(0.12, 2.25, -0.12),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.034, 0.05, 5.0, 5).translate(0, 2.5, 0),
+      new THREE.CylinderGeometry(0.03, 0.045, 4.5, 5).rotateZ(0.06).translate(-0.12, 2.25, 0.1),
+    ]);
+    const trunk2 = new THREE.CylinderGeometry(0.04, 0.055, 4.8, 4).translate(0, 2.4, 0);
+    const c0 = [
+      ...makeSprigCluster(0, 4.85, 0, 0.92, 0.72, 0.2, 0.18, true),
+      ...makeSprigCluster(-0.24, 4.35, 0.18, 0.82, 0.68, 1.1, 0.18, false),
+      ...makeSprigCluster(0.24, 3.95, -0.18, 0.78, 0.65, 2.2, 0.18, false),
+      ...makeSprigCluster(0.08, 3.45, 0.2, 0.7, 0.6, 3.1, 0.18, false),
+    ];
+    const c1 = [
+      ...makeSprigCluster(0, 4.4, 0, 1.05, 1.3, 0.5, 0.12, false),
+    ];
+    const c2 = [
+      ...makeSprigCluster(0, 4.3, 0, 1.1, 1.4, 0.5, 0.06, false),
+    ];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 9. Understory Forest Ferns & Shrubs
+  const understoryShrub = (() => {
+    const trunk0 = new THREE.CylinderGeometry(0.04, 0.06, 0.22, 5).translate(0, 0.11, 0);
+    const trunk1 = trunk0.clone();
+    const trunk2 = trunk0.clone();
+    const c0 = [
+      ...makeSprigCluster(0, 0.42, 0, 0.78, 0.55, 0.4, 0.28, true),
+      ...makeSprigCluster(0.26, 0.34, -0.16, 0.58, 0.45, 1.6, 0.25, false),
+    ];
+    const c1 = [...makeSprigCluster(0, 0.38, 0, 0.82, 0.55, 0.4, 0.2, false)];
+    const c2 = [...makeSprigCluster(0, 0.36, 0, 0.82, 0.52, 0.4, 0.1, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  return {
+    mountainPine,
+    alpineFir,
+    mountainCypress,
+    dwarfPine,
+    courtyardPine,
+    courtyardCypress,
+    courtyardGinkgo,
+    bambooClump,
+    understoryShrub,
+  };
+}
+
+/**
+ * Instanced 3-Tier Distance LOD Manager (`near <= 48m`, `mid 48..125m`, `far > 125m`)
+ * using zero-GC prepacked Float32Array matrix/color buffers so hundreds of realistic trees
+ * render with minimal draw calls and dynamic shadow-casting cutoff.
+ */
+export function createV74TreeLodSpecies(
+  items: V74TreeInstanceSpec[],
+  geos: V74TreeLodTierGeos,
+  trunkMat: THREE.Material,
+  crownMat: THREE.Material,
+  crownDepthMat: THREE.Material,
+  colorFn: (item: V74TreeInstanceSpec, target: THREE.Color) => void,
+  namePrefix: string,
+  castShadow: boolean,
+  disposables: THREE.BufferGeometry[],
+): V74TreeLodSpeciesHandle {
+  disposables.push(
+    geos.trunk0,
+    geos.crown0,
+    geos.trunk1,
+    geos.crown1,
+    geos.trunk2,
+    geos.crown2,
+  );
+
+  const group = new THREE.Group();
+  group.name = `${namePrefix}-lod-group`;
+  const count = items.length;
+  if (count === 0) {
+    return {
+      group,
+      update: () => {},
+      getCounts: () => ({ lod0: 0, lod1: 0, lod2: 0 }),
+    };
+  }
+
+  const packedMatrices = new Float32Array(count * 16);
+  const packedColors = new Float32Array(count * 3);
+  const posXYZ = new Float32Array(count * 3);
+
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const it = items[i];
+    dummy.position.set(it.x, it.y, it.z);
+    dummy.rotation.set(it.rotX, it.rotY, it.rotZ);
+    dummy.scale.set(it.scaleX, it.scaleY, it.scaleZ);
+    dummy.updateMatrix();
+    packedMatrices.set(dummy.matrix.elements, i * 16);
+    posXYZ[i * 3] = it.x;
+    posXYZ[i * 3 + 1] = it.y;
+    posXYZ[i * 3 + 2] = it.z;
+
+    colorFn(it, col);
+    packedColors[i * 3] = col.r;
+    packedColors[i * 3 + 1] = col.g;
+    packedColors[i * 3 + 2] = col.b;
+  }
+
+  const makeTierPair = (
+    tGeo: THREE.BufferGeometry,
+    cGeo: THREE.BufferGeometry,
+    tier: 0 | 1 | 2,
+    tierCastShadow: boolean,
+  ) => {
+    const tInst = new THREE.InstancedMesh(tGeo, trunkMat, count);
+    tInst.name = `${namePrefix}-lod${tier}-trunks`;
+    tInst.castShadow = tierCastShadow;
+    tInst.receiveShadow = true;
+    tInst.frustumCulled = false;
+    tInst.count = 0;
+
+    const cInst = new THREE.InstancedMesh(cGeo, crownMat, count);
+    cInst.name = `${namePrefix}-lod${tier}-crowns`;
+    cInst.castShadow = tierCastShadow;
+    cInst.receiveShadow = true;
+    cInst.frustumCulled = false;
+    cInst.customDepthMaterial = crownDepthMat;
+    cInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    cInst.count = 0;
+
+    group.add(tInst, cInst);
+    return { tInst, cInst };
+  };
+
+  const b0 = makeTierPair(geos.trunk0, geos.crown0, 0, castShadow);
+  const b1 = makeTierPair(geos.trunk1, geos.crown1, 1, castShadow);
+  const b2 = makeTierPair(geos.trunk2, geos.crown2, 2, false);
+
+  let initialized = false;
+  let lastLodEnabled = true;
+  let lastCamX = Infinity;
+  let lastCamY = Infinity;
+  let lastCamZ = Infinity;
+  let c0 = 0;
+  let c1 = 0;
+  let c2 = 0;
+
+  const update = (camX: number, camY: number, camZ: number, lodEnabled: boolean) => {
+    const dxCam = camX - lastCamX;
+    const dyCam = camY - lastCamY;
+    const dzCam = camZ - lastCamZ;
+    const camMovedSq = dxCam * dxCam + dyCam * dyCam + dzCam * dzCam;
+
+    if (initialized && lodEnabled === lastLodEnabled && (!lodEnabled || camMovedSq < 12.25)) {
+      return;
+    }
+
+    initialized = true;
+    lastLodEnabled = lodEnabled;
+    lastCamX = camX;
+    lastCamY = camY;
+    lastCamZ = camZ;
+
+    const m0 = b0.tInst.instanceMatrix.array as Float32Array;
+    const cm0 = b0.cInst.instanceMatrix.array as Float32Array;
+    const col0 = b0.cInst.instanceColor!.array as Float32Array;
+
+    const m1 = b1.tInst.instanceMatrix.array as Float32Array;
+    const cm1 = b1.cInst.instanceMatrix.array as Float32Array;
+    const col1 = b1.cInst.instanceColor!.array as Float32Array;
+
+    const m2 = b2.tInst.instanceMatrix.array as Float32Array;
+    const cm2 = b2.cInst.instanceMatrix.array as Float32Array;
+    const col2 = b2.cInst.instanceColor!.array as Float32Array;
+
+    c0 = 0;
+    c1 = 0;
+    c2 = 0;
+
+    const nearSq = 48 * 48;
+    const midSq = 125 * 125;
+
+    for (let i = 0; i < count; i++) {
+      let tier = 0;
+      if (lodEnabled) {
+        const dx = posXYZ[i * 3] - camX;
+        const dy = posXYZ[i * 3 + 1] - camY;
+        const dz = posXYZ[i * 3 + 2] - camZ;
+        const dSq = dx * dx + dy * dy * 0.35 + dz * dz;
+        if (dSq > midSq) tier = 2;
+        else if (dSq > nearSq) tier = 1;
+      }
+
+      const mOff = i * 16;
+      const cOff = i * 3;
+      if (tier === 0) {
+        const dM = c0 * 16;
+        const dC = c0 * 3;
+        for (let k = 0; k < 16; k++) {
+          const val = packedMatrices[mOff + k];
+          m0[dM + k] = val;
+          cm0[dM + k] = val;
+        }
+        col0[dC] = packedColors[cOff];
+        col0[dC + 1] = packedColors[cOff + 1];
+        col0[dC + 2] = packedColors[cOff + 2];
+        c0++;
+      } else if (tier === 1) {
+        const dM = c1 * 16;
+        const dC = c1 * 3;
+        for (let k = 0; k < 16; k++) {
+          const val = packedMatrices[mOff + k];
+          m1[dM + k] = val;
+          cm1[dM + k] = val;
+        }
+        col1[dC] = packedColors[cOff];
+        col1[dC + 1] = packedColors[cOff + 1];
+        col1[dC + 2] = packedColors[cOff + 2];
+        c1++;
+      } else {
+        const dM = c2 * 16;
+        const dC = c2 * 3;
+        for (let k = 0; k < 16; k++) {
+          const val = packedMatrices[mOff + k];
+          m2[dM + k] = val;
+          cm2[dM + k] = val;
+        }
+        col2[dC] = packedColors[cOff];
+        col2[dC + 1] = packedColors[cOff + 1];
+        col2[dC + 2] = packedColors[cOff + 2];
+        c2++;
+      }
+    }
+
+    b0.tInst.count = c0;
+    b0.cInst.count = c0;
+    if (c0 > 0) {
+      b0.tInst.instanceMatrix.needsUpdate = true;
+      b0.cInst.instanceMatrix.needsUpdate = true;
+      b0.cInst.instanceColor!.needsUpdate = true;
+    }
+
+    b1.tInst.count = c1;
+    b1.cInst.count = c1;
+    if (c1 > 0) {
+      b1.tInst.instanceMatrix.needsUpdate = true;
+      b1.cInst.instanceMatrix.needsUpdate = true;
+      b1.cInst.instanceColor!.needsUpdate = true;
+    }
+
+    b2.tInst.count = c2;
+    b2.cInst.count = c2;
+    if (c2 > 0) {
+      b2.tInst.instanceMatrix.needsUpdate = true;
+      b2.cInst.instanceMatrix.needsUpdate = true;
+      b2.cInst.instanceColor!.needsUpdate = true;
+    }
+  };
+
+  // Seed initial LOD0 state centered at South Gate spawn so first frame has full geometry ready before updateFrame runs
+  update(0, 1.65, 68, true);
+
+  return {
+    group,
+    update,
+    getCounts: () => ({ lod0: c0, lod1: c1, lod2: c2 }),
+  };
+}

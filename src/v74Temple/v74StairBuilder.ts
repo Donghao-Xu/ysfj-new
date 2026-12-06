@@ -589,6 +589,7 @@ export function buildSegmentedHandrail(
   topBias: number,
   woodGeos: THREE.BufferGeometry[],
   stonePostGeos: THREE.BufferGeometry[],
+  placedPostKeys?: Set<string>,
 ) {
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
@@ -599,7 +600,7 @@ export function buildSegmentedHandrail(
   const nx = Math.cos(yaw);
   const nz = -Math.sin(yaw);
   const pitch = -Math.atan2(dy, horizLen);
-  const totalLen = Math.hypot(horizLen, dy);
+  const totalLen = Math.max(0.24, Math.hypot(horizLen, dy) - 0.04);
 
   const railX = (start[0] + end[0]) * 0.5 + nx * offsetSide;
   const railZ = (start[2] + end[2]) * 0.5 + nz * offsetSide;
@@ -633,7 +634,7 @@ export function buildSegmentedHandrail(
   };
 
   for (const hOff of [0.88, 0.5]) {
-    const bar = new THREE.BoxGeometry(0.08, 0.08, totalLen);
+    const bar = new THREE.BoxGeometry(0.08, 0.075, totalLen);
     bar.rotateX(pitch);
     bar.rotateY(yaw);
     bar.translate(railX, railY + hOff, railZ);
@@ -646,9 +647,15 @@ export function buildSegmentedHandrail(
     const px = start[0] + dx * t + nx * offsetSide;
     const py = start[1] + dy * t + topBias;
     const pz = start[2] + dz * t + nz * offsetSide;
-    const post = new THREE.BoxGeometry(0.11, 0.94, 0.11);
+    const key = `${Math.round(px * 10)}:${Math.round(py * 10)}:${Math.round(pz * 10)}`;
+    if (placedPostKeys) {
+      if (placedPostKeys.has(key)) continue;
+      placedPostKeys.add(key);
+    }
+
+    const post = new THREE.BoxGeometry(0.11, 0.96, 0.11);
     post.rotateY(yaw);
-    post.translate(px, py + 0.47, pz);
+    post.translate(px, py + 0.48, pz);
     woodGeos.push(applyUV(post, 0.7));
 
     const sock = new THREE.BoxGeometry(0.18, 0.22, 0.18);
@@ -1068,36 +1075,43 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
   }
 
   // ----------------------------------------------------------------------------
-  // 5. R21 92级通天云径（4.242 -> 24.000m：每级恒定 0.148m <= 0.15m + 四段缓坡登山石径 + 4座折返观云坪 + 5座段中歇脚坪 + 登顶衔接坪）
+  // 5. R21 148级通天云径（4.242 -> 38.000m：每级恒定 0.148m <= 0.15m + 6段缓坡山道 <=10.7% + 6座折返观云坪 + 7座段中歇脚坪 + 4.4m宽登顶衔接坪）
   // ----------------------------------------------------------------------------
   let r20WestJoin: XYZPoint = [-4.06, 5.722, -90.682];
   let r20EastJoin: XYZPoint = [-2.038, 5.722, -91.548];
   {
-    const w = 2.2;
+    const w1 = 2.2;
+    const w = 2.4;
     const baseY = 4.242;
-    const summitY = 24.0;
-    const stepH = 0.148; // 92 * 0.148 = 13.616m; remaining 6.142m smoothly climbed across 4 gentle mountain ramps (<= 10.5% grade)
+    const summitY = 38.0;
+    const stepH = 0.148; // 148 * 0.148 = 21.904m; remaining 11.854m smoothly climbed across 6 gentle mountain ramps (~10.3%-10.7% grade)
 
-    // 5-leg switchback centerline: [0,-84] -> [-6,-98] -> [14,-116] -> [-14,-138] -> [10,-156] -> [-10,-172]
+    // 7-leg switchback centerline: [0,-84] -> [-6,-98] -> [18,-118] -> [-18,-138] -> [18,-158] -> [-18,-176] -> [14,-191] -> [-8,-205]
     const n0: XZPoint = [0.0, -84.0];
     const n1: XZPoint = [-6.0, -98.0];
-    const n2: XZPoint = [14.0, -116.0];
-    const n3: XZPoint = [-14.0, -138.0];
-    const n4: XZPoint = [10.0, -156.0];
-    const n5: XZPoint = [-10.0, -172.0];
+    const n2: XZPoint = [18.0, -118.0];
+    const n3: XZPoint = [-18.0, -138.0];
+    const n4: XZPoint = [18.0, -158.0];
+    const n5: XZPoint = [-18.0, -176.0];
+    const n6: XZPoint = [14.0, -191.0];
+    const n7: XZPoint = [-8.0, -205.0];
 
     const y1 = Number((baseY + 20 * stepH).toFixed(4)); // 7.2020
-    const y2 = Number((y1 + 1.38 + 18 * stepH).toFixed(4)); // 11.2460
-    const y3 = Number((y2 + 2.04 + 22 * stepH).toFixed(4)); // 16.5420
-    const y4 = Number((y3 + 1.72 + 16 * stepH).toFixed(4)); // 20.6300
+    const y2 = Number((y1 + 1.56 + 20 * stepH).toFixed(4)); // 11.7220
+    const y3 = Number((y2 + 2.38 + 24 * stepH).toFixed(4)); // 17.6540
+    const y4 = Number((y3 + 2.38 + 24 * stepH).toFixed(4)); // 23.5860
+    const y5 = Number((y4 + 2.38 + 22 * stepH).toFixed(4)); // 29.2220
+    const y6 = Number((y5 + 1.98 + 20 * stepH).toFixed(4)); // 34.1620
 
     const turn1 = createMiteredTurnLandingPoints(n1, n0, n2, 1.65, 1.95, 2.05, {
       targetXZ: [-16.0, -94.0],
       setbackSpur: 1.75,
     });
-    const turn2 = createMiteredTurnLandingPoints(n2, n1, n3, 1.95, 1.95, 2.15);
-    const turn3 = createMiteredTurnLandingPoints(n3, n2, n4, 1.95, 1.95, 2.15);
-    const turn4 = createMiteredTurnLandingPoints(n4, n3, n5, 1.95, 1.95, 2.15);
+    const turn2 = createMiteredTurnLandingPoints(n2, n1, n3, 2.0, 2.0, 2.25);
+    const turn3 = createMiteredTurnLandingPoints(n3, n2, n4, 2.0, 2.0, 2.25);
+    const turn4 = createMiteredTurnLandingPoints(n4, n3, n5, 2.0, 2.0, 2.25);
+    const turn5 = createMiteredTurnLandingPoints(n5, n4, n6, 2.0, 2.0, 2.25);
+    const turn6 = createMiteredTurnLandingPoints(n6, n5, n7, 2.0, 2.0, 2.25);
 
     // Base apron bridges flush from R18 northern outer edge (Z = -85.14) to R21-L1-A start
     const l1StartXZ: XZPoint = [n0[0] + turn1.uIn[0] * 1.9, n0[1] + turn1.uIn[1] * 1.9];
@@ -1110,8 +1124,8 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       points: [
         [-1.35, -85.14],
         [1.35, -85.14],
-        [l1StartXZ[0] + r1x * (w * 0.5), l1StartXZ[1] + r1z * (w * 0.5)],
-        [l1StartXZ[0] - r1x * (w * 0.5), l1StartXZ[1] - r1z * (w * 0.5)],
+        [l1StartXZ[0] + r1x * (w1 * 0.5), l1StartXZ[1] + r1z * (w1 * 0.5)],
+        [l1StartXZ[0] - r1x * (w1 * 0.5), l1StartXZ[1] - r1z * (w1 * 0.5)],
       ],
       topY: baseY,
       curbWidth: 0.24,
@@ -1137,8 +1151,8 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
 
       const midCX = (midAXZ[0] + midBXZ[0]) * 0.5;
       const midCZ = (midAXZ[1] + midBXZ[1]) * 0.5;
-      r20WestJoin = [Number((midCX - rx * (w * 0.5)).toFixed(3)), midY, Number((midCZ - rz * (w * 0.5)).toFixed(3))];
-      r20EastJoin = [Number((midCX + rx * (w * 0.5)).toFixed(3)), midY, Number((midCZ + rz * (w * 0.5)).toFixed(3))];
+      r20WestJoin = [Number((midCX - rx * (w1 * 0.5)).toFixed(3)), midY, Number((midCZ - rz * (w1 * 0.5)).toFixed(3))];
+      r20EastJoin = [Number((midCX + rx * (w1 * 0.5)).toFixed(3)), midY, Number((midCZ + rz * (w1 * 0.5)).toFixed(3))];
 
       const s1: XYZPoint = [l1StartXZ[0], baseY, l1StartXZ[1]];
       const mA: XYZPoint = [midAXZ[0], midY, midAXZ[1]];
@@ -1151,7 +1165,7 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
           label: "通天云径第1段下段",
           start: s1,
           end: mA,
-          width: w,
+          width: w1,
           stepCount: 10,
           topBias: 0,
           cheekWidth: 0.24,
@@ -1164,7 +1178,7 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
           label: "通天云径第1段上段",
           start: mB,
           end: e1,
-          width: w,
+          width: w1,
           stepCount: 10,
           topBias: 0,
           cheekWidth: 0.24,
@@ -1176,7 +1190,7 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
         id: "R21-L1-mid",
         roadId: "R21",
         label: "通天云径第1段歇脚坪",
-        points: createInlineRectLandingPoints(midAXZ, midBXZ, w * 0.5),
+        points: createInlineRectLandingPoints(midAXZ, midBXZ, w1 * 0.5),
         topY: midY,
         curbWidth: 0.24,
         curbHeight: 0.16,
@@ -1185,7 +1199,7 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
         openAllEdges: true,
       });
       for (const side of [-1, 1] as const) {
-        const off = side * (w * 0.5 + 0.13);
+        const off = side * (w1 * 0.5 + 0.13);
         handrailSegments.push(
           { start: s1, end: mA, offsetSide: off, topBias: 0.02 },
           { start: mB, end: e1, offsetSide: off, topBias: 0.02 },
@@ -1206,7 +1220,7 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       spurNormalHint: turn1.uSpur,
     });
 
-    // Helper for Legs 2..5: Sloped Mountain Stone Trail Ramp -> Level Rest Landing -> Stepped Stone Flight
+    // Helper for Legs 2..7: Sloped Mountain Stone Trail Ramp -> Level Rest Landing -> Stepped Stone Flight
     const addR21RampAndFlightLeg = (
       legIdx: number,
       pStartXZ: XZPoint,
@@ -1280,8 +1294,8 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       return yEnd;
     };
 
-    // Leg 2: +1.38m ramp (13.2m) + 2.0m landing + 18 steps => y2 = 11.2460m
-    addR21RampAndFlightLeg(2, turn1.pOut, turn2.pIn, y1, 13.2, 1.38, 2.0, 18);
+    // Leg 2: +1.56m ramp (15.2m, 10.26%) + 2.2m landing + 20 steps => y2 = 11.7220m
+    addR21RampAndFlightLeg(2, turn1.pOut, turn2.pIn, y1, 15.2, 1.56, 2.2, 20);
     landings.push({
       id: "R21-turn-2",
       roadId: "R21",
@@ -1294,8 +1308,8 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       exitNormalHint: [turn2.uOut[0], turn2.uOut[1]],
     });
 
-    // Leg 3: +2.04m ramp (19.6m) + 2.1m landing + 22 steps => y3 = 16.5420m
-    addR21RampAndFlightLeg(3, turn2.pOut, turn3.pIn, y2, 19.6, 2.04, 2.1, 22);
+    // Leg 3: +2.38m ramp (23.0m, 10.35%) + 2.4m landing + 24 steps => y3 = 17.6540m
+    addR21RampAndFlightLeg(3, turn2.pOut, turn3.pIn, y2, 23.0, 2.38, 2.4, 24);
     landings.push({
       id: "R21-turn-3",
       roadId: "R21",
@@ -1308,8 +1322,8 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       exitNormalHint: [turn3.uOut[0], turn3.uOut[1]],
     });
 
-    // Leg 4: +1.72m ramp (16.5m) + 2.0m landing + 16 steps => y4 = 20.6300m
-    addR21RampAndFlightLeg(4, turn3.pOut, turn4.pIn, y3, 16.5, 1.72, 2.0, 16);
+    // Leg 4: +2.38m ramp (23.0m, 10.35%) + 2.4m landing + 24 steps => y4 = 23.5860m
+    addR21RampAndFlightLeg(4, turn3.pOut, turn4.pIn, y3, 23.0, 2.38, 2.4, 24);
     landings.push({
       id: "R21-turn-4",
       roadId: "R21",
@@ -1322,27 +1336,58 @@ export const V74_ROAD_STAIR_MASTER: V74RoadStairMasterData = (() => {
       exitNormalHint: [turn4.uOut[0], turn4.uOut[1]],
     });
 
-    // Leg 5: +1.002m ramp (11.6m) + 2.6m landing + 16 steps => 24.0000m EXACT
-    const u5 = turn4.uOut;
-    const p5EndXZ: XZPoint = [n5[0] - u5[0] * 1.7, n5[1] - u5[1] * 1.7];
-    addR21RampAndFlightLeg(5, turn4.pOut, p5EndXZ, y4, 11.6, 1.002, 2.6, 16);
+    // Leg 5: +2.38m ramp (23.0m, 10.35%) + 2.4m landing + 22 steps => y5 = 29.2220m
+    addR21RampAndFlightLeg(5, turn4.pOut, turn5.pIn, y4, 23.0, 2.38, 2.4, 22);
+    landings.push({
+      id: "R21-turn-5",
+      roadId: "R21",
+      label: "通天云径第五折返穿云坪",
+      points: turn5.points,
+      topY: y5,
+      curbWidth: 0.24,
+      curbHeight: 0.16,
+      entryNormalHint: [-turn5.uIn[0], -turn5.uIn[1]],
+      exitNormalHint: [turn5.uOut[0], turn5.uOut[1]],
+    });
 
-    const r5x = -u5[1];
-    const r5z = u5[0];
+    // Leg 6: +1.98m ramp (19.2m, 10.31%) + 2.2m landing + 20 steps => y6 = 34.1620m
+    addR21RampAndFlightLeg(6, turn5.pOut, turn6.pIn, y5, 19.2, 1.98, 2.2, 20);
+    landings.push({
+      id: "R21-turn-6",
+      roadId: "R21",
+      label: "通天云径第六折返望海坪",
+      points: turn6.points,
+      topY: y6,
+      curbWidth: 0.24,
+      curbHeight: 0.16,
+      entryNormalHint: [-turn6.uIn[0], -turn6.uIn[1]],
+      exitNormalHint: [turn6.uOut[0], turn6.uOut[1]],
+    });
+
+    // Leg 7: +1.174m ramp (11.0m, 10.67%) + 2.2m landing + 18 steps => 38.0000m EXACT
+    const u7 = turn6.uOut;
+    const p7EndXZ: XZPoint = [
+      Number((n7[0] - u7[0] * 2.6).toFixed(3)),
+      Number((n7[1] - u7[1] * 2.6).toFixed(3)),
+    ];
+    addR21RampAndFlightLeg(7, turn6.pOut, p7EndXZ, y6, 11.0, 1.174, 2.2, 18);
+
+    const r7x = -u7[1];
+    const r7z = u7[0];
     landings.push({
       id: "R21-summit-threshold",
       roadId: "R21",
       label: "云海静修台登顶衔接坪",
       points: [
-        [p5EndXZ[0] - r5x * (w * 0.5), p5EndXZ[1] - r5z * (w * 0.5)],
-        [p5EndXZ[0] + r5x * (w * 0.5), p5EndXZ[1] + r5z * (w * 0.5)],
-        [-8.66, -172.0],
-        [-11.34, -172.0],
+        [Number((p7EndXZ[0] - r7x * (w * 0.5)).toFixed(3)), Number((p7EndXZ[1] - r7z * (w * 0.5)).toFixed(3))],
+        [Number((p7EndXZ[0] + r7x * (w * 0.5)).toFixed(3)), Number((p7EndXZ[1] + r7z * (w * 0.5)).toFixed(3))],
+        [-5.8, -205.0],
+        [-10.2, -205.0],
       ],
       topY: summitY,
       curbWidth: 0.24,
       curbHeight: 0.16,
-      entryNormalHint: [-u5[0], -u5[1]],
+      entryNormalHint: [-u7[0], -u7[1]],
       exitNormalHint: [0, -1],
     });
 
@@ -1815,12 +1860,21 @@ export function buildV74RoadStairCollisionData(): {
     }
     cx /= land.points.length;
     cz /= land.points.length;
-    const expanded: XZPoint[] = land.points.map(([px, pz]) => {
-      const vx = px - cx;
-      const vz = pz - cz;
-      const vl = Math.hypot(vx, vz) || 1;
-      return [Number((px + (vx / vl) * 0.45).toFixed(3)), Number((pz + (vz / vl) * 0.45).toFixed(3))];
-    });
+    const expanded: XZPoint[] =
+      land.id === "R21-summit-threshold"
+        ? [
+            [Number((land.points[0][0] + 0.55).toFixed(3)), Number((land.points[0][1] + 1.15).toFixed(3))],
+            [Number((land.points[1][0] + 0.85).toFixed(3)), Number((land.points[1][1] - 0.15).toFixed(3))],
+            [-5.25, -206.4],
+            [-10.75, -206.4],
+            [-10.75, -204.6],
+          ]
+        : land.points.map(([px, pz]) => {
+            const vx = px - cx;
+            const vz = pz - cz;
+            const vl = Math.hypot(vx, vz) || 1;
+            return [Number((px + (vx / vl) * 0.45).toFixed(3)), Number((pz + (vz / vl) * 0.45).toFixed(3))];
+          });
     walkableRegions.push({
       id: `walk-${land.id}`,
       label: land.label,

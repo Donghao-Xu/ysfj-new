@@ -1,0 +1,572 @@
+import * as THREE from "three";
+import type { CollisionProxy } from "@/spatial/spatialCollisionConfig";
+import {
+  V74_BUILDINGS,
+  V74_CLOUD_PLATFORM,
+  V74_LOTUS_POND,
+  V74_R21_PAVILION_SPUR,
+  V74_ROADS,
+} from "@/v74Temple/v74BaselineData";
+import type { V74MaterialPool } from "@/v74Temple/v74Materials";
+import { V74_ROAD_STAIR_MASTER } from "@/v74Temple/v74StairBuilder";
+import {
+  createV74TreeLodSpecies,
+  type V74TreeLodSpeciesHandle,
+  type V74TreeLodTierGeos,
+} from "@/v74Temple/v74TreePrototypes";
+
+export type V74MountainTreeSpecies = "ancient-pine" | "alpine-fir" | "ancient-cypress" | "subalpine-dwarf";
+
+export type V74EcologicalBand = "foot-canopy" | "mid-mist-forest" | "subalpine-sparse" | "summit-krummholz";
+
+export type V74MountainTreePlacement = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  species: V74MountainTreeSpecies;
+  band: V74EcologicalBand;
+  scale: number;
+  heightMeters: number;
+  trunkRadius: number;
+  rotY: number;
+  leanX: number;
+  leanZ: number;
+  tint: number;
+  nearTrail: boolean;
+};
+
+// Base unscaled heights (in meters) matching the multi-part geometries built below
+const BASE_SPECIES_HEIGHT: Record<V74MountainTreeSpecies, number> = {
+  "ancient-pine": 18.6, // scale 0.86..1.45 => 16.0m .. 27.0m
+  "alpine-fir": 19.8, // scale 0.85..1.42 => 16.8m .. 28.1m
+  "ancient-cypress": 17.2, // scale 0.88..1.35 => 15.1m .. 23.2m
+  "subalpine-dwarf": 3.4, // scale 0.65..1.05 => 2.2m .. 3.6m (strictly below summit deck)
+};
+
+const BASE_SPECIES_TRUNK_RADIUS: Record<V74MountainTreeSpecies, number> = {
+  "ancient-pine": 0.44,
+  "alpine-fir": 0.42,
+  "ancient-cypress": 0.4,
+  "subalpine-dwarf": 0.16,
+};
+
+function hashSeed(i: number, j: number): number {
+  let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function distToSegmentXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = clamp01(((px - ax) * dx + (pz - az) * dz) / lenSq);
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+function minDistanceToTrailNetworkXZ(x: number, z: number): { distToEdge: number; nearR21: boolean } {
+  let minEdgeDist = Infinity;
+  let nearR21 = false;
+
+  const checkSeg = (ax: number, az: number, bx: number, bz: number, halfSpan: number, isR21: boolean) => {
+    const d = distToSegmentXZ(x, z, ax, az, bx, bz) - halfSpan;
+    if (d < minEdgeDist) {
+      minEdgeDist = d;
+    }
+    if (isR21 && d < 12.5) {
+      nearR21 = true;
+    }
+  };
+
+  for (const fl of V74_ROAD_STAIR_MASTER.flights) {
+    checkSeg(fl.start[0], fl.start[2], fl.end[0], fl.end[2], fl.width * 0.5 + fl.cheekWidth, fl.roadId === "R21");
+  }
+  for (const rp of V74_ROAD_STAIR_MASTER.ramps) {
+    checkSeg(rp.start[0], rp.start[2], rp.end[0], rp.end[2], rp.width * 0.5 + rp.curbWidth, rp.roadId === "R21");
+  }
+  for (const rb of V74_ROAD_STAIR_MASTER.ribbons) {
+    for (let i = 0; i < rb.points.length - 1; i++) {
+      checkSeg(
+        rb.points[i][0],
+        rb.points[i][2],
+        rb.points[i + 1][0],
+        rb.points[i + 1][2],
+        rb.width * 0.5 + 0.25,
+        rb.roadId === "R21",
+      );
+    }
+  }
+  for (const l of V74_ROAD_STAIR_MASTER.landings) {
+    let cx = 0;
+    let cz = 0;
+    for (const p of l.points) {
+      cx += p[0];
+      cz += p[1];
+    }
+    cx /= l.points.length;
+    cz /= l.points.length;
+    let maxR = 0;
+    for (const p of l.points) {
+      maxR = Math.max(maxR, Math.hypot(p[0] - cx, p[1] - cz));
+    }
+    const d = Math.hypot(x - cx, z - cz) - (maxR + l.curbWidth);
+    if (d < minEdgeDist) minEdgeDist = d;
+    if (l.roadId === "R21" && d < 12.5) nearR21 = true;
+  }
+
+  for (const r of V74_ROADS) {
+    for (let i = 0; i < r.waypoints.length - 1; i++) {
+      const a = r.waypoints[i];
+      const b = r.waypoints[i + 1];
+      checkSeg(a[0], a[2], b[0], b[2], r.width * 0.5 + 0.3, r.id === "R21");
+    }
+  }
+  for (let i = 0; i < V74_R21_PAVILION_SPUR.waypoints.length - 1; i++) {
+    const a = V74_R21_PAVILION_SPUR.waypoints[i];
+    const b = V74_R21_PAVILION_SPUR.waypoints[i + 1];
+    checkSeg(a[0], a[2], b[0], b[2], V74_R21_PAVILION_SPUR.width * 0.5 + 0.3, true);
+  }
+
+  return { distToEdge: minEdgeDist, nearR21 };
+}
+
+function isClearOfStructuresAndLanterns(x: number, z: number, extraMargin: number): boolean {
+  for (const b of V74_BUILDINGS) {
+    if (
+      x >= b.worldBox3.min[0] - extraMargin &&
+      x <= b.worldBox3.max[0] + extraMargin &&
+      z >= b.worldBox3.min[2] - extraMargin &&
+      z <= b.worldBox3.max[2] + extraMargin
+    ) {
+      return false;
+    }
+  }
+  if (
+    x >= V74_CLOUD_PLATFORM.bounds.minX - 3.6 &&
+    x <= V74_CLOUD_PLATFORM.bounds.maxX + 3.6 &&
+    z >= V74_CLOUD_PLATFORM.bounds.minZ - 3.6 &&
+    z <= V74_CLOUD_PLATFORM.bounds.maxZ + 3.6
+  ) {
+    return false;
+  }
+  if (
+    x >= V74_LOTUS_POND.bounds.minX - 1.8 &&
+    x <= V74_LOTUS_POND.bounds.maxX + 1.8 &&
+    z >= V74_LOTUS_POND.bounds.minZ - 1.8 &&
+    z <= V74_LOTUS_POND.bounds.maxZ + 1.8
+  ) {
+    return false;
+  }
+
+  // Keep south approach open
+  if (z >= 72 && z <= 96 && Math.abs(x) < 5.5) return false;
+  // Keep inner flat monastery courtyard strictly separated (handled by courtyard specimen trees)
+  if (Math.abs(x) < 36.2 && z > -56.5 && z < 76.5) return false;
+  // Reserve East Bamboo Grove zone
+  if (x >= 11 && x <= 33 && z >= -86 && z <= -32) return false;
+  // Reserve East Meditation Complex (#28 静修院)
+  if (x >= 37.5 && x <= 74.5 && z >= -10.5 && z <= 34.5) return false;
+
+  return true;
+}
+
+/**
+ * 确定性生成全山高大原始古木森林布局（主树 15m–28m，按山脚密林 -> 山腰穿云林 -> 高山疏林 -> 山顶开阔绝壁自然渐变），
+ * 所有树木严格避让 R21/R20/R19 阶梯、歇脚坪、护栏与石灯，保证零穿模、可共享生成树干碰撞体。
+ */
+export function getV74MountainForestPlacements(
+  getTerrainY: (x: number, z: number) => number,
+): V74MountainTreePlacement[] {
+  const placements: V74MountainTreePlacement[] = [];
+  const summitCx = V74_CLOUD_PLATFORM.anchor[0];
+  const summitCz = V74_CLOUD_PLATFORM.anchor[2];
+
+  const tryPlaceTree = (
+    id: string,
+    x: number,
+    z: number,
+    seedA: number,
+    seedB: number,
+    forceNearCorridor: boolean,
+  ) => {
+    if (!isClearOfStructuresAndLanterns(x, z, 2.8)) return;
+
+    const { distToEdge, nearR21 } = minDistanceToTrailNetworkXZ(x, z);
+    // Strict trunk + canopy clearance from all stair curbs, handrails & landings
+    const minEdgeClearance = forceNearCorridor ? 1.55 : 1.75;
+    if (distToEdge < minEdgeClearance) return;
+
+    // Avoid overlapping already placed mountain trees
+    for (let k = placements.length - 1; k >= Math.max(0, placements.length - 45); k--) {
+      const prev = placements[k];
+      if (Math.hypot(x - prev.x, z - prev.z) < 4.2) return;
+    }
+
+    const ty = getTerrainY(x, z);
+    const distSummit = Math.hypot((x - summitCx) / 1.15, z - summitCz);
+    // Keep the immediate summit plateau rim clear so 360° sea of clouds is 100% unobstructed
+    if (distSummit < 18.5 || ty > 33.4) return;
+
+    let band: V74EcologicalBand = "foot-canopy";
+    let species: V74MountainTreeSpecies = "ancient-pine";
+    let scale = 1.0;
+
+    if (ty >= 30.8 || distSummit < 24.5) {
+      // Subalpine transition right below summit rim: low hardy wind-swept krummholz pines strictly below +38m deck
+      band = "summit-krummholz";
+      species = "subalpine-dwarf";
+      scale = 0.72 + seedA * 0.34;
+    } else if (ty >= 23.8) {
+      // Upper subalpine sparse forest (trees thinning & mist clearing, 13.5m–19m)
+      if (seedB > 0.62 && !forceNearCorridor) return;
+      band = "subalpine-sparse";
+      species = seedA < 0.58 ? "ancient-pine" : "ancient-cypress";
+      scale = species === "ancient-pine" ? 0.78 + seedA * 0.24 : 0.8 + seedA * 0.22;
+    } else if (ty >= 14.0) {
+      // Mid-mountain cloud-weaving forest (16m–25m towering pines & alpine firs)
+      band = "mid-mist-forest";
+      if (seedA < 0.42) species = "alpine-fir";
+      else if (seedA < 0.8) species = "ancient-pine";
+      else species = "ancient-cypress";
+      scale = 0.88 + seedB * 0.42;
+    } else {
+      // Foot & lower corridor canopy (17m–28m dense towering ancient forest)
+      band = "foot-canopy";
+      if (seedA < 0.48) species = "alpine-fir";
+      else if (seedA < 0.84) species = "ancient-pine";
+      else species = "ancient-cypress";
+      scale = 0.94 + seedB * 0.46;
+    }
+
+    // Landmark elder giants flanking the R21 corridor in lower/mid mountain
+    if (nearR21 && band !== "summit-krummholz" && band !== "subalpine-sparse" && seedB > 0.78) {
+      scale = Math.min(1.44, scale * 1.12);
+    }
+
+    const heightMeters = Number((BASE_SPECIES_HEIGHT[species] * scale).toFixed(2));
+    const trunkRadius = Number((BASE_SPECIES_TRUNK_RADIUS[species] * scale).toFixed(3));
+
+    placements.push({
+      id,
+      x: Number(x.toFixed(2)),
+      y: ty,
+      z: Number(z.toFixed(2)),
+      species,
+      band,
+      scale: Number(scale.toFixed(3)),
+      heightMeters,
+      trunkRadius,
+      rotY: Number((hashSeed(Math.round(x * 11), Math.round(z * 13)) * Math.PI * 2).toFixed(3)),
+      leanX: Number(((seedA - 0.5) * 0.06).toFixed(3)),
+      leanZ: Number(((seedB - 0.5) * 0.06).toFixed(3)),
+      tint: Number(hashSeed(Math.round(x * 7 + 5), Math.round(z * 7 + 19)).toFixed(3)),
+      nearTrail: distToEdge < 6.5,
+    });
+  };
+
+  // 1. Curated dense R21 ancient forest corridor framing every climb leg & switchback curve
+  const r21CorridorPts: Array<[number, number]> = [
+    [0.0, -84.0],
+    [-6.0, -98.0],
+    [18.0, -118.0],
+    [-18.0, -138.0],
+    [18.0, -158.0],
+    [-18.0, -176.0],
+    [14.0, -191.0],
+    [-8.0, -205.0],
+  ];
+  for (let seg = 0; seg < r21CorridorPts.length - 1; seg++) {
+    const a = r21CorridorPts[seg];
+    const b = r21CorridorPts[seg + 1];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len;
+    const uz = dz / len;
+    const rx = -uz;
+    const rz = ux;
+    const samples = Math.max(4, Math.floor(len / 4.2));
+    for (let s = 0; s <= samples; s++) {
+      const t = s / samples;
+      const cx = a[0] + dx * t;
+      const cz = a[1] + dz * t;
+      for (const side of [-1, 1] as const) {
+        const sA = hashSeed(seg * 41 + s * 7 + (side > 0 ? 3 : 11), s * 19);
+        const sB = hashSeed(s * 23 + side * 5, seg * 31 + 17);
+        const latDist = 3.2 + sA * 4.4;
+        const alongJitter = (sB - 0.5) * 2.4;
+        const px = cx + rx * (side * latDist) + ux * alongJitter;
+        const pz = cz + rz * (side * latDist) + uz * alongJitter;
+        tryPlaceTree(`r21-cor-${seg}-${s}-${side > 0 ? "e" : "w"}`, px, pz, sA, sB, true);
+      }
+    }
+  }
+
+  // 2. Broader mountain slope towering forest grid covering rear mountain ridges & outer temple flanks
+  for (let gx = -124; gx <= 124; gx += 7.8) {
+    for (let gz = -248; gz <= 104; gz += 7.8) {
+      const jx = (hashSeed(gx, gz) - 0.5) * 4.8;
+      const jz = (hashSeed(gz + 17, gx + 29) - 0.5) * 4.8;
+      const rx = gx + jx;
+      const rz = gz + jz;
+      const sA = hashSeed(gx + 3, gz + 9);
+      const sB = hashSeed(gx + 19, gz + 37);
+      // Thin naturally in far outer valleys so cloud sea peeks through dramatically
+      const distFromAxis = Math.hypot(rx * 0.72, Math.max(0, -110 - rz));
+      if (distFromAxis > 120 && sA > 0.55) continue;
+      tryPlaceTree(`mtn-grid-${gx}-${gz}`, rx, rz, sA, sB, false);
+    }
+  }
+
+  return placements;
+}
+
+/**
+ * 导出靠近可行走山道与台地的参天古木树干圆柱碰撞代理（防止角色穿树干而过，同时保持步道净宽畅通）
+ */
+export function buildV74ForestCollisionProxies(
+  getTerrainY: (x: number, z: number) => number,
+): CollisionProxy[] {
+  const placements = getV74MountainForestPlacements(getTerrainY);
+  const proxies: CollisionProxy[] = [];
+  for (const t of placements) {
+    if (!t.nearTrail) continue;
+    proxies.push({
+      id: `tree-col-${t.id}`,
+      label: "山林古木树干",
+      kind: "cylinder",
+      category: "obstacle",
+      center: [t.x, t.z],
+      radius: Number(Math.max(0.24, Math.min(0.62, t.trunkRadius)).toFixed(3)),
+      minY: Number((t.y - 0.4).toFixed(3)),
+      maxY: Number((t.y + 4.2).toFixed(3)),
+      isTestProxy: false,
+    });
+  }
+  return proxies;
+}
+
+export type BuiltV74MountainForest = {
+  treeCount: number;
+  maxTreeHeightMeters: number;
+  minTallTreeHeightMeters: number;
+  tallTreeCount: number;
+  lodHandles: V74TreeLodSpeciesHandle[];
+};
+
+export type V74MountainForestTextures = {
+  pineNeedle: THREE.CanvasTexture;
+  firSprig: THREE.CanvasTexture;
+  cypressFan: THREE.CanvasTexture;
+  shrubFern: THREE.CanvasTexture;
+};
+
+export type V74MountainForestGeos = {
+  mountainPine: V74TreeLodTierGeos;
+  alpineFir: V74TreeLodTierGeos;
+  mountainCypress: V74TreeLodTierGeos;
+  dwarfPine: V74TreeLodTierGeos;
+  understoryShrub: V74TreeLodTierGeos;
+};
+
+/**
+ * 构建 3 级距离 LOD + Alpha 镂空针叶/鳞叶枝条的参天古木群落（苍松/云杉/古柏/高山矮松 + 林下蕨类灌木）
+ */
+export function populateV74MountainForest(
+  targetGroup: THREE.Group,
+  materials: V74MaterialPool,
+  getTerrainY: (x: number, z: number) => number,
+  castShadow: boolean,
+  disposables: THREE.BufferGeometry[],
+  ownedMaterials: THREE.Material[],
+  textures: V74MountainForestTextures,
+  lodGeos: V74MountainForestGeos,
+): BuiltV74MountainForest {
+  const placements = getV74MountainForestPlacements(getTerrainY);
+
+  const barkAncientMat = new THREE.MeshStandardMaterial({
+    color: 0x524032,
+    map: materials.base.cypressBark.map,
+    normalMap: materials.base.cypressBark.normalMap,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+
+  const makeFoliagePair = (tex: THREE.CanvasTexture, roughness: number) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness,
+      metalness: 0.02,
+    });
+    const depthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: tex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    });
+    ownedMaterials.push(mat, depthMat);
+    return { mat, depthMat };
+  };
+
+  ownedMaterials.push(barkAncientMat);
+  const pinePair = makeFoliagePair(textures.pineNeedle, 0.88);
+  const firPair = makeFoliagePair(textures.firSprig, 0.86);
+  const cyPair = makeFoliagePair(textures.cypressFan, 0.85);
+  const shrubPair = makeFoliagePair(textures.shrubFern, 0.9);
+
+  const bySpecies: Record<V74MountainTreeSpecies, V74MountainTreePlacement[]> = {
+    "ancient-pine": [],
+    "alpine-fir": [],
+    "ancient-cypress": [],
+    "subalpine-dwarf": [],
+  };
+  for (const p of placements) {
+    bySpecies[p.species].push(p);
+  }
+
+  const lodHandles: V74TreeLodSpeciesHandle[] = [];
+
+  const mountSpecies = (
+    items: V74MountainTreePlacement[],
+    geos: V74TreeLodTierGeos,
+    pair: { mat: THREE.Material; depthMat: THREE.Material },
+    namePrefix: string,
+    colorFn: (tint: number, target: THREE.Color) => void,
+  ) => {
+    if (items.length === 0) return;
+    const specs = items.map((it) => ({
+      x: it.x,
+      y: it.y - 0.16,
+      z: it.z,
+      rotX: it.leanX,
+      rotY: it.rotY,
+      rotZ: it.leanZ,
+      scaleX: it.scale,
+      scaleY: it.scale,
+      scaleZ: it.scale,
+      tint: it.tint,
+    }));
+    const handle = createV74TreeLodSpecies(
+      specs,
+      geos,
+      barkAncientMat,
+      pair.mat,
+      pair.depthMat,
+      (sp, target) => colorFn(sp.tint, target),
+      namePrefix,
+      castShadow,
+      disposables,
+    );
+    targetGroup.add(handle.group);
+    lodHandles.push(handle);
+  };
+
+  mountSpecies(
+    bySpecies["ancient-pine"],
+    lodGeos.mountainPine,
+    pinePair,
+    "v74-mtn-ancient-pine",
+    (t, c) => c.setRGB(0.24 + t * 0.1, 0.38 + t * 0.12, 0.21 + t * 0.06),
+  );
+  mountSpecies(
+    bySpecies["alpine-fir"],
+    lodGeos.alpineFir,
+    firPair,
+    "v74-mtn-alpine-fir",
+    (t, c) => c.setRGB(0.2 + t * 0.08, 0.36 + t * 0.12, 0.23 + t * 0.07),
+  );
+  mountSpecies(
+    bySpecies["ancient-cypress"],
+    lodGeos.mountainCypress,
+    cyPair,
+    "v74-mtn-ancient-cypress",
+    (t, c) => c.setRGB(0.24 + t * 0.08, 0.4 + t * 0.1, 0.26 + t * 0.07),
+  );
+  mountSpecies(
+    bySpecies["subalpine-dwarf"],
+    lodGeos.dwarfPine,
+    pinePair,
+    "v74-mtn-subalpine-krummholz",
+    (t, c) => c.setRGB(0.28 + t * 0.09, 0.42 + t * 0.1, 0.24 + t * 0.06),
+  );
+
+  // Understory forest ferns/shrubs flanking the lower & mid mountain R21 corridor (never encroaching on steps/curbs)
+  const shrubPlacements = placements.filter(
+    (p) => p.nearTrail && (p.band === "foot-canopy" || p.band === "mid-mist-forest"),
+  );
+  if (shrubPlacements.length > 0) {
+    const shrubSpecs = shrubPlacements.map((p) => {
+      const ox = Math.cos(p.rotY) * 1.15;
+      const oz = Math.sin(p.rotY) * 1.15;
+      const sx = p.x + ox;
+      const sz = p.z + oz;
+      const { distToEdge } = minDistanceToTrailNetworkXZ(sx, sz);
+      const useOffset = distToEdge >= 0.75;
+      const fx = useOffset ? sx : p.x;
+      const fz = useOffset ? sz : p.z;
+      const fy = useOffset ? getTerrainY(fx, fz) - 0.05 : p.y - 0.05;
+      const sc = 0.88 + p.tint * 0.55;
+      return {
+        x: fx,
+        y: fy,
+        z: fz,
+        rotX: 0,
+        rotY: p.rotY * 1.7,
+        rotZ: 0,
+        scaleX: sc,
+        scaleY: sc,
+        scaleZ: sc,
+        tint: p.tint,
+      };
+    });
+    const shrubHandle = createV74TreeLodSpecies(
+      shrubSpecs,
+      lodGeos.understoryShrub,
+      barkAncientMat,
+      shrubPair.mat,
+      shrubPair.depthMat,
+      (sp, c) => c.setRGB(0.28 + sp.tint * 0.1, 0.46 + sp.tint * 0.12, 0.22 + sp.tint * 0.07),
+      "v74-mtn-understory-shrubs",
+      false,
+      disposables,
+    );
+    targetGroup.add(shrubHandle.group);
+    lodHandles.push(shrubHandle);
+  }
+
+  let maxH = 0;
+  let minTall = Infinity;
+  let tallCount = 0;
+  for (const p of placements) {
+    if (p.heightMeters > maxH) maxH = p.heightMeters;
+    if (p.species !== "subalpine-dwarf") {
+      tallCount += 1;
+      if (p.heightMeters < minTall) minTall = p.heightMeters;
+    }
+  }
+
+  return {
+    treeCount: placements.length,
+    maxTreeHeightMeters: Number(maxH.toFixed(2)),
+    minTallTreeHeightMeters: tallCount > 0 ? Number(minTall.toFixed(2)) : 0,
+    tallTreeCount: tallCount,
+    lodHandles,
+  };
+}
+

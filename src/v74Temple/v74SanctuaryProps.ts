@@ -2,14 +2,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
 import {
-  createSculptedDisciple,
-  createSculptedDizang,
-  createSculptedGuanyin,
-  createSculptedHeavenlyKing,
-  createSculptedMaitreya,
-  createSculptedSeatedBuddha,
-  createSculptedSkanda,
-} from "@/v74Temple/v74SculptedStatues";
+  buildV80StatueLOD,
+  type V80StatueArchetypeId,
+} from "@/v80Statues/v80TempleStatues";
 
 function box(
   w: number,
@@ -58,109 +53,94 @@ function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return m;
 }
 
+export type SanctuaryLightAnchor = {
+  localPos: [number, number, number];
+  color: number;
+  intensity: number;
+  distance: number;
+  decay: number;
+};
+
 export type BuiltSanctuaryInterior = {
   group: THREE.Group;
+  lodNodes: THREE.LOD[];
+  lightAnchors: SanctuaryLightAnchor[];
   dispose: () => void;
 };
 
-function createPedestalAndStatue({
-  matStone,
-  matGold,
-  matWood,
-  matBronze,
-  matCrimson,
+function addPedestalBackingAndAltar({
+  group,
+  materials,
+  castShadow,
+  disposables,
+  lodNodes,
   baseY,
   statueZ,
   altarZ,
   cushionZ,
-  variant,
+  archetype,
+  scale = 0.96,
+  withDharmaCanopy = false,
 }: {
-  matStone: THREE.Material;
-  matGold: THREE.Material;
-  matWood: THREE.Material;
-  matBronze: THREE.Material;
-  matCrimson: THREE.Material;
+  group: THREE.Group;
+  materials: V74MaterialPool;
+  castShadow: boolean;
+  disposables: THREE.BufferGeometry[];
+  lodNodes: THREE.LOD[];
   baseY: number;
   statueZ: number;
   altarZ: number;
   cushionZ: number;
-  variant: "dizang" | "seated-buddha" | "medicine-buddha" | "guanyin-side" | "patriarch" | "dharma-throne";
-}): { meshes: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material; name: string }> } {
-  const meshes: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material; name: string }> = [];
+  archetype: V80StatueArchetypeId;
+  scale?: number;
+  withDharmaCanopy?: boolean;
+}): void {
+  const addMesh = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string, shadow = castShadow) => {
+    disposables.push(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.name = name;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
 
-  // Molded stone Xumi pedestal
   const ped = mergeSafe([
-    box(1.8, 0.16, 1.4, 0, baseY + 0.08, statueZ),
-    box(1.48, 0.24, 1.14, 0, baseY + 0.28, statueZ),
-    box(1.6, 0.12, 1.24, 0, baseY + 0.46, statueZ),
+    box(1.84, 0.16, 1.44, 0, baseY + 0.08, statueZ),
+    box(1.5, 0.24, 1.16, 0, baseY + 0.28, statueZ),
+    box(1.62, 0.12, 1.26, 0, baseY + 0.46, statueZ),
   ]);
-  meshes.push({ geo: ped, mat: matStone, name: `pedestal-${variant}` });
+  addMesh(ped, materials.base.granite, `pedestal-${archetype}`);
 
   const pedTopY = baseY + 0.52;
-  let statueGeo: THREE.BufferGeometry;
+  const statueLod = buildV80StatueLOD({
+    archetype,
+    pos: [0, pedTopY, statueZ],
+    scale,
+    mats: materials.statues,
+    castShadow,
+    disposables,
+    name: `v80-statue-${archetype}`,
+  });
+  group.add(statueLod);
+  lodNodes.push(statueLod);
 
-  if (variant === "dizang") {
-    statueGeo = createSculptedDizang(0, pedTopY, statueZ, 0.98);
-  } else if (variant === "medicine-buddha") {
-    statueGeo = createSculptedSeatedBuddha({
-      x: 0,
-      baseY: pedTopY,
-      z: statueZ,
-      scale: 0.98,
-      pose: "medicine",
-      style: "buddha",
-      withMandorla: true,
-    });
-  } else if (variant === "guanyin-side") {
-    statueGeo = createSculptedGuanyin(0, pedTopY, statueZ, 0.88);
-  } else if (variant === "patriarch") {
-    statueGeo = createSculptedSeatedBuddha({
-      x: 0,
-      baseY: pedTopY,
-      z: statueZ,
-      scale: 0.94,
-      pose: "meditation",
-      style: "monk",
-      withMandorla: true,
-    });
-  } else if (variant === "dharma-throne") {
-    // High Dharma Canopy Screen + Sculpted Sakyamuni
+  if (withDharmaCanopy) {
     const canopyWood = mergeSafe([
       box(2.4, 2.35, 0.14, 0, baseY + 1.65, statueZ - 0.58),
       box(2.52, 0.18, 1.38, 0, baseY + 2.88, statueZ - 0.02),
       box(0.14, 2.35, 0.14, -1.16, baseY + 1.65, statueZ + 0.52),
       box(0.14, 2.35, 0.14, 1.16, baseY + 1.65, statueZ + 0.52),
     ]);
-    meshes.push({ geo: canopyWood, mat: matWood, name: "dharma-throne-canopy" });
-    statueGeo = createSculptedSeatedBuddha({
-      x: 0,
-      baseY: pedTopY,
-      z: statueZ,
-      scale: 0.98,
-      pose: "blessing",
-      style: "buddha",
-      withMandorla: true,
-    });
+    addMesh(canopyWood, materials.base.timberDark, "dharma-throne-canopy");
   } else {
-    statueGeo = createSculptedSeatedBuddha({
-      x: 0,
-      baseY: pedTopY,
-      z: statueZ,
-      scale: 0.95,
-      pose: "meditation",
-      style: "buddha",
-      withMandorla: true,
-    });
-  }
-  meshes.push({ geo: statueGeo, mat: matGold, name: `sculpted-statue-${variant}` });
-
-  // Backing dark-wood screen + gold filigree inset behind main altar (except dharma-throne which has canopy)
-  if (variant !== "dharma-throne") {
-    const screenFrame = box(2.45, 2.4, 0.09, 0, baseY + 1.2, statueZ - 0.62);
-    meshes.push({ geo: screenFrame, mat: matWood, name: `backing-screen-${variant}` });
+    addMesh(
+      box(2.45, 2.4, 0.09, 0, baseY + 1.2, statueZ - 0.62),
+      materials.base.timberDark,
+      `backing-screen-${archetype}`,
+    );
   }
 
-  // Carved altar table + bronze censer, candlesticks & vases + worship cushion
   const woodParts = [
     box(2.28, 0.08, 0.72, 0, baseY + 0.82, altarZ),
     box(2.04, 0.12, 0.56, 0, baseY + 0.72, altarZ),
@@ -169,7 +149,7 @@ function createPedestalAndStatue({
     box(0.11, 0.78, 0.11, -0.96, baseY + 0.39, altarZ + 0.24),
     box(0.11, 0.78, 0.11, 0.96, baseY + 0.39, altarZ + 0.24),
   ];
-  meshes.push({ geo: mergeSafe(woodParts), mat: matWood, name: `altar-${variant}` });
+  addMesh(mergeSafe(woodParts), materials.base.timberDark, `altar-${archetype}`);
 
   const vessels: THREE.BufferGeometry[] = [
     new THREE.CylinderGeometry(0.16, 0.11, 0.22, 12).toNonIndexed().translate(0, baseY + 0.97, altarZ),
@@ -179,21 +159,29 @@ function createPedestalAndStatue({
     new THREE.CylinderGeometry(0.032, 0.055, 0.22, 8).toNonIndexed().translate(-0.42, baseY + 0.97, altarZ + 0.1),
     new THREE.CylinderGeometry(0.032, 0.055, 0.22, 8).toNonIndexed().translate(0.42, baseY + 0.97, altarZ + 0.1),
   ];
-  meshes.push({
-    geo: mergeSafe(vessels),
-    mat: matBronze,
-    name: `altar-vessels-${variant}`,
-  });
+  addMesh(mergeSafe(vessels), materials.base.bronze, `altar-vessels-${archetype}`);
 
   const cushion = new THREE.CylinderGeometry(0.38, 0.42, 0.07, 16).toNonIndexed();
   cushion.translate(0, baseY + 0.035, cushionZ);
-  meshes.push({ geo: cushion, mat: matCrimson, name: `cushion-${variant}` });
-
-  return { meshes };
+  addMesh(cushion, materials.base.timberCrimson, `cushion-${archetype}`, false);
 }
 
+const HALL_UNIQUE_ARCHETYPE: Record<string, { archetype: V80StatueArchetypeId; scale: number }> = {
+  "#05": { archetype: "dizang-staff-pearl", scale: 0.98 },
+  "#06": { archetype: "bodhidharma-patriarch", scale: 0.96 },
+  "#07": { archetype: "guangong-sangharama", scale: 0.96 },
+  "#08": { archetype: "bhaisajyaguru-medicine", scale: 0.98 },
+  "#13": { archetype: "chan-sandalwood-buddha", scale: 0.95 },
+  "#15": { archetype: "guanyin-willow-vase", scale: 0.88 },
+  "#17": { archetype: "amitabha-welcoming", scale: 0.86 },
+  "#20": { archetype: "vairocana-dharmachakra", scale: 1.02 },
+  "#21": { archetype: "manjusri-wisdom", scale: 0.92 },
+  "#22": { archetype: "amitabha-welcoming", scale: 0.94 },
+  "#24": { archetype: "pagoda-five-wisdom", scale: 0.92 },
+};
+
 /**
- * 构建 V7.4 各进殿宇内部雕刻金身佛像、镂空背光、龛台、法器与家具陈设
+ * 构建 V8.0 各殿专属多材质高精佛像、法器、镂空背光与禅室内坛陈设
  */
 export function buildV74HallSanctuaryProps(
   buildingId: string,
@@ -204,6 +192,8 @@ export function buildV74HallSanctuaryProps(
   const group = new THREE.Group();
   group.name = `sanctuary-${buildingId}`;
   const disposables: THREE.BufferGeometry[] = [];
+  const lodNodes: THREE.LOD[] = [];
+  const lightAnchors: SanctuaryLightAnchor[] = [];
 
   const addMesh = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string, shadow = castShadow) => {
     disposables.push(geo);
@@ -216,7 +206,7 @@ export function buildV74HallSanctuaryProps(
   };
 
   if (buildingId === "#02") {
-    // 天王殿：背对背岛式雕刻佛龛（前弥勒、后韦驮）+ 四大天王分列东西两壁各持法器
+    // 天王殿：前弥勒（布袋念珠） + 后韦驮（金甲降魔杵） + 四大天王（琵琶/宝剑/宝伞/金龙宝珠）
     addMesh(
       mergeSafe([
         box(2.76, 0.52, 1.76, 0, floorOffsetY + 0.26, 0),
@@ -226,109 +216,65 @@ export function buildV74HallSanctuaryProps(
       materials.base.timberDark,
       "tianwang-central-shrine-island",
     );
-    addMesh(createSculptedMaitreya(0, floorOffsetY + 0.52, 0.44), materials.base.gildedGold, "tianwang-sculpted-maitreya");
-    addMesh(createSculptedSkanda(0, floorOffsetY + 0.52, -0.44), materials.base.gildedGold, "tianwang-sculpted-skanda");
+
+    const maitreyaLod = buildV80StatueLOD({
+      archetype: "maitreya-budai",
+      pos: [0, floorOffsetY + 0.52, 0.44],
+      scale: 0.98,
+      mats: materials.statues,
+      castShadow,
+      disposables,
+      name: "tianwang-maitreya-v80",
+    });
+    const skandaLod = buildV80StatueLOD({
+      archetype: "skanda-guardian",
+      pos: [0, floorOffsetY + 0.52, -0.44],
+      rotY: Math.PI,
+      scale: 0.98,
+      mats: materials.statues,
+      castShadow,
+      disposables,
+      name: "tianwang-skanda-v80",
+    });
+    group.add(maitreyaLod, skandaLod);
+    lodNodes.push(maitreyaLod, skandaLod);
 
     const kingStone: THREE.BufferGeometry[] = [];
-    const kingGold: THREE.BufferGeometry[] = [];
-    const kingConfigs: Array<{ x: number; z: number; rot: number; attr: "pipa" | "sword" | "dragon" | "umbrella" }> = [
-      { x: -6.2, z: 2.0, rot: Math.PI * 0.5, attr: "pipa" },
-      { x: -6.2, z: -2.0, rot: Math.PI * 0.5, attr: "sword" },
-      { x: 6.2, z: 2.0, rot: -Math.PI * 0.5, attr: "umbrella" },
-      { x: 6.2, z: -2.0, rot: -Math.PI * 0.5, attr: "dragon" },
+    const kingConfigs: Array<{
+      x: number;
+      z: number;
+      rot: number;
+      arch: "king-pipa" | "king-sword" | "king-dragon" | "king-umbrella";
+    }> = [
+      { x: -6.2, z: 2.0, rot: Math.PI * 0.5, arch: "king-pipa" },
+      { x: -6.2, z: -2.0, rot: Math.PI * 0.5, arch: "king-sword" },
+      { x: 6.2, z: 2.0, rot: -Math.PI * 0.5, arch: "king-umbrella" },
+      { x: 6.2, z: -2.0, rot: -Math.PI * 0.5, arch: "king-dragon" },
     ];
     for (const kc of kingConfigs) {
       kingStone.push(box(0.88, 0.48, 1.25, kc.x, floorOffsetY + 0.24, kc.z));
-      kingGold.push(createSculptedHeavenlyKing(kc.x, floorOffsetY + 0.48, kc.z, kc.rot, kc.attr));
+      const kingLod = buildV80StatueLOD({
+        archetype: kc.arch,
+        pos: [kc.x, floorOffsetY + 0.48, kc.z],
+        rotY: kc.rot,
+        scale: 1.0,
+        mats: materials.statues,
+        castShadow,
+        disposables,
+        name: `tianwang-${kc.arch}`,
+      });
+      group.add(kingLod);
+      lodNodes.push(kingLod);
     }
     addMesh(mergeSafe(kingStone), materials.base.granite, "tianwang-four-kings-pedestals");
-    addMesh(mergeSafe(kingGold), materials.base.gildedGold, "tianwang-four-kings-sculpted-statues");
 
-    const light = new THREE.PointLight(0xffe1b5, 2.0, 14, 1.35);
-    light.position.set(0, floorOffsetY + 3.0, 0.9);
-    group.add(light);
-  } else if (buildingId === "#05") {
-    // 地藏殿：雕刻地藏王菩萨（五佛冠+九环锡杖+摩尼珠+镂空背光）
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
-      baseY: floorOffsetY,
-      statueZ: -2.05,
-      altarZ: -0.65,
-      cushionZ: 0.6,
-      variant: "dizang",
+    lightAnchors.push({
+      localPos: [0, floorOffsetY + 3.0, 0.9],
+      color: 0xffe1b5,
+      intensity: 2.05,
+      distance: 14,
+      decay: 1.35,
     });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-    const light = new THREE.PointLight(0xffdfb4, 1.9, 10.5, 1.4);
-    light.position.set(0, floorOffsetY + 2.6, -0.5);
-    group.add(light);
-  } else if (buildingId === "#20") {
-    // 藏经阁：说法华盖法座 + 雕刻释迦说法像 + 六座红木经橱
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
-      baseY: floorOffsetY,
-      statueZ: -2.2,
-      altarZ: -0.6,
-      cushionZ: 0.9,
-      variant: "dharma-throne",
-    });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-
-    const shelves: THREE.BufferGeometry[] = [];
-    const sutraPacks: THREE.BufferGeometry[] = [];
-    for (const sx of [-5.8, 5.8] as const) {
-      for (const sz of [-2.4, 0.4] as const) {
-        shelves.push(box(0.75, 2.8, 2.1, sx, floorOffsetY + 1.4, sz));
-        for (let lv = 0; lv < 3; lv++) {
-          sutraPacks.push(box(0.45, 0.24, 1.7, sx, floorOffsetY + 0.72 + lv * 0.72, sz));
-        }
-      }
-    }
-    for (const bx of [-3.6, 3.6] as const) {
-      shelves.push(box(2.2, 2.8, 0.72, bx, floorOffsetY + 1.4, -3.2));
-      for (let lv = 0; lv < 3; lv++) {
-        sutraPacks.push(box(1.8, 0.24, 0.42, bx, floorOffsetY + 0.72 + lv * 0.72, -3.2));
-      }
-    }
-    addMesh(mergeSafe(shelves), materials.base.timberDark, "library-sutra-shelves");
-    addMesh(mergeSafe(sutraPacks), materials.base.gildedGold, "library-sutra-scrolls", false);
-    const light = new THREE.PointLight(0xffe1b5, 2.2, 14, 1.35);
-    light.position.set(0, floorOffsetY + 3.2, -0.4);
-    group.add(light);
-  } else if (buildingId === "#13") {
-    // 禅修堂：主佛龛 + 两排整洁禅修蒲团与木鱼矮几
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
-      baseY: floorOffsetY,
-      statueZ: -1.85,
-      altarZ: -0.65,
-      cushionZ: 0.45,
-      variant: "seated-buddha",
-    });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-    const cushions: THREE.BufferGeometry[] = [];
-    for (const cx of [-3.3, -2.1, 2.1, 3.3]) {
-      for (const cz of [-1.2, 0.4, 1.8]) {
-        const c = new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed();
-        c.translate(cx, floorOffsetY + 0.04, cz);
-        cushions.push(c);
-      }
-    }
-    addMesh(mergeSafe(cushions), materials.base.timberCrimson, "chanxiu-meditation-cushions", false);
-    const light = new THREE.PointLight(0xffdfb4, 1.5, 10, 1.5);
-    light.position.set(0, floorOffsetY + 2.4, -0.4);
-    group.add(light);
   } else if (buildingId === "#14") {
     // 五观堂（斋堂）：长列素斋原木长桌、条凳与斋碗
     const tables: THREE.BufferGeometry[] = [];
@@ -347,37 +293,13 @@ export function buildV74HallSanctuaryProps(
     }
     addMesh(mergeSafe(tables), materials.base.timberDark, "refectory-long-tables");
     addMesh(mergeSafe(bowls), materials.base.bronze, "refectory-bowls", false);
-    const light = new THREE.PointLight(0xffdfb4, 1.5, 11, 1.5);
-    light.position.set(0, floorOffsetY + 2.5, 0);
-    group.add(light);
-  } else if (buildingId === "#16") {
-    // 罗汉堂：雕刻主佛座 + 两侧六尊雕刻罗汉立像列龛
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
-      baseY: floorOffsetY,
-      statueZ: -1.9,
-      altarZ: -0.6,
-      cushionZ: 0.6,
-      variant: "seated-buddha",
+    lightAnchors.push({
+      localPos: [0, floorOffsetY + 2.5, 0],
+      color: 0xffdfb4,
+      intensity: 1.5,
+      distance: 11,
+      decay: 1.5,
     });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-    const arhatPedestals: THREE.BufferGeometry[] = [];
-    const arhatGold: THREE.BufferGeometry[] = [];
-    for (const sx of [-4.4, 4.4]) {
-      for (const sz of [-1.8, 0.0, 1.8]) {
-        arhatPedestals.push(box(0.75, 0.55, 0.75, sx, floorOffsetY + 0.275, sz));
-        arhatGold.push(createSculptedDisciple(sx, floorOffsetY + 0.55, sz, 0.78, sx < 0 ? Math.PI * 0.42 : -Math.PI * 0.42));
-      }
-    }
-    addMesh(mergeSafe(arhatPedestals), materials.base.granite, "arhat-pedestals");
-    addMesh(mergeSafe(arhatGold), materials.base.gildedGold, "arhat-sculpted-statues");
-    const light = new THREE.PointLight(0xffdfb4, 1.75, 11, 1.45);
-    light.position.set(0, floorOffsetY + 2.6, -0.4);
-    group.add(light);
   } else if (buildingId === "#23") {
     // 莲池水榭：临水紫檀茶几、青铜茶壶茶盏与两侧长椅
     const furniture = mergeSafe([
@@ -396,52 +318,206 @@ export function buildV74HallSanctuaryProps(
       new THREE.CylinderGeometry(0.035, 0.025, 0.045, 8).toNonIndexed().translate(0.24, floorOffsetY + 0.618, -0.1),
     ]);
     addMesh(teaSet, materials.base.bronze, "waterside-tea-set", false);
-  } else if (buildingId === "#24") {
-    // 灵云宝塔首层塔心雕刻金像与暖灯
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
+  } else if (buildingId === "#16") {
+    // 罗汉堂：主佛座 + 6 尊姿容各异、各执不同法器的精雕罗汉立像
+    addPedestalBackingAndAltar({
+      group,
+      materials,
+      castShadow,
+      disposables,
+      lodNodes,
       baseY: floorOffsetY,
-      statueZ: -0.65,
-      altarZ: 0.25,
-      cushionZ: 1.0,
-      variant: "seated-buddha",
+      statueZ: -1.9,
+      altarZ: -0.6,
+      cushionZ: 0.6,
+      archetype: "shakyamuni-abhaya",
+      scale: 0.94,
     });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-    const light = new THREE.PointLight(0xffdfb4, 1.65, 8, 1.5);
-    light.position.set(0, floorOffsetY + 2.35, 0.1);
-    group.add(light);
+
+    const arhatPedestals: THREE.BufferGeometry[] = [];
+    const arhatPlacements: Array<{ x: number; z: number; rotY: number; arch: V80StatueArchetypeId }> = [
+      { x: -4.4, z: -1.8, rotY: Math.PI * 0.42, arch: "arhat-dragon-tamer" },
+      { x: -4.4, z: 0.0, rotY: Math.PI * 0.48, arch: "arhat-long-brow" },
+      { x: -4.4, z: 1.8, rotY: Math.PI * 0.56, arch: "arhat-stupa-bearer" },
+      { x: 4.4, z: -1.8, rotY: -Math.PI * 0.42, arch: "arhat-tiger-tamer" },
+      { x: 4.4, z: 0.0, rotY: -Math.PI * 0.48, arch: "arhat-sutra-reader" },
+      { x: 4.4, z: 1.8, rotY: -Math.PI * 0.56, arch: "arhat-alms-bowl" },
+    ];
+    for (const ap of arhatPlacements) {
+      arhatPedestals.push(box(0.76, 0.55, 0.76, ap.x, floorOffsetY + 0.275, ap.z));
+      const aLod = buildV80StatueLOD({
+        archetype: ap.arch,
+        pos: [ap.x, floorOffsetY + 0.55, ap.z],
+        rotY: ap.rotY,
+        scale: 0.8,
+        mats: materials.statues,
+        castShadow,
+        disposables,
+        name: `arhat-${ap.arch}`,
+      });
+      group.add(aLod);
+      lodNodes.push(aLod);
+    }
+    addMesh(mergeSafe(arhatPedestals), materials.base.granite, "arhat-pedestals");
+
+    lightAnchors.push({
+      localPos: [0, floorOffsetY + 2.6, -0.4],
+      color: 0xffdfb4,
+      intensity: 1.8,
+      distance: 11,
+      decay: 1.45,
+    });
   } else {
-    // #06 祖师殿 (patriarch), #08 药师殿 (medicine-buddha), #07 伽蓝殿 / #15 客堂 / #17 云水客寮 / #21 方丈室 / #22 戒堂
-    const variant =
-      buildingId === "#08"
-        ? "medicine-buddha"
-        : buildingId === "#06"
-          ? "patriarch"
-          : "seated-buddha";
-    const built = createPedestalAndStatue({
-      matStone: materials.base.granite,
-      matGold: materials.base.gildedGold,
-      matWood: materials.base.timberDark,
-      matBronze: materials.base.bronze,
-      matCrimson: materials.base.timberCrimson,
+    // Dedicated unique V8.0 archetypes for #05, #06, #07, #08, #13, #15, #17, #20, #21, #22, #24
+    const cfg = HALL_UNIQUE_ARCHETYPE[buildingId] ?? { archetype: "shakyamuni-abhaya", scale: 0.94 };
+    const isLibrary = buildingId === "#20";
+    const isPagoda = buildingId === "#24";
+    const isMeditationHall = buildingId === "#13";
+
+    addPedestalBackingAndAltar({
+      group,
+      materials,
+      castShadow,
+      disposables,
+      lodNodes,
       baseY: floorOffsetY,
-      statueZ: -1.85,
-      altarZ: -0.62,
-      cushionZ: 0.58,
-      variant,
+      statueZ: isPagoda ? -0.65 : isLibrary ? -2.2 : -1.85,
+      altarZ: isPagoda ? 0.25 : -0.62,
+      cushionZ: isPagoda ? 1.0 : isLibrary ? 0.9 : 0.55,
+      archetype: cfg.archetype,
+      scale: cfg.scale,
+      withDharmaCanopy: isLibrary,
     });
-    for (const item of built.meshes) addMesh(item.geo, item.mat, item.name);
-    const light = new THREE.PointLight(0xffdfb4, 1.6, 9.5, 1.45);
-    light.position.set(0, floorOffsetY + 2.35, -0.4);
-    group.add(light);
+
+    if (isLibrary) {
+      const caseFrames: THREE.BufferGeometry[] = [];
+      const sutraFolios: THREE.BufferGeometry[] = [];
+      const sutraCrimsonBinds: THREE.BufferGeometry[] = [];
+      const sutraGiltScrolls: THREE.BufferGeometry[] = [];
+
+      const addBookcase = (cx: number, cz: number, facingAlongX: boolean) => {
+        const w = facingAlongX ? 0.68 : 2.15;
+        const d = facingAlongX ? 2.15 : 0.68;
+        const hw = w * 0.5;
+        const hd = d * 0.5;
+        const totalH = 2.86;
+        // Plinth cabinet base & overhanging cornice top
+        caseFrames.push(
+          box(w + 0.06, 0.36, d + 0.06, cx, floorOffsetY + 0.18, cz),
+          box(w + 0.14, 0.12, d + 0.14, cx, floorOffsetY + totalH - 0.06, cz),
+        );
+        // Back panel & 4 corner posts
+        if (facingAlongX) {
+          const backSign = cx < 0 ? -1 : 1;
+          caseFrames.push(
+            box(0.06, totalH - 0.42, d - 0.04, cx + backSign * (hw - 0.03), floorOffsetY + 1.56, cz),
+          );
+        } else {
+          caseFrames.push(
+            box(w - 0.04, totalH - 0.42, 0.06, cx, floorOffsetY + 1.56, cz - hd + 0.03),
+          );
+        }
+        for (const px of [-hw + 0.045, hw - 0.045]) {
+          for (const pz of [-hd + 0.045, hd - 0.045]) {
+            caseFrames.push(box(0.08, totalH - 0.4, 0.08, cx + px, floorOffsetY + 1.56, cz + pz));
+          }
+        }
+        // 4 open shelf boards + cloth-bound sutra folio stacks & scroll tubes
+        const shelfYs = [0.42, 1.0, 1.58, 2.16];
+        for (let lv = 0; lv < shelfYs.length; lv++) {
+          const sy = floorOffsetY + shelfYs[lv];
+          caseFrames.push(box(w - 0.04, 0.05, d - 0.04, cx, sy, cz));
+          const span = 1.72;
+          const bays = 4;
+          for (let b = 0; b < bays; b++) {
+            const offset = -span * 0.5 + (b + 0.5) * (span / bays);
+            const bx = facingAlongX ? cx : cx + offset;
+            const bz = facingAlongX ? cz + offset : cz;
+            if ((lv + b) % 3 === 2) {
+              // Rolled sutra scrolls laid across bay
+              for (let r = 0; r < 3; r++) {
+                const sc = new THREE.CylinderGeometry(0.042, 0.042, 0.34, 8).toNonIndexed();
+                sc.rotateX(facingAlongX ? 0 : Math.PI * 0.5);
+                sc.rotateZ(facingAlongX ? Math.PI * 0.5 : 0);
+                const lat = (r - 1) * 0.095;
+                sc.translate(
+                  facingAlongX ? bx : bx + lat,
+                  sy + 0.068 + (r === 1 ? 0.065 : 0),
+                  facingAlongX ? bz + lat : bz,
+                );
+                sutraGiltScrolls.push(sc);
+              }
+            } else {
+              // Stacked thread-bound folio box sets (线装函套)
+              const stackH = 0.28 + ((lv * 2 + b) % 3) * 0.05;
+              const fw = facingAlongX ? 0.36 : 0.34;
+              const fd = facingAlongX ? 0.34 : 0.36;
+              sutraFolios.push(box(fw, stackH, fd, bx, sy + 0.025 + stackH * 0.5, bz));
+              sutraCrimsonBinds.push(
+                box(
+                  facingAlongX ? 0.04 : fw * 0.86,
+                  stackH * 0.88,
+                  facingAlongX ? fd * 0.86 : 0.04,
+                  facingAlongX ? bx + (cx < 0 ? fw * 0.48 : -fw * 0.48) : bx,
+                  sy + 0.025 + stackH * 0.5,
+                  facingAlongX ? bz : bz + fd * 0.48,
+                ),
+              );
+              sutraGiltScrolls.push(
+                box(
+                  facingAlongX ? 0.018 : 0.14,
+                  0.09,
+                  facingAlongX ? 0.14 : 0.018,
+                  facingAlongX ? bx + (cx < 0 ? fw * 0.51 : -fw * 0.51) : bx,
+                  sy + 0.025 + stackH * 0.58,
+                  facingAlongX ? bz : bz + fd * 0.51,
+                ),
+              );
+            }
+          }
+        }
+      };
+
+      for (const sx of [-5.8, 5.8] as const) {
+        for (const sz of [-2.4, 0.4] as const) {
+          addBookcase(sx, sz, true);
+        }
+      }
+      for (const bx of [-3.6, 3.6] as const) {
+        addBookcase(bx, -3.2, false);
+      }
+
+      addMesh(mergeSafe(caseFrames), materials.base.timberDark, "library-sutra-shelves");
+      addMesh(mergeSafe(sutraFolios), materials.base.plasterOchre, "library-sutra-folios");
+      addMesh(mergeSafe(sutraCrimsonBinds), materials.base.timberCrimson, "library-sutra-bindings", false);
+      addMesh(mergeSafe(sutraGiltScrolls), materials.base.gildedGold, "library-sutra-scrolls", false);
+    }
+
+    if (isMeditationHall) {
+      const cushions: THREE.BufferGeometry[] = [];
+      for (const cx of [-3.3, -2.1, 2.1, 3.3]) {
+        for (const cz of [-1.2, 0.4, 1.8]) {
+          const c = new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed();
+          c.translate(cx, floorOffsetY + 0.04, cz);
+          cushions.push(c);
+        }
+      }
+      addMesh(mergeSafe(cushions), materials.base.timberCrimson, "chanxiu-meditation-cushions", false);
+    }
+
+    lightAnchors.push({
+      localPos: [0, floorOffsetY + (isLibrary ? 3.2 : 2.5), isPagoda ? 0.1 : -0.4],
+      color: buildingId === "#08" ? 0xd9ecff : 0xffdfb4,
+      intensity: isLibrary ? 2.2 : 1.75,
+      distance: isLibrary ? 14 : 10,
+      decay: 1.4,
+    });
   }
 
   return {
     group,
+    lodNodes,
+    lightAnchors,
     dispose: () => {
       for (const d of disposables) d.dispose();
     },

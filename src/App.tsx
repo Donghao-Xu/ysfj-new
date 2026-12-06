@@ -132,7 +132,21 @@ export function App() {
                 <Suspense
                   fallback={
                     <div className="flex min-h-screen items-center justify-center bg-[#12100d] text-xs text-[#d5b372]">
-                      正在加载云上梵境 V7.4 全寺三维空间…
+                      正在加载云上梵境 V8.0 全寺三维空间…
+                    </div>
+                  }
+                >
+                  <V74TemplePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/v80-temple"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#12100d] text-xs text-[#d5b372]">
+                      正在加载云上梵境 V8.0 全寺三维空间…
                     </div>
                   }
                 >

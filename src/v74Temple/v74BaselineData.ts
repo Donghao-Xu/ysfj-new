@@ -14,7 +14,8 @@ export type V74ZoneId =
   | "Z07-UPPER-DHARMA-TERRACE"
   | "Z08-REAR-GATE-PAGODA"
   | "Z09-REAR-PAVILIONS-TRAILS"
-  | "Z10-CLOUD-PATH-SUMMIT";
+  | "Z10-CLOUD-PATH-SUMMIT"
+  | "Z11-MEDITATION-COMPLEX";
 
 export type V74ZoneSpec = {
   id: V74ZoneId;
@@ -33,7 +34,6 @@ export type V74BuildingId =
   | "#06"
   | "#07"
   | "#08"
-  | "#09"
   | "#10"
   | "#11"
   | "#12"
@@ -51,7 +51,8 @@ export type V74BuildingId =
   | "#24"
   | "#25"
   | "#26"
-  | "#27";
+  | "#27"
+  | "#28";
 
 export type V74BuildingStatus = "FROZEN" | "APPROVED" | "V74_ACTIVE";
 
@@ -84,7 +85,6 @@ export type V74BuildingRecord = {
     | "tianwang"
     | "dizang"
     | "side-hall"
-    | "paifang"
     | "spirit-screen"
     | "bell-drum-tower"
     | "stele-pavilion"
@@ -92,7 +92,8 @@ export type V74BuildingRecord = {
     | "waterside-pavilion"
     | "pagoda"
     | "mountain-pavilion"
-    | "rear-gate";
+    | "rear-gate"
+    | "meditation-compound";
   note: string;
 };
 
@@ -150,21 +151,21 @@ export const V74_INITIAL_SPAWN = {
 };
 
 export const V74_WORLD_BOUNDS = {
-  minX: -39.0,
-  maxX: 37.0,
+  minX: -54.0,
+  maxX: 82.0,
   minY: -3.0,
-  maxY: 32.0,
-  minZ: -190.0,
+  maxY: 56.0,
+  minZ: -236.0,
   maxZ: 91.0,
 } as const;
 
 export const V74_ZONES: readonly V74ZoneSpec[] = [
   {
     id: "Z01-ENTRY-APPROACH",
-    name: "南麓入山与入口牌坊区",
+    name: "南麓入山与开阔御道入口区",
     boundsXZ: { minX: -18.0, maxX: 18.0, minZ: 51.0, maxZ: 90.0 },
     elevationRangeY: [-1.68, 0.0],
-    description: "南麓八级登阶石道、石牌坊、万佛照壁与东西御碑亭",
+    description: "南麓八级登阶石道、开阔直轴御道、对称双翼万佛琉璃屏与东西御碑亭",
   },
   {
     id: "Z02-SHANMEN-FORECOURT",
@@ -225,9 +226,16 @@ export const V74_ZONES: readonly V74ZoneSpec[] = [
   {
     id: "Z10-CLOUD-PATH-SUMMIT",
     name: "通天云径与云海静修台区",
-    boundsXZ: { minX: -24.0, maxX: 18.0, minZ: -190.0, maxZ: -84.0 },
-    elevationRangeY: [4.2, 24.0],
-    description: "92级折返石阶与缓坡山道直抵 Y=+24.00m 凌空云海静修台",
+    boundsXZ: { minX: -34.0, maxX: 30.0, minZ: -228.0, maxZ: -84.0 },
+    elevationRangeY: [4.2, 38.0],
+    description: "148级七折古林通天石阶与缓坡山道穿越云层直抵 Y=+38.00m 扩建云海静修台",
+  },
+  {
+    id: "Z11-MEDITATION-COMPLEX",
+    name: "东麓静修院专修区",
+    boundsXZ: { minX: 37.5, maxX: 74.0, minZ: -9.5, maxZ: 34.0 },
+    elevationRangeY: [0.0, 0.62],
+    description: "经东禅门 R23 四级石阶步入独立东方木构静修院（大禅堂 + 4间共修室 + 10间个人静修室）",
   },
 ];
 
@@ -295,7 +303,7 @@ export const V74_BUILDINGS: readonly V74BuildingRecord[] = [
   {
     id: "#05",
     name: "地藏殿",
-    plaqueTitle: "地藏宝殿",
+    plaqueTitle: "地藏殿",
     zoneId: "Z05-CORE-TRIPLE-HALLS",
     status: "APPROVED",
     anchor: [-21.5, 0.0, -14.5],
@@ -305,7 +313,7 @@ export const V74_BUILDINGS: readonly V74BuildingRecord[] = [
     worldBox3: { min: [-25.88, 0.0, -20.7], max: [-14.24, 6.6, -8.3] },
     interiorWalkable: { boundsWorld: { minX: -24.52, maxX: -18.48, minZ: -19.22, maxZ: -9.78 }, floorY: 0.44 },
     category: "dizang",
-    note: "西移至 [-21.5,0,-14.5] rotY=+90°，独立“地藏宝殿”匾额与地藏王菩萨内坛",
+    note: "西移至 [-21.5,0,-14.5] rotY=+90°，独立“地藏殿”匾额与地藏王菩萨内坛",
   },
   {
     id: "#06",
@@ -353,34 +361,19 @@ export const V74_BUILDINGS: readonly V74BuildingRecord[] = [
     note: "西厢北主殿，面向 R10-W 西漫步道，奉东方药师琉璃光如来",
   },
   {
-    id: "#09",
-    name: "入口牌坊",
-    plaqueTitle: "灵山胜境",
-    zoneId: "Z01-ENTRY-APPROACH",
-    status: "APPROVED",
-    anchor: [0.0, 0.0, 66.0],
-    rotYDeg: 0,
-    bodySize: { width: 11.8, depth: 3.0, height: 8.4 },
-    stylobate: { height: 0.0, width: 11.8, depth: 3.0, apronFront: 0.0, apronBack: 0.0, apronSide: 0.0 },
-    worldBox3: { min: [-5.9, 0.0, 64.5], max: [5.9, 8.4, 67.5] },
-    interiorWalkable: { boundsWorld: { minX: -5.5, maxX: 5.5, minZ: 64.5, maxZ: 67.5 }, floorY: 0.0 },
-    category: "paifang",
-    note: "DEC-03 方案9A：四柱三间石牌坊，明间净宽 3.80m 通行 R02",
-  },
-  {
     id: "#10",
-    name: "万佛照壁（影壁）",
-    plaqueTitle: "万佛照壁",
+    name: "万佛琉璃双翼照壁",
+    plaqueTitle: "万佛琉璃",
     zoneId: "Z01-ENTRY-APPROACH",
     status: "V74_ACTIVE",
-    anchor: [0.0, 0.0, 56.5],
+    anchor: [0.0, 0.0, 60.5],
     rotYDeg: 0,
-    bodySize: { width: 6.6, depth: 0.8, height: 4.2 },
-    stylobate: { height: 0.3, width: 6.8, depth: 1.1, apronFront: 0.15, apronBack: 0.15, apronSide: 0.1 },
-    worldBox3: { min: [-3.65, 0.0, 55.75], max: [3.65, 4.2, 57.25] },
+    bodySize: { width: 12.8, depth: 2.2, height: 3.92 },
+    stylobate: { height: 0.34, width: 13.0, depth: 2.4, apronFront: 0.15, apronBack: 0.15, apronSide: 0.1 },
+    worldBox3: { min: [-6.6, 0.0, 59.2], max: [6.6, 4.0, 61.8] },
     interiorWalkable: null,
     category: "spirit-screen",
-    note: "琉璃瓦顶砖雕影壁，东西双侧留 2.90m 绕行步道",
+    note: "V8.0 移除 #09 牌坊并把 #10 照壁重构为 X=±4.8m、Z=60.5m 对称斜向双翼琉璃屏，让开中轴视域直望山门宝殿",
   },
   {
     id: "#11",
@@ -637,18 +630,33 @@ export const V74_BUILDINGS: readonly V74BuildingRecord[] = [
     category: "rear-gate",
     note: "贯通北上院 PC0 与后山 SL-04 石阶，净门洞宽 2.80m",
   },
+  {
+    id: "#28",
+    name: "静修院（大禅堂·共修与个人静修区）",
+    plaqueTitle: "静修禅院",
+    zoneId: "Z11-MEDITATION-COMPLEX",
+    status: "V74_ACTIVE",
+    anchor: [56.0, 0.6, 12.0],
+    rotYDeg: -90,
+    bodySize: { width: 32.0, depth: 40.2, height: 5.8 },
+    stylobate: { height: 0.6, width: 32.4, depth: 41.1, apronFront: 0.4, apronBack: 0.4, apronSide: 0.4 },
+    worldBox3: { min: [39.8, 0.0, -8.5], max: [72.2, 6.8, 32.6] },
+    interiorWalkable: { boundsWorld: { minX: 40.0, maxX: 72.0, minZ: -7.9, maxZ: 32.2 }, floorY: 0.62 },
+    category: "meditation-compound",
+    note: "V8.0 新增 1,280m² 独立木构静修组团：迎静门厅 + 枯山水庭院 + 大禅堂(144m²) + 4共修静室 + 10个人静修室",
+  },
 ];
 
 export const V74_CLOUD_PLATFORM = {
   id: "PLAT-CLOUD-01",
   name: "云海静修台",
   zoneId: "Z10-CLOUD-PATH-SUMMIT" as V74ZoneId,
-  anchor: [-10.0, 24.0, -178.0] as [number, number, number],
-  width: 14.0,
-  depth: 12.0,
-  parapetHeight: 1.05,
-  elevationY: 24.0,
-  bounds: { minX: -17.0, maxX: -3.0, minZ: -184.0, maxZ: -172.0 },
+  anchor: [-8.0, 38.0, -214.0] as [number, number, number],
+  width: 24.0,
+  depth: 18.0,
+  parapetHeight: 1.08,
+  elevationY: 38.0,
+  bounds: { minX: -20.0, maxX: 4.0, minZ: -223.0, maxZ: -205.0 },
 };
 
 export const V74_LOTUS_POND = {
@@ -662,7 +670,7 @@ export const V74_LOTUS_POND = {
 
 export const V74_JUNCTIONS: readonly V74JunctionNode[] = [
   { id: "J-SOUTH-FOOT", pos: [0.0, -1.68, 88.0], label: "南麓入山起点" },
-  { id: "J-SPAWN", pos: [0.0, 0.0, 74.0], label: "迎宾石坪（初入山仰望牌坊）" },
+  { id: "J-SPAWN", pos: [0.0, 0.0, 74.0], label: "开阔迎宾石坪（直望山门大殿）" },
   { id: "J-PLAZA-S", pos: [0.0, 0.0, 60.5], label: "迎宾广场南分流点" },
   { id: "J-PLAZA-N", pos: [0.0, 0.0, 52.5], label: "迎宾广场北汇合点" },
   { id: "J-FORE-MID", pos: [0.0, 0.0, 36.5], label: "前院钟鼓楼十字枢纽" },
@@ -753,45 +761,21 @@ export const V74_ROADS: readonly V74RoadRecord[] = [
   },
   {
     id: "R02",
-    name: "牌坊中轴主入口道",
+    name: "南门开阔直轴御道",
     zoneId: "Z01-ENTRY-APPROACH",
-    waypoints: [[0.0, 0.0, 74.0], [0.0, 0.0, 60.5]],
-    width: 2.6,
-    capsuleNetClear: 2.0,
+    waypoints: [[0.0, 0.0, 74.0], [0.0, 0.0, 52.5]],
+    width: 3.2,
+    capsuleNetClear: 2.6,
     surfaceMaterial: "granite-imperial",
     steps: null,
-    connectsBuildings: ["#09"],
-    connectsNodes: ["J-SPAWN", "J-PLAZA-S"],
-  },
-  {
-    id: "R03-W",
-    name: "迎宾广场西绕影壁道",
-    zoneId: "Z01-ENTRY-APPROACH",
-    waypoints: [[0.0, 0.0, 60.5], [-5.1, 0.0, 58.5], [-5.1, 0.0, 54.5], [0.0, 0.0, 52.5]],
-    width: 2.9,
-    capsuleNetClear: 2.3,
-    surfaceMaterial: "bluestone",
-    steps: null,
-    connectsBuildings: ["#10"],
-    connectsNodes: ["J-PLAZA-S", "J-PLAZA-N"],
-  },
-  {
-    id: "R03-E",
-    name: "迎宾广场东绕影壁道",
-    zoneId: "Z01-ENTRY-APPROACH",
-    waypoints: [[0.0, 0.0, 60.5], [5.1, 0.0, 58.5], [5.1, 0.0, 54.5], [0.0, 0.0, 52.5]],
-    width: 2.9,
-    capsuleNetClear: 2.3,
-    surfaceMaterial: "bluestone",
-    steps: null,
-    connectsBuildings: ["#10"],
-    connectsNodes: ["J-PLAZA-S", "J-PLAZA-N"],
+    connectsBuildings: ["#01", "#10"],
+    connectsNodes: ["J-SPAWN", "J-PLAZA-S", "J-PLAZA-N"],
   },
   {
     id: "R03-WS",
     name: "西碑亭接驳支路",
     zoneId: "Z01-ENTRY-APPROACH",
-    waypoints: [[-5.1, 0.0, 56.5], [-8.25, 0.0, 56.5]],
+    waypoints: [[0.0, 0.0, 56.5], [-8.25, 0.0, 56.5]],
     width: 2.4,
     capsuleNetClear: 1.8,
     surfaceMaterial: "bluestone",
@@ -803,7 +787,7 @@ export const V74_ROADS: readonly V74RoadRecord[] = [
     id: "R03-ES",
     name: "东碑亭接驳支路",
     zoneId: "Z01-ENTRY-APPROACH",
-    waypoints: [[5.1, 0.0, 56.5], [8.25, 0.0, 56.5]],
+    waypoints: [[0.0, 0.0, 56.5], [8.25, 0.0, 56.5]],
     width: 2.4,
     capsuleNetClear: 1.8,
     surfaceMaterial: "bluestone",
@@ -1238,19 +1222,21 @@ export const V74_ROADS: readonly V74RoadRecord[] = [
     waypoints: [
       [0.0, 4.242, -84.0],
       [-6.0, 7.202, -98.0],
-      [14.0, 11.246, -116.0],
-      [-14.0, 16.542, -138.0],
-      [10.0, 20.63, -156.0],
-      [-10.0, 24.0, -172.0],
+      [18.0, 11.722, -118.0],
+      [-18.0, 17.654, -138.0],
+      [18.0, 23.586, -158.0],
+      [-18.0, 29.222, -176.0],
+      [14.0, 34.162, -191.0],
+      [-8.0, 38.0, -205.0],
     ],
-    width: 2.2,
-    capsuleNetClear: 1.6,
+    width: 2.4,
+    capsuleNetClear: 1.8,
     surfaceMaterial: "mountain-granite",
     steps: {
-      count: 92,
+      count: 148,
       riserM: 0.148,
-      treadM: 0.45,
-      note: "92 级 <=0.15m 花岗岩山阶与四段缓坡山道（8.6%~10.5%坡度）盘旋至 Y=+24.00m",
+      treadM: 0.48,
+      note: "148 级 0.148m 花岗岩山阶与六段缓坡林道（~10.3%坡度）七折穿越参天古林与云雾直抵 Y=+38.00m",
     },
     connectsBuildings: ["#24", "#25"],
     connectsNodes: ["J-PAGODA-N"],
@@ -1259,13 +1245,25 @@ export const V74_ROADS: readonly V74RoadRecord[] = [
     id: "R22",
     name: "云海静修台台顶环行区",
     zoneId: "Z10-CLOUD-PATH-SUMMIT",
-    waypoints: [[-10.0, 24.0, -172.0], [-10.0, 24.0, -184.0]],
-    width: 12.0,
-    capsuleNetClear: 11.4,
+    waypoints: [[-8.0, 38.0, -205.0], [-8.0, 38.0, -223.0]],
+    width: 24.0,
+    capsuleNetClear: 22.8,
     surfaceMaterial: "bluestone",
     steps: null,
     connectsBuildings: [],
     connectsNodes: ["J-PAGODA-N"],
+  },
+  {
+    id: "R23-MEDITATION",
+    name: "东禅门至静修院引道石阶",
+    zoneId: "Z11-MEDITATION-COMPLEX",
+    waypoints: [[34.5, 0.0, 12.0], [40.0, 0.6, 12.0]],
+    width: 2.8,
+    capsuleNetClear: 2.2,
+    surfaceMaterial: "granite-flagstone",
+    steps: { count: 4, riserM: 0.15, treadM: 0.5 },
+    connectsBuildings: ["#15", "#16", "#28"],
+    connectsNodes: ["J-MID-CROSS"],
   },
 ];
 
@@ -1337,6 +1335,9 @@ export function findV74BuildingById(id: V74BuildingId): V74BuildingRecord {
 
 export function findV74ZoneForPoint(x: number, y: number, z: number): V74ZoneSpec {
   // Check innermost / highest priority zones cleanly by Z/Y match
+  if (x >= 37.5 && x <= 74.0 && z >= -9.5 && z <= 34.0) {
+    return V74_ZONES.find((zn) => zn.id === "Z11-MEDITATION-COMPLEX")!;
+  }
   for (const b of V74_BUILDINGS) {
     if (b.interiorWalkable) {
       const iw = b.interiorWalkable.boundsWorld;

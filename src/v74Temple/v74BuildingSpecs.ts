@@ -217,7 +217,7 @@ export function buildV74TianwangBodySpec(): TempleBuildingSpec {
 }
 
 /**
- * #05 地藏殿独立参数预设（[-21.5, 0, -14.5], rotY=+90°，独立“地藏宝殿”匾额）
+ * #05 地藏殿独立参数预设（[-21.5, 0, -14.5], rotY=+90°，独立“地藏殿”匾额）
  */
 export function buildV74DizangHallSpec(): TempleBuildingSpec {
   const rec = findV74BuildingById("#05");
@@ -271,7 +271,7 @@ export function buildV74DizangHallSpec(): TempleBuildingSpec {
         hasOpenLeaves: true,
         hasGiltStuds: true,
         hasStonePillows: true,
-        hasPlaque: false,
+        hasPlaque: true,
       },
     ],
     windows: [

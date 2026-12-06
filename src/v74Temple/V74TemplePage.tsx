@@ -27,11 +27,21 @@ import {
 import {
   V74TempleRenderer,
   type V74LandmarkPreset,
+  type V74QualityProfile,
   type V74RendererStatus,
   type V74RenderMetrics,
   type V74TempleRendererHandle,
 } from "@/v74Temple/V74TempleRenderer";
 import type { V74AtmosphereMode } from "@/v74Temple/v74TempleScene";
+import {
+  V80MeditationAudioEngine,
+  type V80AudioManifest,
+  type V80RoomAudioState,
+} from "@/v80Meditation/v80MeditationAudio";
+import { findV80MeditationRoomAt } from "@/v80Meditation/v80MeditationCompound";
+import { V80MeditationControlPanel } from "@/v80Meditation/V80MeditationControlPanel";
+import { V80SutraReaderModal } from "@/v80Sutra/V80SutraReaderModal";
+import { V80PrayerPlaqueModal } from "@/v80Wishes/V80PrayerPlaqueModal";
 
 const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
@@ -43,9 +53,9 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
     pitchDeg: 4,
   },
   {
-    id: "spawn-paifang",
-    label: "入口石牌坊前",
-    subtitle: "Z01 · Y=0.00m 御道主轴",
+    id: "spawn-open-gate",
+    label: "南麓开阔山门御道",
+    subtitle: "Z01 · Y=0.00m 无遮挡御道直望大殿",
     position: [0.0, 1.62, 76.0],
     yawDeg: 0,
     pitchDeg: -1,
@@ -65,6 +75,14 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
     position: [0.0, 1.62, 31.5],
     yawDeg: 0,
     pitchDeg: 1,
+  },
+  {
+    id: "prayer-pavilion",
+    label: "祈愿长廊（祈愿牌区）",
+    subtitle: "Z04 · 东中庭 [13.2, 25.5] 木构祈愿架",
+    position: [10.4, 1.62, 25.5],
+    yawDeg: -90,
+    pitchDeg: -2,
   },
   {
     id: "main-hall",
@@ -139,13 +157,45 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
     pitchDeg: -2,
   },
   {
+    id: "r21-cloud-forest",
+    label: "R21 古木穿云道",
+    subtitle: "Z10 · Y=+23.59m 参天古林折返台",
+    position: [17.0, 25.21, -158.0],
+    yawDeg: 64,
+    pitchDeg: 4,
+  },
+  {
+    id: "meditation-gate",
+    label: "#28 静修院大禅堂",
+    subtitle: "Z11 · Y=+0.62m 东麓独立禅院（144m²大禅堂）",
+    position: [46.0, 2.22, 12.0],
+    yawDeg: -90,
+    pitchDeg: -1,
+  },
+  {
+    id: "meditation-group",
+    label: "#28 东院共修静室",
+    subtitle: "Z11 · Y=+0.62m 四间团体共修室（45.5m²/间）",
+    position: [52.5, 2.22, 1.5],
+    yawDeg: 180,
+    pitchDeg: -2,
+  },
+  {
+    id: "meditation-solo",
+    label: "#28 个人静修精室",
+    subtitle: "Z11 · Y=+0.62m 十间单人静修精室（21m²/间）",
+    position: [53.3, 2.22, 26.7],
+    yawDeg: -90,
+    pitchDeg: -2,
+  },
+  {
     id: "cloud-summit",
     label: "云海静修台",
-    subtitle: "Z10 · Y=+24.00m 凌空云海绝顶",
+    subtitle: "Z10 · Y=+38.00m 扩建高山绝顶（432m²）",
     position: [
       V74_CLOUD_PLATFORM.anchor[0],
       V74_CLOUD_PLATFORM.elevationY + 1.62,
-      V74_CLOUD_PLATFORM.anchor[2] + 3.2,
+      V74_CLOUD_PLATFORM.anchor[2] + 5.0,
     ],
     yawDeg: 0,
     pitchDeg: -4,
@@ -155,13 +205,17 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
 export function V74TemplePage() {
   const rendererRef = useRef<V74TempleRendererHandle | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const medAudioEngineRef = useRef<V80MeditationAudioEngine | null>(null);
 
   const [status, setStatus] = useState<V74RendererStatus>({
     state: "loading",
-    message: "正在初始化云上梵境 V7.4 全寺三维空间…",
+    message: "正在初始化云上梵境 V8.0 全寺三维空间…",
   });
   const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
+  const [medAudioState, setMedAudioState] = useState<V80RoomAudioState | null>(null);
+  const [medAudioManifest, setMedAudioManifest] = useState<V80AudioManifest | null>(null);
   const [paused, setPaused] = useState(false);
+  const [activeModal, setActiveModal] = useState<"prayer-wall" | "sutra-library" | null>(null);
   const [zenHudHidden, setZenHudHidden] = useState(false);
   const [showLandmarkDrawer, setShowLandmarkDrawer] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -173,6 +227,7 @@ export function V74TemplePage() {
   );
   const [shadowsEnabled, setShadowsEnabled] = useState(true);
   const [lodEnabled, setLodEnabled] = useState(true);
+  const [qualityProfile, setQualityProfile] = useState<V74QualityProfile>("auto");
   const [debugCollision, setDebugCollision] = useState(false);
   const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(false);
   const [invertVerticalDrag, setInvertVerticalDrag] = useState(false);
@@ -194,6 +249,11 @@ export function V74TemplePage() {
   }, []);
 
   useEffect(() => {
+    const engine = new V80MeditationAudioEngine();
+    medAudioEngineRef.current = engine;
+    const unsubAudio = engine.subscribe(setMedAudioState);
+    const unsubManifest = engine.subscribeManifest(setMedAudioManifest);
+
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -213,11 +273,26 @@ export function V74TemplePage() {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      unsubAudio();
+      unsubManifest();
+      engine.dispose();
+      medAudioEngineRef.current = null;
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
     };
   }, []);
+
+  const currentMedRoom = metrics
+    ? findV80MeditationRoomAt(metrics.pose.x, metrics.feetY, metrics.pose.z)
+    : null;
+
+  useEffect(() => {
+    medAudioEngineRef.current?.setActiveRoom(
+      currentMedRoom?.id ?? null,
+      currentMedRoom?.audioMode ?? "independent",
+    );
+  }, [currentMedRoom?.id, currentMedRoom?.audioMode]);
 
   const handleAtmosphereChange = (mode: V74AtmosphereMode) => {
     setAtmosphereMode(mode);
@@ -246,10 +321,11 @@ export function V74TemplePage() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#12100d] text-[#efe5d2]">
       <V74TempleRenderer
         ref={rendererRef}
-        paused={paused}
+        paused={paused || activeModal !== null}
         speedMetersPerSec={speedMetersPerSec}
         shadowsEnabled={shadowsEnabled}
         lodEnabled={lodEnabled}
+        qualityProfile={qualityProfile}
         debugCollision={debugCollision}
         invertHorizontalDrag={invertHorizontalDrag}
         invertVerticalDrag={invertVerticalDrag}
@@ -261,6 +337,7 @@ export function V74TemplePage() {
         onPointerLockChange={setPointerLocked}
         onTogglePause={() => setPaused((p) => !p)}
         onInteractionFeedback={handleInteractionFeedback}
+        onOpenModal={(modal) => setActiveModal(modal)}
       />
 
       {/* Loading overlay */}
@@ -271,7 +348,7 @@ export function V74TemplePage() {
               云上梵境 · 实景工程
             </p>
             <h1 className="mt-2 text-lg font-medium text-[#f4ead7]">
-              V7.4 全寺山林寺院三维空间
+              V8.0 全寺山林寺院三维空间
             </h1>
             <p className="mt-3 text-xs leading-relaxed text-[#bfb29b]">
               {status.message}
@@ -319,7 +396,7 @@ export function V74TemplePage() {
                 <div className="flex items-center gap-2">
                   <Mountain className="h-4 w-4 text-[#d5b372]" />
                   <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
-                    云上梵境 V7.4
+                    云上梵境 V8.0
                   </span>
                 </div>
                 <span className="text-[11px] text-[#cbb68d]">
@@ -328,7 +405,9 @@ export function V74TemplePage() {
               </div>
 
               <div className="mt-1.5 text-xs text-[#d8ccb7]">
-                {metrics?.currentZone.name ?? "南麓入山与入口牌坊区"}
+                {currentMedRoom
+                  ? `静修院 · ${currentMedRoom.name}`
+                  : (metrics?.currentZone.name ?? "南麓入山与御道入口区")}
               </div>
 
               {metrics?.nearestBuilding && (
@@ -344,6 +423,12 @@ export function V74TemplePage() {
                   </span>
                 </div>
               )}
+
+              <div className="mt-1 text-[10px] text-[#9e8e72]">
+                {metrics?.wsConnected
+                  ? `静默同游 · 全寺 ${metrics.onlineTotalCount} 人 · 本区 ${metrics.zoneVisitorCount} 人`
+                  : "单人静修模式（同游服务未连接）"}
+              </div>
 
               {metrics?.boundaryNotice && (
                 <div className="mt-1.5 border-t border-[#c9a86a]/20 pt-1 text-[11px] text-[#e1b878]">
@@ -538,11 +623,52 @@ export function V74TemplePage() {
                   />
                 </label>
 
-                <div className="border-t border-[#c9a86a]/20 pt-2 text-[10px] leading-relaxed text-[#9f9178]">
-                  建筑 {metrics?.sceneStats.buildingCount ?? 27} 栋 · 道路{" "}
-                  {metrics?.sceneStats.roadCount ?? 40} 条 · 地面检测{" "}
-                  {metrics?.raycastHit ? "实时网格命中" : "配置回退"} ·{" "}
-                  {metrics ? `${metrics.fps} FPS` : "—"}
+                <div>
+                  <div className="mb-1 text-[11px] text-[#cbbd9f]">画质与设备档位</div>
+                  <div className="grid grid-cols-3 gap-1 text-[10px]">
+                    {(
+                      [
+                        { id: "auto", label: "自动适配" },
+                        { id: "desktop", label: "桌面高画质" },
+                        { id: "mobile", label: "移动轻量" },
+                      ] as const
+                    ).map((qp) => (
+                      <button
+                        key={qp.id}
+                        type="button"
+                        onClick={() => setQualityProfile(qp.id)}
+                        className={`py-1 ${
+                          qualityProfile === qp.id
+                            ? "bg-[#b8924f] font-medium text-[#17120c]"
+                            : "border border-[#c9a86a]/25 text-[#d6cab2] hover:bg-[#241d16]"
+                        }`}
+                      >
+                        {qp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-0.5 border-t border-[#c9a86a]/20 pt-2 text-[10px] leading-relaxed text-[#a89a7f]">
+                  <div>
+                    帧率 {metrics ? `${metrics.fps} FPS` : "—"} · 均帧{" "}
+                    {metrics ? `${metrics.avgFrameMs}ms` : "—"} · P95{" "}
+                    {metrics ? `${metrics.p95FrameMs}ms` : "—"}
+                  </div>
+                  <div>
+                    DrawCalls {metrics?.drawCalls ?? "—"} · 三角面{" "}
+                    {metrics ? metrics.triangles.toLocaleString() : "—"}
+                  </div>
+                  <div>
+                    几何 {metrics?.geometriesCount ?? "—"} · 纹理{" "}
+                    {metrics?.texturesCount ?? "—"} · 建景{" "}
+                    {metrics ? `${metrics.loadMs}ms` : "—"}
+                  </div>
+                  <div>
+                    动态点光 {metrics?.sceneStats.activeDynamicPointLights ?? 2} 盏（池化）· LOD{" "}
+                    {metrics?.sceneStats.lodCount ?? "—"} · 当前档位{" "}
+                    {metrics?.effectiveProfile === "mobile" ? "移动" : "桌面"}
+                  </div>
                 </div>
 
                 <div className="flex gap-2 pt-1">
@@ -570,7 +696,7 @@ export function V74TemplePage() {
               <div className="flex items-center justify-between border-b border-[#c9a86a]/20 px-4 py-3">
                 <div>
                   <h2 className="text-sm font-medium text-[#f1e4cb]">
-                    全寺十区二十七殿导览
+                    全寺 {V74_ZONES.length} 区导览
                   </h2>
                   <p className="text-[11px] text-[#a6967a]">
                     点击节点可移步观赏，仍保持实时碰撞与行走
@@ -616,7 +742,7 @@ export function V74TemplePage() {
 
                 <div>
                   <div className="mb-1.5 px-1 text-[11px] tracking-wider text-[#c9a86a]">
-                    十大功能分区（{V74_ZONES.length}）与二十七栋建筑（
+                    全寺功能分区（{V74_ZONES.length}）与建筑群（
                     {V74_BUILDINGS.length}）
                   </div>
                   <div className="space-y-1.5">
@@ -711,6 +837,27 @@ export function V74TemplePage() {
             )}
           </div>
 
+          {/* Bottom-right independent / collective meditation audio panel inside #28 */}
+          {currentMedRoom && medAudioState && (
+            <div
+              className={`pointer-events-none absolute right-4 z-20 max-h-[65vh] overflow-y-auto ${
+                showTouchPad ? "bottom-44" : "bottom-4"
+              }`}
+            >
+              <V80MeditationControlPanel
+                room={currentMedRoom}
+                audioState={medAudioState}
+                manifest={medAudioManifest}
+                occupiedSoloRoomsCount={metrics?.occupiedSoloRoomsCount ?? 0}
+                seatedMeditation={seatedMeditation}
+                onToggleSeated={() => setSeatedMeditation((v) => !v)}
+                onUpdateAudio={(patch) =>
+                  medAudioEngineRef.current?.updateActiveRoom(patch)
+                }
+              />
+            </div>
+          )}
+
           {/* Bottom-left minimal key hint */}
           <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden border border-[#c9a86a]/20 bg-[#16120e]/85 px-3 py-1.5 text-[11px] text-[#bca989] sm:block">
             WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · E 殿前礼敬 · H 禅净模式
@@ -785,6 +932,19 @@ export function V74TemplePage() {
           )}
         </>
       )}
+
+      <V80PrayerPlaqueModal
+        open={activeModal === "prayer-wall"}
+        syncTick={metrics?.wishSyncTick ?? 0}
+        onClose={() => setActiveModal(null)}
+        onWishesChanged={(wishes) => rendererRef.current?.refreshPrayerPlaques(wishes)}
+        onNotify={handleInteractionFeedback}
+      />
+
+      <V80SutraReaderModal
+        open={activeModal === "sutra-library"}
+        onClose={() => setActiveModal(null)}
+      />
     </div>
   );
 }

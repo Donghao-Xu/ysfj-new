@@ -47,11 +47,22 @@ import {
   type V74AtmosphereMode,
   type V74InteractionAnchor,
 } from "@/v74Temple/v74TempleScene";
+import {
+  V80_MEDITATION_ROOMS,
+  findV80MeditationRoomAt,
+  getV80SoloRoomLockProxies,
+} from "@/v80Meditation/v80MeditationCompound";
+import { V80PresenceClient } from "@/v80Multiplayer/v80PresenceClient";
+import type { V80Posture } from "@/v80Multiplayer/v80PresenceTypes";
+import { V80VisitorAvatarManager } from "@/v80Multiplayer/v80VisitorAvatars";
+import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 
 export type V74RendererStatus =
   | { state: "loading"; message: string }
   | { state: "ready" }
   | { state: "error"; message: string };
+
+export type V74QualityProfile = "auto" | "desktop" | "mobile";
 
 export type V74RenderMetrics = {
   fps: number;
@@ -60,6 +71,8 @@ export type V74RenderMetrics = {
   avgFrameMs: number;
   p95FrameMs: number;
   cpuRenderMs: number;
+  loadMs: number;
+  effectiveProfile: "desktop" | "mobile";
   triangles: number;
   drawCalls: number;
   geometriesCount: number;
@@ -88,6 +101,11 @@ export type V74RenderMetrics = {
   capabilities: WebGLCapabilityReport;
   device: SpatialDeviceSnapshot;
   atCloudSummit: boolean;
+  wsConnected: boolean;
+  onlineTotalCount: number;
+  zoneVisitorCount: number;
+  occupiedSoloRoomsCount: number;
+  wishSyncTick: number;
 };
 
 export type V74LandmarkPreset = {
@@ -104,6 +122,7 @@ export type V74TempleRendererHandle = {
   resetToSpawn: () => void;
   jumpToPose: (pos: [number, number, number], yawDeg?: number, pitchDeg?: number) => void;
   triggerNearestInteraction: () => string | null;
+  refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
   setAtmosphereMode: (mode: V74AtmosphereMode) => void;
   setCloudSeaDense: (dense: boolean) => void;
   requestPointerLock: () => void;
@@ -114,6 +133,7 @@ type Props = {
   speedMetersPerSec: number;
   shadowsEnabled: boolean;
   lodEnabled: boolean;
+  qualityProfile?: V74QualityProfile;
   debugCollision: boolean;
   invertHorizontalDrag: boolean;
   invertVerticalDrag: boolean;
@@ -125,6 +145,7 @@ type Props = {
   onPointerLockChange: (locked: boolean) => void;
   onTogglePause: () => void;
   onInteractionFeedback: (msg: string) => void;
+  onOpenModal?: (modal: "prayer-wall" | "sutra-library") => void;
 };
 
 const _euler = new THREE.Euler(0, 0, 0, "YXZ");
@@ -136,6 +157,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       speedMetersPerSec,
       shadowsEnabled,
       lodEnabled,
+      qualityProfile = "auto",
       debugCollision,
       invertHorizontalDrag,
       invertVerticalDrag,
@@ -147,6 +169,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       onPointerLockChange,
       onTogglePause,
       onInteractionFeedback,
+      onOpenModal,
     },
     ref,
   ) {
@@ -155,6 +178,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const speedRef = useRef(speedMetersPerSec);
     const shadowsRef = useRef(shadowsEnabled);
     const lodRef = useRef(lodEnabled);
+    const qualityProfileRef = useRef<V74QualityProfile>(qualityProfile);
     const debugCollisionRef = useRef(debugCollision);
     const invertHRef = useRef(invertHorizontalDrag);
     const invertVRef = useRef(invertVerticalDrag);
@@ -166,6 +190,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       onPointerLockChange,
       onTogglePause,
       onInteractionFeedback,
+      onOpenModal,
     });
     callbacksRef.current = {
       onStatusChange,
@@ -173,6 +198,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       onPointerLockChange,
       onTogglePause,
       onInteractionFeedback,
+      onOpenModal,
     };
 
     const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -180,6 +206,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const collisionSystemRef = useRef<SpatialCollisionSystem | null>(null);
     const collisionDebugRef = useRef<SpatialCollisionDebugHandle | null>(null);
     const controllerRef = useRef<SpatialCameraController | null>(null);
+    const presenceClientRef = useRef<V80PresenceClient | null>(null);
+    const wishSyncTickRef = useRef(0);
     const poseRef = useRef<SpatialCameraPose>({
       x: V74_INITIAL_SPAWN.position[0],
       y: V74_INITIAL_SPAWN.position[1],
@@ -203,11 +231,13 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const jumpToPoseRef = useRef<
       (pos: [number, number, number], yawDeg?: number, pitchDeg?: number) => void
     >(() => {});
+    const bowUntilMsRef = useRef(0);
 
     pausedRef.current = paused;
     speedRef.current = speedMetersPerSec;
     shadowsRef.current = shadowsEnabled;
     lodRef.current = lodEnabled;
+    qualityProfileRef.current = qualityProfile;
     debugCollisionRef.current = debugCollision;
     invertHRef.current = invertHorizontalDrag;
     invertVRef.current = invertVerticalDrag;
@@ -227,6 +257,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
 
     useEffect(() => {
       builtSceneRef.current?.setAtmosphereMode(atmosphereMode);
+      if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
     }, [atmosphereMode]);
 
     useEffect(() => {
@@ -241,7 +272,32 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       const allowShadow = !caps.isSoftwareGl && shadowsEnabled;
       r.shadowMap.enabled = allowShadow;
       bs.sunLight.castShadow = allowShadow;
+      if (allowShadow) r.shadowMap.needsUpdate = true;
     }, [shadowsEnabled]);
+
+    useEffect(() => {
+      const r = rendererRef.current;
+      const bs = builtSceneRef.current;
+      if (!r || !bs) return;
+      const caps = probeSpatialWebCapabilities();
+      const dev = collectSpatialDeviceSnapshot();
+      const eff: "desktop" | "mobile" =
+        qualityProfile === "auto" ? (dev.isLikelyMobile ? "mobile" : "desktop") : qualityProfile;
+      r.setPixelRatio(
+        caps.isSoftwareGl
+          ? 1
+          : Math.min(window.devicePixelRatio || 1, eff === "mobile" ? 1.15 : 1.5),
+      );
+      if (bs.sunLight.castShadow) {
+        const sSize = eff === "mobile" ? 1024 : 2048;
+        if (bs.sunLight.shadow.mapSize.x !== sSize) {
+          bs.sunLight.shadow.mapSize.set(sSize, sSize);
+          bs.sunLight.shadow.map?.dispose();
+          bs.sunLight.shadow.map = null;
+          r.shadowMap.needsUpdate = true;
+        }
+      }
+    }, [qualityProfile]);
 
     useImperativeHandle(
       ref,
@@ -263,9 +319,19 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           const p = poseRef.current;
           const near = findNearestV74Interaction(p.x, p.y, p.z);
           if (!near || !builtSceneRef.current) return null;
+          bowUntilMsRef.current = performance.now() + 2600;
           const msg = builtSceneRef.current.triggerRitualAnchor(near);
           callbacksRef.current.onInteractionFeedback(msg);
+          if (near.modalAction) {
+            if (document.pointerLockElement) {
+              document.exitPointerLock?.();
+            }
+            callbacksRef.current.onOpenModal?.(near.modalAction);
+          }
           return msg;
+        },
+        refreshPrayerPlaques: (wishes) => {
+          builtSceneRef.current?.refreshPrayerPlaques(wishes);
         },
         setAtmosphereMode: (mode) => {
           builtSceneRef.current?.setAtmosphereMode(mode);
@@ -289,17 +355,24 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       if (!caps.webgl2Supported) {
         callbacksRef.current.onStatusChange({
           state: "error",
-          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V7.4 三维场景。",
+          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.0 三维场景。",
         });
         return;
       }
 
       callbacksRef.current.onStatusChange({
         state: "loading",
-        message: "正在构建云上梵境 V7.4 全寺 27 栋建筑、40 条山林道路与碰撞导航系统…",
+        message: "正在构建云上梵境 V8.0 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
       });
 
+      const buildStartMs = performance.now();
       const device = collectSpatialDeviceSnapshot();
+      const initialProfile: "desktop" | "mobile" =
+        qualityProfileRef.current === "auto"
+          ? device.isLikelyMobile
+            ? "mobile"
+            : "desktop"
+          : qualityProfileRef.current;
       const rect = mount.getBoundingClientRect();
       const initW = Math.max(320, Math.round(rect.width || window.innerWidth || 960));
       const initH = Math.max(240, Math.round(rect.height || window.innerHeight || 540));
@@ -307,7 +380,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       let renderer: THREE.WebGLRenderer;
       try {
         renderer = new THREE.WebGLRenderer({
-          antialias: !caps.isSoftwareGl,
+          antialias: !caps.isSoftwareGl && initialProfile !== "mobile",
           powerPreference: "high-performance",
         });
       } catch {
@@ -323,10 +396,12 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       renderer.toneMappingExposure = 0.98;
       renderer.shadowMap.enabled = !caps.isSoftwareGl && shadowsRef.current;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
       renderer.setPixelRatio(
         caps.isSoftwareGl
           ? 1
-          : Math.min(window.devicePixelRatio || 1, device.isLikelyMobile ? 1.35 : 1.75),
+          : Math.min(window.devicePixelRatio || 1, initialProfile === "mobile" ? 1.15 : 1.5),
       );
       renderer.setSize(initW, initH);
       renderer.domElement.style.display = "block";
@@ -335,23 +410,66 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       mount.appendChild(renderer.domElement);
       rendererRef.current = renderer;
 
-      const camera = new THREE.PerspectiveCamera(58, initW / initH, 0.32, 540);
+      const camera = new THREE.PerspectiveCamera(
+        58,
+        initW / initH,
+        0.32,
+        initialProfile === "mobile" ? 620 : 760,
+      );
 
       const builtScene = buildV74TempleScene({
         renderer,
         castShadow: !caps.isSoftwareGl && shadowsRef.current,
       });
+      if (initialProfile === "mobile" && builtScene.sunLight.castShadow) {
+        builtScene.sunLight.shadow.mapSize.set(1024, 1024);
+      }
       builtSceneRef.current = builtScene;
       builtScene.setAtmosphereMode(atmosphereMode);
       builtScene.setCloudSeaDense(cloudSeaDense);
+
+      const presenceClient = new V80PresenceClient();
+      presenceClient.connect();
+      presenceClientRef.current = presenceClient;
+      const avatarManager = new V80VisitorAvatarManager(
+        !caps.isSoftwareGl && shadowsRef.current,
+      );
+      builtScene.scene.add(avatarManager.group);
+
+      const loadAndSyncWishes = async () => {
+        try {
+          const resp = await fetch("/api/v80/wishes", { cache: "no-store" });
+          if (!resp.ok || disposed) return;
+          const data = (await resp.json()) as { ok?: boolean; wishes?: V80PrayerWishItem[] };
+          if (data.ok && Array.isArray(data.wishes) && !disposed) {
+            builtScene.refreshPrayerPlaques(data.wishes);
+          }
+        } catch {
+          // ignore network errors
+        }
+      };
+      void loadAndSyncWishes();
+      const unsubWishes = presenceClient.subscribeWishSync(() => {
+        wishSyncTickRef.current += 1;
+        void loadAndSyncWishes();
+        emitNowRef.current();
+      });
+
+      // Update world matrices BEFORE caching Box3 floor bounds in SpatialGroundDetector
+      builtScene.scene.updateMatrixWorld(true);
 
       const collisionConfig = buildV74CollisionConfig();
       const collisionSystem = new SpatialCollisionSystem(collisionConfig);
       collisionSystem.getGroundDetector().setFloorMeshes(builtScene.walkableFloorMeshes);
       collisionSystemRef.current = collisionSystem;
 
-      // Update world matrices once so ground raycasts immediately hit all real geometry
-      builtScene.scene.updateMatrixWorld(true);
+      // Pre-compile WebGL shaders upfront to eliminate first-turn frame hitching
+      try {
+        renderer.compile(builtScene.scene, camera);
+      } catch {
+        // Non-fatal fallback
+      }
+      const totalLoadMs = Math.round(performance.now() - buildStartMs);
 
       const initReport = collisionSystem.createInitialStateReport(
         V74_INITIAL_SPAWN.position[0],
@@ -381,9 +499,23 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         yawDeg = 0,
         pitchDeg = -2,
       ) => {
+        let targetPos: [number, number, number] = pos;
+        const targetRoom = findV80MeditationRoomAt(pos[0], pos[1] - 1.62, pos[2]);
+        if (
+          targetRoom &&
+          targetRoom.kind === "solo-room" &&
+          presenceClient.isSoloRoomBlockedForSelf(targetRoom.id)
+        ) {
+          targetPos = [targetRoom.doorCenterXZ[0], 2.22, 26.7];
+          callbacksRef.current.onInteractionFeedback("静修中，暂不可进入");
+        }
         verticalTrimRef.current = 0;
         smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
-        const rep = collisionSystem.createInitialStateReport(pos[0], pos[1], pos[2]);
+        const rep = collisionSystem.createInitialStateReport(
+          targetPos[0],
+          targetPos[1],
+          targetPos[2],
+        );
         collisionReportRef.current = rep;
         poseRef.current = {
           x: rep.eyePosition[0],
@@ -432,8 +564,15 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             const p = poseRef.current;
             const near = findNearestV74Interaction(p.x, p.y, p.z);
             if (!near) return false;
+            bowUntilMsRef.current = performance.now() + 2600;
             const msg = builtScene.triggerRitualAnchor(near);
             callbacksRef.current.onInteractionFeedback(msg);
+            if (near.modalAction) {
+              if (document.pointerLockElement) {
+                document.exitPointerLock?.();
+              }
+              callbacksRef.current.onOpenModal?.(near.modalAction);
+            }
             return true;
           },
         },
@@ -465,6 +604,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       let measuredP95Ms = 0;
       let measuredCpuMs = 0;
 
+      let lastShadowRefreshMs = 0;
+
       const emitMetrics = () => {
         if (disposed) return;
         const p = poseRef.current;
@@ -478,10 +619,24 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           p.x <= V74_CLOUD_PLATFORM.bounds.maxX + 1.5 &&
           p.z >= V74_CLOUD_PLATFORM.bounds.minZ - 1.5 &&
           p.z <= V74_CLOUD_PLATFORM.bounds.maxZ + 1.5 &&
-          feetY >= 22.0;
+          feetY >= 35.5;
 
         const sizeBuf = new THREE.Vector2();
         renderer.getSize(sizeBuf);
+        const snap = presenceClient.getSnapshot();
+        const zoneVisitorCount = snap.connected
+          ? 1 + snap.remoteVisitors.filter((v) => v.zoneId === zone.id).length
+          : 0;
+        const effProfile: "desktop" | "mobile" =
+          qualityProfileRef.current === "auto"
+            ? device.isLikelyMobile
+              ? "mobile"
+              : "desktop"
+            : qualityProfileRef.current;
+
+        const hitSoloDoorLock = rep.contacts.some((c) =>
+          c.id.startsWith("v80-solo-lock-"),
+        );
 
         callbacksRef.current.onMetricsUpdate({
           fps: measuredFps,
@@ -490,6 +645,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           avgFrameMs: measuredAvgMs,
           p95FrameMs: measuredP95Ms,
           cpuRenderMs: measuredCpuMs,
+          loadMs: totalLoadMs,
+          effectiveProfile: effProfile,
           triangles: renderer.info.render.triangles,
           drawCalls: renderer.info.render.calls,
           geometriesCount: renderer.info.memory.geometries,
@@ -506,7 +663,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           currentZone: zone,
           nearestBuilding,
           nearbyInteraction,
-          boundaryNotice: rep.boundaryNotice,
+          boundaryNotice:
+            rep.boundaryNotice ?? (hitSoloDoorLock ? "静修中，暂不可进入" : null),
           isColliding: rep.isColliding,
           slideActive: rep.slideActive,
           contactLabels: rep.contacts.map((c) => c.label),
@@ -514,6 +672,11 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           capabilities: caps,
           device,
           atCloudSummit,
+          wsConnected: snap.connected,
+          onlineTotalCount: snap.connected ? 1 + snap.remoteVisitors.length : 0,
+          zoneVisitorCount,
+          occupiedSoloRoomsCount: snap.occupiedSoloRooms.length,
+          wishSyncTick: wishSyncTickRef.current,
         });
       };
       emitNowRef.current = emitMetrics;
@@ -548,12 +711,36 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       };
 
       let debugLoopFrozen = false;
+      let lastBlockedSoloSig = "";
+      let lastSoloLockToastMs = 0;
 
       const stepPhysicsAndRender = (forcedDtSec?: number) => {
         const now = performance.now();
         const rawDeltaMs = Math.max(1, now - lastMs);
         const dtSec = forcedDtSec ?? Math.min(rawDeltaMs / 1000, 0.1);
         lastMs = now;
+
+        const blockedSoloIds = presenceClient.getBlockedSoloRoomIds();
+        const blockedSoloSig = blockedSoloIds.join("|");
+        if (blockedSoloSig !== lastBlockedSoloSig) {
+          lastBlockedSoloSig = blockedSoloSig;
+          collisionSystem.setSlotCollisionOverride("v80-solo-room-locks", {
+            dynamicProxies: getV80SoloRoomLockProxies(blockedSoloIds),
+          });
+        }
+
+        const deniedSolo = presenceClient.consumeSoloDeniedNotice();
+        if (deniedSolo) {
+          const room = V80_MEDITATION_ROOMS.find((r) => r.id === deniedSolo.roomId);
+          applyJump(
+            [room?.doorCenterXZ[0] ?? 53.3, 2.22, 26.7],
+            targetLookRef.current.yawDeg,
+            targetLookRef.current.pitchDeg,
+          );
+          callbacksRef.current.onInteractionFeedback(
+            deniedSolo.message || "静修中，暂不可进入",
+          );
+        }
 
         fpsAccumMs += rawDeltaMs;
         frameDeltas.push(rawDeltaMs);
@@ -579,6 +766,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             (targetMedTrim - verticalTrimRef.current) * Math.min(1, dtSec * 6);
         }
 
+        let movingMag = 0;
         if (!pausedRef.current) {
           const rawInput = controller.getMovementInput();
           const moveInput = smoothMovementInput(
@@ -587,6 +775,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             dtSec,
             smoothedInputRef.current,
           );
+          movingMag = Math.hypot(moveInput.forward, moveInput.right);
           const hasMove =
             Math.abs(moveInput.forward) > 0 ||
             Math.abs(moveInput.right) > 0 ||
@@ -636,6 +825,43 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         }
 
         const p = poseRef.current;
+        const repNow = collisionReportRef.current ?? initReport;
+        const feetYNow = repNow.feetPosition[1];
+        const zoneNow = findV74ZoneForPoint(p.x, feetYNow, p.z);
+        const medRoomNow = findV80MeditationRoomAt(p.x, feetYNow, p.z);
+        const posture: V80Posture = seatedRef.current
+          ? "meditate"
+          : now < bowUntilMsRef.current
+            ? "bow"
+            : movingMag > 0.05
+              ? "walk"
+              : "idle";
+        presenceClient.sendPose({
+          x: repNow.feetPosition[0],
+          y: feetYNow,
+          z: repNow.feetPosition[2],
+          yawDeg: p.yawDeg,
+          posture,
+          zoneId: zoneNow.id,
+          roomId: medRoomNow?.id ?? null,
+          speed: movingMag > 0.05 ? speedRef.current * Math.min(1.65, movingMag) : 0,
+        });
+        if (
+          repNow.contacts.some((c) => c.id.startsWith("v80-solo-lock-")) &&
+          now - lastSoloLockToastMs > 2400
+        ) {
+          lastSoloLockToastMs = now;
+          callbacksRef.current.onInteractionFeedback("静修中，暂不可进入");
+        }
+        const presenceSnap = presenceClient.getSnapshot();
+        avatarManager.syncVisitors(presenceSnap.remoteVisitors);
+        avatarManager.update(
+          dtSec,
+          (now - startMs) / 1000,
+          camera,
+          repNow.feetPosition,
+        );
+
         if (debugCollisionRef.current && collisionReportRef.current) {
           debugLayer.updateFromReport(collisionReportRef.current);
         }
@@ -650,6 +876,13 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         camera.quaternion.setFromEuler(_euler);
 
         builtScene.updateFrame((now - startMs) / 1000, camera, lodRef.current);
+        if (renderer.shadowMap.enabled) {
+          const shadowInterval = qualityProfileRef.current === "mobile" || device.isLikelyMobile ? 220 : 120;
+          if (now - lastShadowRefreshMs >= shadowInterval) {
+            renderer.shadowMap.needsUpdate = true;
+            lastShadowRefreshMs = now;
+          }
+        }
         const rStart = performance.now();
         renderer.render(builtScene.scene, camera);
         cpuRenderAccumMs += performance.now() - rStart;
@@ -857,8 +1090,12 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         delete w.__V74_TEMPLE_DEBUG__;
         window.cancelAnimationFrame(frameId);
         window.clearTimeout(frameId);
+        unsubWishes();
         resizeObs.disconnect();
         controller.dispose();
+        presenceClient.dispose();
+        presenceClientRef.current = null;
+        avatarManager.dispose();
         debugLayer.dispose();
         builtScene.dispose();
         renderer.dispose();

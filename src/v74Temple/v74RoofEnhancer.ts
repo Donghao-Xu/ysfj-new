@@ -924,7 +924,81 @@ export function sanitizeV74TimberAndWallJoints(
     disposables.push(mergedCrimson);
   }
 
-  // 3. Clean Pingbanfang dark cap beams (zero 1cm penetration into crimson tie beams, zero corner coplanarity)
+  // Precompute exact roof surface evaluator matching templeRoofGenerator.ts (upper roof + doubleEave lower apron)
+  const roofBaseY = spec.stylobateHeight;
+  const zMid = porchZ * 0.5;
+  const upperInset = spec.doubleEave ? spec.doubleEave.waistInset * 0.45 : 0;
+  const uRx = Math.max(0.85, halfW + spec.eaveOverhang - upperInset);
+  const uRz = Math.max(0.85, (spec.spanDepth + porchZ) * 0.5 + spec.eaveOverhang - upperInset);
+  const upperEaveY = roofBaseY + spec.eaveHeight + (spec.dougong.enabled ? spec.dougong.tierHeight : 0.14);
+  const upperRidgeY = roofBaseY + spec.ridgeHeight;
+  const gableHalfXieshan = Math.max(0.6, uRx - uRz * 0.44);
+
+  const evalUpperY = (v: number, xAbsNorm: number, zAbsNorm: number) =>
+    upperRidgeY -
+    (upperRidgeY - upperEaveY) * evaluateJuzheDrop(v, spec.juzheSag) +
+    evaluateFeiyanLift(xAbsNorm, zAbsNorm, spec.feiyanLift);
+
+  const evalUpperRoofTopAt = (lx: number, lz: number): number => {
+    const ax = Math.abs(lx);
+    const az = Math.abs(lz - zMid);
+    const vZ = clamp01Num(az / Math.max(0.5, uRz));
+    if (spec.roofStyle === "xuanshan" || spec.roofStyle === "yingshan") {
+      const gableOverhang = spec.roofStyle === "xuanshan" ? uRx : halfW + 0.14;
+      return evalUpperY(vZ, clamp01Num(ax / Math.max(0.5, gableOverhang)), vZ);
+    }
+    if (spec.roofStyle === "xieshan") {
+      const splitV = 0.54;
+      if (ax <= gableHalfXieshan) {
+        return evalUpperY(vZ, clamp01Num(ax / uRx), vZ);
+      }
+      const tSide = clamp01Num((ax - gableHalfXieshan) / Math.max(0.25, uRx - gableHalfXieshan));
+      const vSide = THREE.MathUtils.lerp(splitV, 1, tSide);
+      if (vZ > vSide) {
+        return evalUpperY(vZ, clamp01Num(ax / uRx), vZ);
+      }
+      return evalUpperY(vSide, clamp01Num(ax / uRx), vZ);
+    }
+    if (spec.roofStyle === "wudian") {
+      const ridgeHalfX = Math.max(0.4, uRx - uRz * 0.88);
+      const tSide = ax <= ridgeHalfX ? 0 : clamp01Num((ax - ridgeHalfX) / Math.max(0.25, uRx - ridgeHalfX));
+      const vEff = Math.max(vZ, tSide);
+      return evalUpperY(vEff, clamp01Num(ax / uRx), vZ);
+    }
+    const vX = clamp01Num(ax / Math.max(0.5, uRx));
+    return evalUpperY(Math.max(vX, vZ), vX, vZ);
+  };
+
+  const evalWallRoofTopAt = (lx: number, lz: number): number => {
+    if (spec.doubleEave) {
+      const de = spec.doubleEave;
+      const lowEaveY =
+        roofBaseY + de.lowerEaveHeight + (spec.dougong.enabled ? spec.dougong.tierHeight * 0.85 : 0.12);
+      const waistTopY = lowEaveY + de.lowerDropHeight;
+      const lowRx = halfW + de.lowerOverhang;
+      const lowRz = (spec.spanDepth + porchZ) * 0.5 + de.lowerOverhang;
+      const inRx = Math.max(0.6, halfW - de.waistInset);
+      const inRz = Math.max(0.6, (spec.spanDepth + porchZ) * 0.5 - de.waistInset);
+      const ax = Math.abs(lx);
+      const az = Math.abs(lz - zMid);
+      if (ax < inRx && az < inRz) {
+        return evalUpperRoofTopAt(lx, lz);
+      }
+      const tFB = clamp01Num((az - inRz) / Math.max(0.2, lowRz - inRz));
+      const tSide = clamp01Num((ax - inRx) / Math.max(0.2, lowRx - inRx));
+      const evalLowY = (t: number, xAbsNorm: number, zAbsNorm: number) =>
+        waistTopY -
+        (waistTopY - lowEaveY) * evaluateJuzheDrop(t, spec.juzheSag * 0.85) +
+        evaluateFeiyanLift(xAbsNorm, zAbsNorm, de.lowerFeiyanLift);
+      if (tSide > tFB) {
+        return evalLowY(tSide, THREE.MathUtils.lerp(0.45, 1, tSide), clamp01Num(az / Math.max(0.5, lowRz)));
+      }
+      return evalLowY(tFB, clamp01Num(ax / Math.max(0.5, lowRx)), THREE.MathUtils.lerp(0.45, 1, tFB));
+    }
+    return evalUpperRoofTopAt(lx, lz);
+  };
+
+  // 3. Clean Pingbanfang dark cap beams, clamp attic purlins inside soffit envelope, and seal profiled eave friezes
   const darkMesh = rootGroup.getObjectByName(`${spec.id}-timber-dark`) as THREE.Mesh | undefined;
   if (darkMesh && darkMesh.geometry && spec.role !== "pavilion") {
     const filteredDark = buildFilteredGeometryByTriangles(
@@ -940,6 +1014,20 @@ export function sanitizeV74TimberAndWallJoints(
           Math.abs((minX + maxX) * 0.5 + halfW) < 0.22;
         return !(onFront || onRear || onSide);
       },
+      (v, minX, maxX) => {
+        // Clamp high attic purlins & Guazhu post tops cleanly beneath the curved 0.085m roof shell
+        if (v.y > eaveY + 0.15) {
+          const isWideEwSpan = maxX - minX > 1.5;
+          if (spec.roofStyle === "xieshan" && maxX - minX > 2.5) {
+            const xLim = Math.max(0.5, gableHalfXieshan - 0.14);
+            v.x = THREE.MathUtils.clamp(v.x, -xLim, xLim);
+          }
+          // Unsubdivided E-W purlins must obey the lowest (x=0, zero-feiyan) sag ceiling along their full span
+          const refX = isWideEwSpan ? 0 : v.x;
+          const maxAtticY = evalUpperRoofTopAt(refX, v.z) - 0.125;
+          if (v.y > maxAtticY) v.y = maxAtticY;
+        }
+      },
     );
 
     const pbParts: THREE.BufferGeometry[] = [];
@@ -951,8 +1039,8 @@ export function sanitizeV74TimberAndWallJoints(
 
     const pbH = 0.108;
     const pbY = eaveY + pbH * 0.5 + 0.001;
-    const pbThick = 0.34;
-    const pbEwLen = spec.spanWidth + pbThick + 0.08;
+    const pbThick = spec.roofStyle === "yingshan" ? 0.26 : 0.34;
+    const pbEwLen = spec.roofStyle === "yingshan" ? spec.spanWidth + 0.24 : spec.spanWidth + pbThick + 0.08;
     pbParts.push(
       makeOrientedBox(pbEwLen, pbH, pbThick, 0, pbY, frontZ, "alongX", 0, 0, 0, 1.2, 0.92),
       makeOrientedBox(pbEwLen, pbH, pbThick, 0, pbY, -halfD, "alongX", 0, 0, 0, 1.2, 0.9),
@@ -967,11 +1055,158 @@ export function sanitizeV74TimberAndWallJoints(
       );
     }
 
+    // Profiled recessed dark-timber eave frieze (垫板/挑檐暗枋) following exact roof soffit curve (sampled at outer face, 0.125m below roof top -> zero protrusion)
+    if (spec.dougong.enabled) {
+      const friezeBot = eaveY + pbH - 0.004;
+      const ewHalf = Math.max(0.2, halfW - 0.11);
+
+      const buildEwProfiledFrieze = (zCoord: number, zSample: number, botY: number, maxTopCap = Infinity) => {
+        const shape = new THREE.Shape();
+        shape.moveTo(-ewHalf, 0);
+        const segs = 16;
+        let hasHeight = false;
+        for (let i = 0; i <= segs; i++) {
+          const lx = THREE.MathUtils.lerp(-ewHalf, ewHalf, i / segs);
+          const topY = Math.min(maxTopCap, evalWallRoofTopAt(lx, zSample) - 0.125);
+          const h = Math.max(0.015, topY - botY);
+          if (h > 0.03) hasHeight = true;
+          shape.lineTo(lx, h);
+        }
+        shape.lineTo(ewHalf, 0);
+        shape.closePath();
+        if (!hasHeight) return;
+        const ext = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
+        const raw = ext.index ? ext.toNonIndexed() : ext.clone();
+        ext.dispose();
+        raw.translate(0, botY, zCoord - 0.1);
+        pbParts.push(prepareArchitecturalGeometry(raw, "alongX", 1.2, 0.8));
+        raw.dispose();
+      };
+
+      buildEwProfiledFrieze(frontZ, frontZ + 0.1, friezeBot);
+      buildEwProfiledFrieze(-halfD, -halfD - 0.1, friezeBot);
+
+      // Inner front wall above porch lintel beam (z = +halfD) sealed cleanly up to curved roof soffit
+      if (porchZ > 0.1 && !isShanmen) {
+        buildEwProfiledFrieze(halfD, halfD + 0.1, eaveY - 0.005, eaveY + spec.dougong.tierHeight + 0.72);
+      }
+
+      // Side wall profiled friezes for xieshan / wudian / doubleEave halls (xuanshan / yingshan use full shanhua gable below)
+      if (spec.roofStyle !== "xuanshan" && spec.roofStyle !== "yingshan") {
+        const zMinSide = -halfD + 0.11;
+        const zMaxSide = frontZ - 0.11;
+        const maxSideCap = friezeBot + spec.dougong.tierHeight + 0.22;
+        for (const sx of [-halfW, halfW]) {
+          const sxSample = sx < 0 ? sx - 0.1 : sx + 0.1;
+          const sideShape = new THREE.Shape();
+          sideShape.moveTo(zMinSide, 0);
+          const segs = 14;
+          let hasSideH = false;
+          for (let i = 0; i <= segs; i++) {
+            const lz = THREE.MathUtils.lerp(zMinSide, zMaxSide, i / segs);
+            const topY = Math.min(maxSideCap, evalWallRoofTopAt(sxSample, lz) - 0.125);
+            const h = Math.max(0.015, topY - friezeBot);
+            if (h > 0.03) hasSideH = true;
+            sideShape.lineTo(lz, h);
+          }
+          sideShape.lineTo(zMaxSide, 0);
+          sideShape.closePath();
+          if (hasSideH) {
+            const ext = new THREE.ExtrudeGeometry(sideShape, { depth: 0.2, bevelEnabled: false });
+            const raw = ext.index ? ext.toNonIndexed() : ext.clone();
+            ext.dispose();
+            raw.translate(0, 0, -0.1);
+            raw.rotateY(-Math.PI * 0.5);
+            raw.translate(sx, friezeBot, 0);
+            pbParts.push(prepareArchitecturalGeometry(raw, "alongZ", 1.2, 0.8));
+            raw.dispose();
+          }
+        }
+      }
+    }
+
     const mergedDark = mergeSafeWithColor(pbParts);
     darkMesh.geometry.dispose();
     darkMesh.geometry = mergedDark;
     disposables.push(mergedDark);
   }
+
+  // 4. Seal side gable screens (山花) cleanly against Pingbanfang & tucked inside the 0.085m roof sheathing (-0.045m below tile top)
+  const gableMesh = rootGroup.getObjectByName(`${spec.id}-shanhua-gables`) as THREE.Mesh | undefined;
+  if (gableMesh && gableMesh.geometry && spec.role !== "pavilion") {
+    if (spec.roofStyle === "xuanshan" || spec.roofStyle === "yingshan") {
+      const gableOverhang = spec.roofStyle === "xuanshan" ? uRx : spec.spanWidth * 0.5 + 0.14;
+      const gHalfZ = (spec.spanDepth + porchZ) * 0.5 + 0.04;
+      const gBotY = eaveY + 0.06;
+      const xNorm = Math.min(1, halfW / Math.max(0.5, gableOverhang));
+      const maxGableTop = upperRidgeY - 0.04;
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-gHalfZ, 0);
+      const segs = 20;
+      for (let i = 0; i <= segs; i++) {
+        const zOff = THREE.MathUtils.lerp(-gHalfZ, gHalfZ, i / segs);
+        const v = Math.min(1, Math.abs(zOff) / Math.max(0.5, uRz));
+        const topY = Math.min(maxGableTop, evalUpperY(v, xNorm, v) - 0.045);
+        gShape.lineTo(zOff, Math.max(0.03, topY - gBotY));
+      }
+      gShape.lineTo(gHalfZ, 0);
+      gShape.closePath();
+
+      const curvedGableParts: THREE.BufferGeometry[] = [];
+      for (const xSign of [-1, 1] as const) {
+        const ext = new THREE.ExtrudeGeometry(gShape, { depth: 0.24, bevelEnabled: false });
+        const raw = ext.index ? ext.toNonIndexed() : ext.clone();
+        ext.dispose();
+        raw.translate(0, 0, -0.12);
+        raw.rotateY(Math.PI * 0.5);
+        raw.translate(xSign * halfW, gBotY, zMid);
+        curvedGableParts.push(prepareArchitecturalGeometry(raw, "planar", 1.5, 0.88));
+        raw.dispose();
+      }
+      const sealedGables = mergeSafeWithColor(curvedGableParts);
+      gableMesh.geometry.dispose();
+      gableMesh.geometry = sealedGables;
+      disposables.push(sealedGables);
+    } else if (spec.roofStyle === "xieshan") {
+      const splitV = 0.54;
+      const gableHalfX = gableHalfXieshan;
+      const shBaseY = evalUpperY(splitV, gableHalfX / uRx, splitV) - 0.11;
+      const shTopY = upperRidgeY - 0.04;
+      const shH = Math.max(0.3, shTopY - shBaseY);
+      const shHalfZ = splitV * uRz + 0.02;
+      const shShape = new THREE.Shape();
+      shShape.moveTo(-shHalfZ, 0);
+      const segs = 16;
+      for (let i = 0; i <= segs; i++) {
+        const zOff = THREE.MathUtils.lerp(-shHalfZ, shHalfZ, i / segs);
+        const v = Math.min(splitV, Math.abs(zOff) / Math.max(0.5, uRz));
+        const yOnSlope = evalUpperY(v, gableHalfX / uRx, v) - 0.045;
+        shShape.lineTo(zOff, Math.max(0.03, Math.min(shH, yOnSlope - shBaseY)));
+      }
+      shShape.lineTo(shHalfZ, 0);
+      shShape.closePath();
+
+      const xieshanGables: THREE.BufferGeometry[] = [];
+      for (const xSign of [-1, 1] as const) {
+        const ext = new THREE.ExtrudeGeometry(shShape, { depth: 0.14, bevelEnabled: false });
+        const raw = ext.index ? ext.toNonIndexed() : ext.clone();
+        ext.dispose();
+        raw.translate(0, 0, -0.07);
+        raw.rotateY(Math.PI * 0.5);
+        raw.translate(xSign * gableHalfX, shBaseY, zMid);
+        xieshanGables.push(prepareArchitecturalGeometry(raw, "planar", 1.2, 0.88));
+        raw.dispose();
+      }
+      const sealedXieshanGables = mergeSafeWithColor(xieshanGables);
+      gableMesh.geometry.dispose();
+      gableMesh.geometry = sealedXieshanGables;
+      disposables.push(sealedXieshanGables);
+    }
+  }
+}
+
+function clamp01Num(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 
@@ -1045,17 +1280,21 @@ export function createCurvedXieshanRoof(options: {
         }
         ridgeGeos.push(buildCurvedTube(chuiji, 0.052, 5));
       }
-      const gH = Math.max(0.25, ridgeY - eaveY);
       const gShape = new THREE.Shape();
-      gShape.moveTo(-rz * 0.88, 0);
-      gShape.lineTo(rz * 0.88, 0);
-      gShape.lineTo(0, gH);
+      gShape.moveTo(-rz * 0.9, 0);
+      for (let gi = 0; gi <= 14; gi++) {
+        const gz = THREE.MathUtils.lerp(-rz * 0.9, rz * 0.9, gi / 14);
+        const gv = Math.min(1, Math.abs(gz) / rz);
+        const gy = evalY(gv, 0.96, gv) - 0.045 - (eaveY - 0.06);
+        gShape.lineTo(gz, Math.max(0.02, gy));
+      }
+      gShape.lineTo(rz * 0.9, 0);
       gShape.closePath();
       const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.14, bevelEnabled: false });
       const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
       gRaw.translate(0, 0, -0.07);
       gRaw.rotateY(Math.PI * 0.5);
-      gRaw.translate(xSign * (rx - 0.18), eaveY - 0.04, 0);
+      gRaw.translate(xSign * (rx - 0.18), eaveY - 0.06, 0);
       gableGeos.push(gRaw);
       if (withChiwen) {
         goldGeos.push(createChiwenFinial(chiwenScale, xSign > 0).translate(xSign * (rx - 0.08), ridgeY + 0.06, 0));
@@ -1121,13 +1360,17 @@ export function createCurvedXieshanRoof(options: {
       soffitGeos.push(sSh.soffitGeo);
       addSlopeRibsAndRafters(sideSampler, rz * 2, tilePitchMeters, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
 
-      const shBaseY = evalY(splitV, gableHalfX / rx, splitV) - 0.05;
-      const shH = Math.max(0.25, ridgeY - 0.04 - shBaseY);
-      const shHz = splitV * rz;
+      const shBaseY = evalY(splitV, gableHalfX / rx, splitV) - 0.08;
+      const shHz = splitV * rz + 0.02;
       const shShape = new THREE.Shape();
       shShape.moveTo(-shHz, 0);
+      for (let gi = 0; gi <= 12; gi++) {
+        const gz = THREE.MathUtils.lerp(-shHz, shHz, gi / 12);
+        const gv = Math.min(splitV, Math.abs(gz) / rz);
+        const gy = evalY(gv, gableHalfX / rx, gv) - 0.045 - shBaseY;
+        shShape.lineTo(gz, Math.max(0.02, gy));
+      }
       shShape.lineTo(shHz, 0);
-      shShape.lineTo(0, shH);
       shShape.closePath();
       const shExt = new THREE.ExtrudeGeometry(shShape, { depth: 0.12, bevelEnabled: false });
       const shRaw = shExt.index ? shExt.toNonIndexed() : shExt;
