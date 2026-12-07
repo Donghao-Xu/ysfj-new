@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CollisionProxy } from "@/spatial/spatialCollisionConfig";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
 import { createCurvedXieshanRoof } from "@/v74Temple/v74RoofEnhancer";
+import { V74_WIND_UNIFORMS } from "@/v74Temple/v74TreePrototypes";
 import {
   V80_MAX_PRAYER_RACK_SLOTS,
   type V80PrayerWishItem,
@@ -82,6 +83,85 @@ function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return merged ?? new THREE.BufferGeometry();
 }
 
+function createNotchedEmaPlaqueGeometry(): THREE.BufferGeometry {
+  // Pentagonal temple ema prayer plaque silhouette: 0.12m wide x 0.23m tall
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.06, -0.17);
+  shape.lineTo(0.06, -0.17);
+  shape.lineTo(0.06, -0.02);
+  shape.lineTo(0.0, 0.035);
+  shape.lineTo(-0.06, -0.02);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.0025,
+    bevelSize: 0.0025,
+    bevelSegments: 1,
+  });
+  geo.translate(0, -0.075, -0.009);
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+
+  // Normalize planar UVs to [0..1] over the plaque front/back faces
+  const pos = nonIdx.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) + 0.064) / 0.128;
+    const v = (pos.getY(i) + 0.25) / 0.215;
+    uv[i * 2] = Math.max(0, Math.min(1, u));
+    uv[i * 2 + 1] = Math.max(0, Math.min(1, v));
+  }
+  nonIdx.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  nonIdx.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uv), 2));
+  return nonIdx;
+}
+
+function createWoodPlaqueTexture(disposables: Array<{ dispose: () => void }>): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#e8d2ab";
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Fine vertical cypress/hinoki woodgrain striations
+  for (let i = 0; i < 42; i++) {
+    const x = ((i * 29) % 128);
+    ctx.fillStyle = i % 2 === 0 ? "rgba(155, 112, 62, 0.12)" : "rgba(255, 244, 218, 0.10)";
+    ctx.fillRect(x, 0, 2 + (i % 3), 256);
+  }
+
+  // Subtle cinnabar temple stamp & border lines
+  ctx.strokeStyle = "#a43828";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 14, 108, 228);
+
+  // Small vermilion seal stamp near bottom
+  ctx.fillStyle = "#b33a28";
+  ctx.fillRect(46, 196, 36, 32);
+  ctx.fillStyle = "#f2dec0";
+  ctx.font = 'bold 14px "Noto Serif SC", serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("祈愿", 64, 212);
+
+  // Top drilled hole accent
+  ctx.fillStyle = "#3a2515";
+  ctx.beginPath();
+  ctx.arc(64, 34, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  disposables.push(tex);
+  return tex;
+}
+
 function createPavilionPlaque(
   title: string,
   materials: V74MaterialPool,
@@ -122,11 +202,11 @@ function createPavilionPlaque(
 }
 
 const CATEGORY_TINT: Record<V80WishCategory, number> = {
-  安康: 0xe2c086,
-  静心: 0xd8c398,
-  祈福: 0xe6b46b,
-  学业: 0xd9cfa8,
-  合家: 0xe5b980,
+  安康: 0xe6c792,
+  静心: 0xdecb9f,
+  祈福: 0xebb972,
+  学业: 0xdcd3ae,
+  合家: 0xebc188,
 };
 
 export function buildV80PrayerPavilion(
@@ -215,13 +295,15 @@ export function buildV80PrayerPavilion(
   plaque.position.set(0, beamY - 0.02, 1.0);
   group.add(plaque);
 
-  // 2-tier carved wooden prayer rack centered in pavilion (Z_local = 0)
+  // 2-tier carved wooden prayer rack centered in pavilion (Z_local = 0) with ridge cap & braces
   const rackTimberGeo = mergeSafe([
     box(0.11, 2.08, 0.14, -1.16, baseY + 1.04, 0),
     box(0.11, 2.08, 0.14, 1.16, baseY + 1.04, 0),
     box(0.32, 0.16, 0.44, -1.16, baseY + 0.08, 0),
     box(0.32, 0.16, 0.44, 1.16, baseY + 0.08, 0),
-    box(2.48, 0.12, 0.14, 0, baseY + 2.04, 0),
+    box(2.48, 0.12, 0.16, 0, baseY + 2.04, 0),
+    box(2.64, 0.08, 0.28, 0, baseY + 2.13, 0),
+    box(2.42, 0.06, 0.16, 0, baseY + 2.19, 0),
     box(2.34, 0.07, 0.08, 0, baseY + 1.72, 0),
     box(2.34, 0.07, 0.08, 0, baseY + 1.12, 0),
     box(2.34, 0.08, 0.1, 0, baseY + 0.44, 0),
@@ -241,19 +323,22 @@ export function buildV80PrayerPavilion(
   disposables.push(hooksMerged);
   addMesh(hooksMerged, materials.base.gildedGold, "prayer-pavilion-brass-hooks");
 
-  // Dynamic instanced hanging plaques (max 24 slots) + crimson hanging cords
-  const plaqueGeo = new THREE.BoxGeometry(0.115, 0.24, 0.022);
-  plaqueGeo.translate(0, -0.17, 0);
+  // Dynamic instanced notched wooden plaques (max 24 slots) + crimson hanging cords & knots
+  const plaqueGeo = createNotchedEmaPlaqueGeometry();
+  const plaqueTex = createWoodPlaqueTexture(disposables);
   const plaqueMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.58,
-    metalness: 0.08,
+    map: plaqueTex ?? undefined,
+    roughness: 0.56,
+    metalness: 0.06,
   });
-  const cordGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.08, 5);
-  cordGeo.translate(0, -0.04, 0);
+  const cordGeo = mergeSafe([
+    new THREE.CylinderGeometry(0.0055, 0.0055, 0.085, 6).toNonIndexed().translate(0, -0.042, 0),
+    new THREE.SphereGeometry(0.011, 6, 5).toNonIndexed().translate(0, -0.08, 0),
+  ]);
   const cordMat = new THREE.MeshStandardMaterial({
-    color: 0xa72c24,
-    roughness: 0.65,
+    color: 0xb02e24,
+    roughness: 0.62,
     metalness: 0.05,
   });
   disposables.push(plaqueGeo, plaqueMat, cordGeo, cordMat);
@@ -274,10 +359,11 @@ export function buildV80PrayerPavilion(
   const colorBuf = new THREE.Color();
 
   const applySlotTransforms = (elapsedSec: number) => {
+    const windAmp = 0.036 + V74_WIND_UNIFORMS.uWindStrength.value * 0.125;
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
-      const swayX = Math.sin(elapsedSec * 1.35 + s.phase) * 0.055;
-      const swayZ = Math.cos(elapsedSec * 1.1 + s.phase * 1.3) * 0.025;
+      const swayX = Math.sin(elapsedSec * 1.45 + s.phase) * windAmp;
+      const swayZ = Math.cos(elapsedSec * 1.15 + s.phase * 1.3) * windAmp * 0.45;
       dummy.position.set(s.x, s.y, 0);
       dummy.rotation.set(swayX, 0, swayZ);
       dummy.updateMatrix();

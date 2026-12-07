@@ -174,6 +174,8 @@ export type BuiltV74Buildings = {
   cloudPlatformY: number;
   refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
   updatePrayerPavilion: (elapsedSec: number) => void;
+  triggerBellStrike: (struckAtMs: number) => void;
+  updateBellAndLanterns: (nowMs: number, lanternGlow: number) => void;
   dispose: () => void;
 };
 
@@ -453,7 +455,75 @@ export function buildV74AllBuildings(
   // ============================================================================
   // B. #01 山门 + #02 天王殿 + #05 地藏殿 + #20 藏经阁 + 东西各配殿 (#06-#08, #13-#17, #21-#23)
   // ============================================================================
-  mountSpecBuilding("#01", buildV74ShanmenSpec(), "云上梵境", false);
+  // #01 恢弘大山门（0.60m 须弥台基 + 南北三门对齐四级石阶 + 望柱栏杆 + 内殿金柱）
+  {
+    const rec = findV74BuildingById("#01");
+    mountSpecBuilding("#01", buildV74ShanmenSpec(), "云上梵境", false);
+    const smGroup = buildingGroups.get("#01")!;
+    const smStylo = new THREE.Group();
+    smStylo.name = "building-#01-stylobate-and-stairs";
+    smStylo.position.set(rec.anchor[0], 0, rec.anchor[2]);
+    registerCustomMesh(smStylo, box(18.2, 0.6, 8.2, 0, 0.3, 0), materials.base.granite, "sm-stylobate", castShadow, true);
+    registerCustomMesh(smStylo, box(15.6, 0.04, 5.0, 0, 0.6, 0), materials.base.interiorFloor, "sm-interior-floor", false, true);
+
+    const flights: Array<{ tag: string; cx: number; width: number }> = [
+      { tag: "center", cx: 0, width: 4.6 },
+      { tag: "west", cx: -5.7, width: 2.4 },
+      { tag: "east", cx: 5.7, width: 2.4 },
+    ];
+    for (const dir of [1, -1] as const) {
+      for (const fl of flights) {
+        pushUnifiedBuildingStairs(smStylo, {
+          id: `sm-stair-${dir > 0 ? "south" : "north"}-${fl.tag}`,
+          label: `山门${dir > 0 ? "南" : "北"}阶-${fl.tag}`,
+          start: [fl.cx, 0.042, dir * 5.7],
+          end: [fl.cx, 0.6, dir * 4.1],
+          width: fl.width,
+          stepCount: 4,
+          cheekWidth: 0.24,
+          cheekAboveTread: 0.14,
+          skirtDepth: 0.34,
+        });
+      }
+    }
+
+    const rails: THREE.BufferGeometry[] = [];
+    const frontRailSpans: Array<[number, number]> = [
+      [-8.95, -7.24],
+      [-4.16, -2.64],
+      [2.64, 4.16],
+      [7.24, 8.95],
+    ];
+    const postProto = createWangzhuNewelPostGeometry(0.13, 0.72);
+    for (const dir of [1, -1] as const) {
+      for (const [x0, x1] of frontRailSpans) {
+        const len = x1 - x0;
+        const cx = (x0 + x1) * 0.5;
+        rails.push(box(len, 0.44, 0.18, cx, 0.87, dir * 3.98));
+      }
+      for (const px of [-8.96, -7.14, -4.26, -2.54, 2.54, 4.26, 7.14, 8.96]) {
+        rails.push(postProto.clone().translate(px, 0.6, dir * 3.98));
+      }
+      // Side stylobate rails trimmed cleanly around the Z=0 enclosure wall junction (Z in [-0.35, +0.35])
+      rails.push(box(0.18, 0.44, 3.45, dir * 8.98, 0.87, -2.14));
+      rails.push(box(0.18, 0.44, 3.45, dir * 8.98, 0.87, 2.14));
+      rails.push(postProto.clone().translate(dir * 8.98, 0.6, -0.45));
+      rails.push(postProto.clone().translate(dir * 8.98, 0.6, 0.45));
+    }
+    postProto.dispose();
+    registerCustomMesh(smStylo, mergeSafe(rails), materials.base.granite, "sm-balustrades");
+
+    const plinth = createStoneZhuchuPlinthGeometry(0.2, 0.22);
+    const shaft = createEntasisColumnGeometry(0.2, 4.11, 0.89, 12);
+    for (const jx of [-3.4, 3.4]) {
+      registerCustomMesh(smStylo, plinth.clone().translate(jx, 0.6, 0), materials.base.granite, `sm-jinzhu-plinth-${jx}`);
+      registerCustomMesh(smStylo, shaft.clone().translate(jx, 0.82, 0), materials.base.timberCrimson, `sm-jinzhu-shaft-${jx}`);
+    }
+    plinth.dispose();
+    shaft.dispose();
+
+    smGroup.parent?.add(smStylo);
+  }
 
   // #02 天王殿（独立台基与南北开放阶道，确保北门 R08 无护栏阻挡）
   {
@@ -549,8 +619,12 @@ export function buildV74AllBuildings(
   }
 
   // ============================================================================
-  // E. #11 鼓楼 & #12 钟楼（重檐曲面四角攒尖两层木构楼阁）
+  // E. #11 鼓楼（经典两层重檐） & #12 东钟楼（首层开放大钟厅 + 多部件青铜梵钟 + 撞木）
   // ============================================================================
+  let bellPivotGroup: THREE.Group | null = null;
+  let logPivotGroup: THREE.Group | null = null;
+  let bellLastStruckAtMs = -100_000;
+
   for (const kind of ["drum", "bell"] as const) {
     const id: V74BuildingId = kind === "drum" ? "#11" : "#12";
     const rec = findV74BuildingById(id);
@@ -559,9 +633,174 @@ export function buildV74AllBuildings(
     tGroup.position.set(...rec.anchor);
     tGroup.rotation.y = THREE.MathUtils.degToRad(rec.rotYDeg);
 
-    registerCustomMesh(tGroup, box(4.2, 0.36, 4.2, 0, 0.18, 0), materials.base.granite, `${kind}-stylobate`);
-    registerCustomMesh(tGroup, box(3.2, 2.68, 3.2, 0, 1.7, 0), materials.base.brickBase, `${kind}-1f-base`);
-    registerCustomMesh(tGroup, box(3.4, 0.22, 3.4, 0, 3.48, 0), materials.base.timberCrimson, `${kind}-2f-deck`);
+    if (kind === "drum") {
+      registerCustomMesh(tGroup, box(4.2, 0.36, 4.2, 0, 0.18, 0), materials.base.granite, `${kind}-stylobate`);
+      registerCustomMesh(tGroup, box(3.2, 2.68, 3.2, 0, 1.7, 0), materials.base.brickBase, `${kind}-1f-base`);
+      registerCustomMesh(tGroup, box(3.4, 0.22, 3.4, 0, 3.48, 0), materials.base.timberCrimson, `${kind}-2f-deck`);
+    } else {
+      // Walkable granite stylobate deck + 3-step entrance stair bridging R06-LoopE
+      registerCustomMesh(tGroup, box(4.2, 0.36, 4.2, 0, 0.18, 0), materials.base.granite, "bell-stylobate", castShadow, true);
+      pushUnifiedBuildingStairs(tGroup, {
+        id: "#12-bell-stairs",
+        label: "钟楼西向石阶",
+        start: [0, 0.0, 2.86],
+        end: [0, 0.36, 2.1],
+        width: 2.3,
+        stepCount: 3,
+        cheekWidth: 0.22,
+        cheekAboveTread: 0.14,
+        skirtDepth: 0.42,
+      });
+
+      // 1F open chamber: 4 granite plinths, 4 tall crimson corner columns, overhead beams & open corner balustrades
+      const f1StoneGeos: THREE.BufferGeometry[] = [];
+      const f1TimberGeos: THREE.BufferGeometry[] = [];
+      for (const cx of [-1.62, 1.62]) {
+        for (const cz of [-1.62, 1.62]) {
+          f1StoneGeos.push(box(0.46, 0.14, 0.46, cx, 0.43, cz));
+          f1TimberGeos.push(new THREE.CylinderGeometry(0.14, 0.16, 2.98, 12).toNonIndexed().translate(cx, 1.99, cz));
+          f1TimberGeos.push(createBracketSet(cx, 3.36, cz, 0.68));
+        }
+      }
+      // Corner carved granite railings leaving West entrance (Z_local=+1.96, X_local in [-1.15, +1.15]) open
+      const bPost = createWangzhuNewelPostGeometry(0.11, 0.56);
+      f1StoneGeos.push(
+        box(3.9, 0.46, 0.18, 0, 0.61, -1.96),
+        box(0.18, 0.46, 3.9, -1.96, 0.61, 0),
+        box(0.18, 0.46, 3.9, 1.96, 0.61, 0),
+        box(0.68, 0.46, 0.18, -1.62, 0.61, 1.96),
+        box(0.68, 0.46, 0.18, 1.62, 0.61, 1.96),
+      );
+      for (const [px, pz] of [
+        [-1.96, -1.96],
+        [0, -1.96],
+        [1.96, -1.96],
+        [-1.96, 0],
+        [1.96, 0],
+        [-1.96, 1.96],
+        [-1.24, 1.96],
+        [1.24, 1.96],
+        [1.96, 1.96],
+      ] as const) {
+        f1StoneGeos.push(bPost.clone().translate(px, 0.36, pz));
+      }
+      bPost.dispose();
+
+      // Overhead tie beams & sturdy dark timber bell yoke frame (mitered cleanly inside column bounds)
+      f1TimberGeos.push(
+        box(3.36, 0.22, 3.36, 0, 3.48, 0),
+        box(3.44, 0.24, 0.24, 0, 3.3, 1.62),
+        box(3.44, 0.24, 0.24, 0, 3.3, -1.62),
+        box(0.24, 0.24, 3.0, -1.62, 3.3, 0),
+        box(0.24, 0.24, 3.0, 1.62, 3.3, 0),
+      );
+      registerCustomMesh(tGroup, mergeSafe(f1StoneGeos), materials.base.granite, "bell-1f-stone-rails");
+      registerCustomMesh(tGroup, mergeSafe(f1TimberGeos), materials.base.timberCrimson, "bell-1f-columns-deck");
+      registerCustomMesh(
+        tGroup,
+        mergeSafe([
+          box(3.2, 0.22, 0.24, 0, 3.22, -0.1),
+          box(0.24, 0.24, 1.2, 1.18, 3.16, -0.1),
+        ]),
+        materials.base.timberDark,
+        "bell-1f-yoke-beams",
+      );
+
+      // Sculpted multi-part bronze Great Temple Bell pivoted at [0, 3.16, -0.1]
+      const bellPivot = new THREE.Group();
+      bellPivot.name = "v74-great-bell-pivot";
+      bellPivot.position.set(0, 3.16, -0.1);
+      const bellParts: THREE.BufferGeometry[] = [];
+      const bellGoldParts: THREE.BufferGeometry[] = [];
+
+      // Lathe shell (total height ~1.58m so flared lip sits cleanly at world Y=1.42m above Y=0.36m deck)
+      const bellShell = new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0.01, 0.0),
+          new THREE.Vector2(0.26, -0.02),
+          new THREE.Vector2(0.36, -0.12),
+          new THREE.Vector2(0.41, -0.45),
+          new THREE.Vector2(0.45, -0.95),
+          new THREE.Vector2(0.51, -1.36),
+          new THREE.Vector2(0.58, -1.56),
+          new THREE.Vector2(0.52, -1.56),
+          new THREE.Vector2(0.46, -1.32),
+          new THREE.Vector2(0.38, -0.45),
+          new THREE.Vector2(0.01, -0.12),
+        ],
+        28,
+      ).toNonIndexed();
+      bellShell.translate(0, -0.16, 0);
+      bellParts.push(bellShell);
+
+      // Twin-dragon suspension crown (钟钮)
+      bellParts.push(
+        new THREE.TorusGeometry(0.13, 0.036, 8, 16).toNonIndexed().translate(0, -0.04, 0),
+        new THREE.TorusGeometry(0.11, 0.03, 8, 14).toNonIndexed().rotateY(Math.PI * 0.5).translate(0, -0.06, 0),
+      );
+
+      // Embossed inscription bands & 乳钉纹 studs + lotus strike medallion (撞钟点 facing +X_local striker)
+      for (const bandY of [-0.46, -0.78, -1.24, -1.56]) {
+        const bandR = bandY < -1.4 ? 0.545 : bandY < -1.0 ? 0.48 : 0.42;
+        bellGoldParts.push(
+          new THREE.TorusGeometry(bandR, 0.018, 6, 28).toNonIndexed().rotateX(Math.PI * 0.5).translate(0, bandY, 0),
+        );
+      }
+      for (let row = 0; row < 2; row++) {
+        const ry = -0.58 - row * 0.12;
+        const rr = 0.425 + row * 0.012;
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          bellGoldParts.push(
+            new THREE.SphereGeometry(0.022, 6, 5).toNonIndexed().translate(Math.cos(ang) * rr, ry, Math.sin(ang) * rr),
+          );
+        }
+      }
+      // Lotus strike medallion facing +X_local battering log and -X_local symmetrical boss
+      for (const sx of [-1, 1] as const) {
+        bellGoldParts.push(
+          new THREE.CylinderGeometry(0.11, 0.13, 0.04, 12)
+            .toNonIndexed()
+            .rotateZ(Math.PI * 0.5)
+            .translate(sx * 0.51, -1.42, 0),
+        );
+      }
+
+      registerCustomMesh(bellPivot, mergeSafe(bellParts), materials.bronzeBell, "great-bell-body");
+      registerCustomMesh(bellPivot, mergeSafe(bellGoldParts), materials.base.gildedGold, "great-bell-reliefs");
+      tGroup.add(bellPivot);
+      bellPivotGroup = bellPivot;
+
+      // Swinging timber battering log (撞木) suspended on dual bronze chains at X_local = +1.18
+      const logPivot = new THREE.Group();
+      logPivot.name = "v74-bell-striker-log-pivot";
+      logPivot.position.set(1.18, 3.14, -0.1);
+      logPivot.rotation.z = -0.09;
+      const logWoodGeos: THREE.BufferGeometry[] = [
+        new THREE.CylinderGeometry(0.105, 0.12, 1.32, 12)
+          .toNonIndexed()
+          .rotateZ(Math.PI * 0.5)
+          .translate(0.05, -1.4, 0),
+      ];
+      const chainGeos: THREE.BufferGeometry[] = [
+        new THREE.CylinderGeometry(0.016, 0.016, 1.36, 6).toNonIndexed().translate(-0.34, -0.7, 0),
+        new THREE.CylinderGeometry(0.016, 0.016, 1.36, 6).toNonIndexed().translate(0.42, -0.7, 0),
+        new THREE.CylinderGeometry(0.128, 0.128, 0.08, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(-0.56, -1.4, 0),
+        new THREE.CylinderGeometry(0.128, 0.128, 0.08, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(0.66, -1.4, 0),
+      ];
+      registerCustomMesh(logPivot, mergeSafe(logWoodGeos), materials.base.timberDark, "bell-striker-log");
+      registerCustomMesh(logPivot, mergeSafe(chainGeos), materials.bronzeBell, "bell-striker-chains");
+      tGroup.add(logPivot);
+      logPivotGroup = logPivot;
+
+      lightAnchors.push({
+        pos: [rec.anchor[0], 3.1, rec.anchor[2]],
+        color: 0xffd79c,
+        intensity: 2.2,
+        distance: 14,
+        decay: 1.4,
+      });
+    }
 
     const colGeos: THREE.BufferGeometry[] = [];
     for (const cx of [-1.42, 1.42]) {
@@ -571,11 +810,11 @@ export function buildV74AllBuildings(
       }
     }
     colGeos.push(
-      box(3.16, 0.48, 0.1, 0, 3.83, 1.45),
-      box(3.16, 0.48, 0.1, 0, 3.83, -1.45),
+      box(3.0, 0.48, 0.1, 0, 3.83, 1.45),
+      box(3.0, 0.48, 0.1, 0, 3.83, -1.45),
       box(0.1, 0.48, 2.8, -1.45, 3.83, 0),
       box(0.1, 0.48, 2.8, 1.45, 3.83, 0),
-      // Upper eave tie beams spanning corner columns to anchor plaques solidly
+      // Upper eave tie beams spanning corner columns cleanly
       box(3.04, 0.2, 0.2, 0, 5.24, 1.42),
       box(3.04, 0.2, 0.2, 0, 5.24, -1.42),
       box(0.2, 0.2, 2.64, -1.42, 5.24, 0),
@@ -583,8 +822,8 @@ export function buildV74AllBuildings(
     );
     registerCustomMesh(tGroup, mergeSafe(colGeos), materials.base.timberCrimson, `${kind}-2f-columns-rails`);
 
-    const lowerRoof = createCurvedCuanshanRoof(1.7, 1.7, 3.04, 0.72, 0.74, 0.28, 0.24);
-    const upperRoof = createCurvedCuanshanRoof(1.52, 1.52, 5.54, 1.62, 0.8, 0.38, 0.28);
+    const lowerRoof = createCurvedCuanshanRoof(2.38, 2.38, 3.32, 0.76, 0.74, 0.28, 0.24);
+    const upperRoof = createCurvedCuanshanRoof(2.14, 2.14, 5.44, 1.62, 0.8, 0.38, 0.28);
     registerCustomMesh(tGroup, mergeSafe([lowerRoof.tileGeo, upperRoof.tileGeo]), materials.base.roofTileGrey, `${kind}-curved-tiles`);
     registerCustomMesh(tGroup, mergeSafe([lowerRoof.soffitGeo, upperRoof.soffitGeo]), materials.base.timberDark, `${kind}-soffit-rafters`);
     registerCustomMesh(tGroup, mergeSafe([lowerRoof.ridgeGeo, upperRoof.ridgeGeo]), materials.base.ridgeTrim, `${kind}-curved-ridges`);
@@ -602,10 +841,6 @@ export function buildV74AllBuildings(
       registerCustomMesh(tGroup, drumFrame, materials.base.timberDark, "drum-rack");
       tGroup.add(createPlaqueBoard("暮鼓楼", 1.35, 0.42, 0, 5.2, 1.565, 0, materials, rawDisposables));
     } else {
-      const bellGeo = new THREE.CylinderGeometry(0.32, 0.54, 1.04, 16).toNonIndexed();
-      bellGeo.translate(0, 4.56, 0);
-      registerCustomMesh(tGroup, bellGeo, materials.bronzeBell, "bell-instrument");
-      registerCustomMesh(tGroup, box(2.8, 0.16, 0.16, 0, 5.2, 0), materials.base.timberDark, "bell-beam");
       tGroup.add(createPlaqueBoard("晨钟楼", 1.35, 0.42, 0, 5.2, 1.565, 0, materials, rawDisposables));
     }
 
@@ -665,7 +900,7 @@ export function buildV74AllBuildings(
     registerCustomMesh(pGroup, mergeSafe(plinthGeos), materials.base.granite, `${pavId}-plinths`);
     registerCustomMesh(pGroup, mergeSafe(colGeos), materials.base.timberCrimson, `${pavId}-columns-beams`);
 
-    const roof = createCurvedCuanshanRoof(cOff + 0.1, cOff + 0.1, beamY + 0.18, 1.62, 0.78, 0.36, 0.28);
+    const roof = createCurvedCuanshanRoof(cOff + 0.72, cOff + 0.72, beamY + 0.1, 1.62, 0.78, 0.36, 0.28);
     registerCustomMesh(pGroup, roof.tileGeo, materials.base.roofTileGrey, `${pavId}-curved-tiles`);
     registerCustomMesh(pGroup, roof.soffitGeo, materials.base.timberDark, `${pavId}-soffit-rafters`);
     registerCustomMesh(pGroup, roof.ridgeGeo, materials.base.ridgeTrim, `${pavId}-curved-ridges`);
@@ -868,9 +1103,9 @@ export function buildV74AllBuildings(
       box(2.0, 0.85, 2.4, 2.4, 0.665, 0),
     ]);
     const rgPlaster = mergeSafe([
-      box(1.94, 2.05, 2.24, -2.4, 2.115, 0),
-      box(1.94, 2.05, 2.24, 2.4, 2.115, 0),
-      box(2.86, 0.32, 2.22, 0, 2.98, 0),
+      box(1.94, 1.94, 2.18, -2.4, 2.06, 0),
+      box(1.94, 1.94, 2.18, 2.4, 2.06, 0),
+      box(2.86, 0.24, 2.14, 0, 2.92, 0),
     ]);
     registerCustomMesh(rgGroup, rgBrick, materials.base.brickBase, "rear-gate-brick");
     registerCustomMesh(rgGroup, rgPlaster, materials.base.plasterOchre, "rear-gate-plaster");
@@ -1117,7 +1352,7 @@ export function buildV74AllBuildings(
     registerCustomMesh(cpGroup, mergeSafe(pavPlinths), materials.base.granite, "cloud-pav-plinths");
     registerCustomMesh(cpGroup, mergeSafe(pavCols), materials.base.timberCrimson, "cloud-pav-columns-beams");
 
-    const pavRoof = createCurvedCuanshanRoof(pavHalfX + 0.12, pavHalfZ + 0.12, pavBeamY + 0.2, 2.05, 0.92, 0.42, 0.3);
+    const pavRoof = createCurvedCuanshanRoof(pavHalfX + 0.85, pavHalfZ + 0.85, pavBeamY + 0.12, 2.05, 0.92, 0.42, 0.3);
     pavRoof.tileGeo.translate(0, 0, pavZ);
     pavRoof.soffitGeo.translate(0, 0, pavZ);
     pavRoof.ridgeGeo.translate(0, 0, pavZ);
@@ -1166,8 +1401,8 @@ export function buildV74AllBuildings(
     const lanternPositions: Array<[number, number, number]> = [
       [-2.4, 0, 71.0],
       [2.4, 0, 71.0],
-      [-2.4, 0, 41.5],
-      [2.4, 0, 41.5],
+      [-3.4, 0, 39.6],
+      [3.4, 0, 39.6],
       [-2.8, 0, 12.0],
       [2.8, 0, 12.0],
       [-2.8, 0, -9.5],
@@ -1187,22 +1422,44 @@ export function buildV74AllBuildings(
     const lanInst = new THREE.InstancedMesh(lanGeo, materials.base.granite, lanternPositions.length);
     lanInst.name = "v74-stone-lanterns";
     lanInst.castShadow = castShadow;
+
+    const lanternGlowGeo = new THREE.BoxGeometry(0.24, 0.22, 0.24).toNonIndexed().translate(0, 1.42, 0);
+    rawDisposables.push(lanternGlowGeo);
+    const lanternFlameMat = new THREE.MeshStandardMaterial({
+      color: 0xffd79c,
+      emissive: 0xffa640,
+      emissiveIntensity: 0.25,
+      roughness: 0.35,
+    });
+    const lanFlameInst = new THREE.InstancedMesh(lanternGlowGeo, lanternFlameMat, lanternPositions.length);
+    lanFlameInst.name = "v74-stone-lantern-cores";
+
     const dummy = new THREE.Object3D();
     lanternPositions.forEach(([lx, ly, lz], idx) => {
       dummy.position.set(lx, ly, lz);
       dummy.updateMatrix();
       lanInst.setMatrixAt(idx, dummy.matrix);
+      lanFlameInst.setMatrixAt(idx, dummy.matrix);
     });
     lanInst.instanceMatrix.needsUpdate = true;
     lanInst.computeBoundingSphere();
-    decorGroup.add(lanInst);
+    lanFlameInst.instanceMatrix.needsUpdate = true;
+    lanFlameInst.computeBoundingSphere();
+    decorGroup.add(lanInst, lanFlameInst);
     root.add(decorGroup);
-  }
 
-  // ============================================================================
-  // K. #28 静修院（东麓独立木构禅院组团：迎静门厅 + 大禅堂 + 4共修室 + 10个人静修室）
-  // ============================================================================
-  {
+    subDisposers.push(() => {
+      lanternFlameMat.dispose();
+    });
+
+    // Save reference via closure helper for night lantern modulation
+    const updateLanternMaterial = (glowAmt: number) => {
+      lanternFlameMat.emissiveIntensity = 0.2 + glowAmt * 2.4;
+    };
+
+    // ============================================================================
+    // K. #28 静修院（东麓独立木构禅院组团：迎静门厅 + 大禅堂 + 4共修室 + 10个人静修室）
+    // ============================================================================
     const med = buildV80MeditationCompound(materials, castShadow);
     subDisposers.push(med.dispose);
     lodNodes.push(...med.lodNodes);
@@ -1218,29 +1475,57 @@ export function buildV74AllBuildings(
     }
     root.add(med.group);
     buildingGroups.set("#28", med.group);
+
+    // ============================================================================
+    // L. 东中庭祈愿长廊（木构歇山廊亭 + 24 挂钩动态木质祈愿牌架）
+    // ============================================================================
+    const prayerPavilion = buildV80PrayerPavilion(materials, castShadow);
+    subDisposers.push(prayerPavilion.dispose);
+    walkableFloorMeshes.push(...prayerPavilion.walkableFloorMeshes);
+    root.add(prayerPavilion.group);
+
+    return {
+      group: root,
+      walkableFloorMeshes,
+      lodNodes,
+      buildingGroups,
+      lightAnchors,
+      builtBuildingCount: V74_BUILDINGS.length,
+      cloudPlatformY: V74_CLOUD_PLATFORM.elevationY,
+      refreshPrayerPlaques: prayerPavilion.refreshPlaques as (wishes: readonly V80PrayerWishItem[]) => void,
+      updatePrayerPavilion: prayerPavilion.update,
+      triggerBellStrike: (struckAtMs: number) => {
+        bellLastStruckAtMs = struckAtMs;
+      },
+      updateBellAndLanterns: (nowMs: number, lanternGlow: number) => {
+        updateLanternMaterial(lanternGlow);
+        const dt = (nowMs - bellLastStruckAtMs) / 1000;
+        if (dt >= 0 && dt < 6.5) {
+          // 0..0.14 pull back, 0.14..0.28 swing strike (+X->-X), then damped pendulum
+          let logAngle = -0.09;
+          let bellAngle = 0;
+          if (dt < 0.14) {
+            const p = dt / 0.14;
+            logAngle = -0.09 - 0.18 * Math.sin(p * Math.PI * 0.5);
+          } else if (dt < 0.28) {
+            const p = (dt - 0.14) / 0.14;
+            logAngle = -0.27 + 0.34 * p;
+          } else {
+            const post = dt - 0.28;
+            logAngle = -0.09 + 0.16 * Math.exp(-post * 1.4) * Math.cos(post * 5.2);
+            bellAngle = 0.042 * Math.exp(-post * 0.72) * Math.sin(post * 4.1);
+          }
+          if (logPivotGroup) logPivotGroup.rotation.z = logAngle;
+          if (bellPivotGroup) bellPivotGroup.rotation.z = bellAngle;
+        } else {
+          if (logPivotGroup) logPivotGroup.rotation.z = -0.09;
+          if (bellPivotGroup) bellPivotGroup.rotation.z = 0;
+        }
+      },
+      dispose: () => {
+        for (const fn of subDisposers) fn();
+        for (const g of rawDisposables) g.dispose();
+      },
+    };
   }
-
-  // ============================================================================
-  // L. 东中庭祈愿长廊（木构歇山廊亭 + 24 挂钩动态木质祈愿牌架）
-  // ============================================================================
-  const prayerPavilion = buildV80PrayerPavilion(materials, castShadow);
-  subDisposers.push(prayerPavilion.dispose);
-  walkableFloorMeshes.push(...prayerPavilion.walkableFloorMeshes);
-  root.add(prayerPavilion.group);
-
-  return {
-    group: root,
-    walkableFloorMeshes,
-    lodNodes,
-    buildingGroups,
-    lightAnchors,
-    builtBuildingCount: V74_BUILDINGS.length,
-    cloudPlatformY: V74_CLOUD_PLATFORM.elevationY,
-    refreshPrayerPlaques: prayerPavilion.refreshPlaques as (wishes: readonly V80PrayerWishItem[]) => void,
-    updatePrayerPavilion: prayerPavilion.update,
-    dispose: () => {
-      for (const fn of subDisposers) fn();
-      for (const g of rawDisposables) g.dispose();
-    },
-  };
 }

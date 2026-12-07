@@ -396,12 +396,9 @@ export function buildV74RoadNetwork(
     }
 
     if (r.id === "R04") {
-      // Exact abutting joints matching #01 south (Z=48.54) & north (Z=43.46) stairs -> zero Z-fighting
+      // Exact abutting joints matching #01 south (Z=51.7) & north (Z=40.3) stairs -> zero Z-fighting
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 52.5], [0, 0, 49.8]], r.width, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[0, 0, 49.8], [0, 0, 48.54]], 3.72, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[0, 0, 43.46], [0, 0, 42.2]], 3.72, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[0, 0, 42.2], [0, 0, 39.0]], r.width, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[0, 0, 40.3], [0, 0, 39.0]], r.width, Y_TIER_FLAGSTONE),
       );
       continue;
     }

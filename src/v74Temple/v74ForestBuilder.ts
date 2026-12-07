@@ -11,11 +11,18 @@ import type { V74MaterialPool } from "@/v74Temple/v74Materials";
 import { V74_ROAD_STAIR_MASTER } from "@/v74Temple/v74StairBuilder";
 import {
   createV74TreeLodSpecies,
+  injectWindSwayOnBeforeCompile,
   type V74TreeLodSpeciesHandle,
   type V74TreeLodTierGeos,
 } from "@/v74Temple/v74TreePrototypes";
+import { isPointClearOfMeditationCottagesAndPaths } from "@/v80Meditation/v80MeditationCompound";
 
-export type V74MountainTreeSpecies = "ancient-pine" | "alpine-fir" | "ancient-cypress" | "subalpine-dwarf";
+export type V74MountainTreeSpecies =
+  | "ancient-pine"
+  | "alpine-fir"
+  | "ancient-cypress"
+  | "ancient-broadleaf"
+  | "subalpine-dwarf";
 
 export type V74EcologicalBand = "foot-canopy" | "mid-mist-forest" | "subalpine-sparse" | "summit-krummholz";
 
@@ -41,6 +48,7 @@ const BASE_SPECIES_HEIGHT: Record<V74MountainTreeSpecies, number> = {
   "ancient-pine": 18.6, // scale 0.86..1.45 => 16.0m .. 27.0m
   "alpine-fir": 19.8, // scale 0.85..1.42 => 16.8m .. 28.1m
   "ancient-cypress": 17.2, // scale 0.88..1.35 => 15.1m .. 23.2m
+  "ancient-broadleaf": 16.4, // scale 0.82..1.34 => 13.4m .. 22.0m
   "subalpine-dwarf": 3.4, // scale 0.65..1.05 => 2.2m .. 3.6m (strictly below summit deck)
 };
 
@@ -48,6 +56,7 @@ const BASE_SPECIES_TRUNK_RADIUS: Record<V74MountainTreeSpecies, number> = {
   "ancient-pine": 0.44,
   "alpine-fir": 0.42,
   "ancient-cypress": 0.4,
+  "ancient-broadleaf": 0.48,
   "subalpine-dwarf": 0.16,
 };
 
@@ -177,8 +186,10 @@ function isClearOfStructuresAndLanterns(x: number, z: number, extraMargin: numbe
   if (Math.abs(x) < 36.2 && z > -56.5 && z < 76.5) return false;
   // Reserve East Bamboo Grove zone
   if (x >= 11 && x <= 33 && z >= -86 && z <= -32) return false;
-  // Reserve East Meditation Complex (#28 静修院)
-  if (x >= 37.5 && x <= 74.5 && z >= -10.5 && z <= 34.5) return false;
+  // Reserve #28 main compound, scattered forest cottage plinths/eaves, and woodland footpaths
+  if (!isPointClearOfMeditationCottagesAndPaths(x, z, Math.max(2.1, extraMargin * 0.85), 1.55)) {
+    return false;
+  }
 
   return true;
 }
@@ -236,19 +247,30 @@ export function getV74MountainForestPlacements(
       species = seedA < 0.58 ? "ancient-pine" : "ancient-cypress";
       scale = species === "ancient-pine" ? 0.78 + seedA * 0.24 : 0.8 + seedA * 0.22;
     } else if (ty >= 14.0) {
-      // Mid-mountain cloud-weaving forest (16m–25m towering pines & alpine firs)
+      // Mid-mountain cloud-weaving forest (16m–25m towering pines, alpine firs & broadleaf giants)
       band = "mid-mist-forest";
-      if (seedA < 0.42) species = "alpine-fir";
-      else if (seedA < 0.8) species = "ancient-pine";
-      else species = "ancient-cypress";
+      if (seedA < 0.38) species = "alpine-fir";
+      else if (seedA < 0.72) species = "ancient-pine";
+      else if (seedA < 0.88) species = "ancient-cypress";
+      else species = "ancient-broadleaf";
       scale = 0.88 + seedB * 0.42;
     } else {
-      // Foot & lower corridor canopy (17m–28m dense towering ancient forest)
+      // Foot & eastern woodland canopy (14m–28m dense towering ancient forest)
       band = "foot-canopy";
-      if (seedA < 0.48) species = "alpine-fir";
-      else if (seedA < 0.84) species = "ancient-pine";
-      else species = "ancient-cypress";
-      scale = 0.94 + seedB * 0.46;
+      const inEastWoodland = x >= 38 && x <= 118 && z >= -18 && z <= 58;
+      if (inEastWoodland) {
+        if (seedA < 0.42) species = "ancient-broadleaf";
+        else if (seedA < 0.74) species = "ancient-pine";
+        else if (seedA < 0.9) species = "ancient-cypress";
+        else species = "alpine-fir";
+        scale = 0.82 + seedB * 0.42;
+      } else {
+        if (seedA < 0.42) species = "alpine-fir";
+        else if (seedA < 0.74) species = "ancient-pine";
+        else if (seedA < 0.9) species = "ancient-cypress";
+        else species = "ancient-broadleaf";
+        scale = 0.94 + seedB * 0.46;
+      }
     }
 
     // Landmark elder giants flanking the R21 corridor in lower/mid mountain
@@ -315,11 +337,24 @@ export function getV74MountainForestPlacements(
     }
   }
 
-  // 2. Broader mountain slope towering forest grid covering rear mountain ridges & outer temple flanks
-  for (let gx = -124; gx <= 124; gx += 7.8) {
-    for (let gz = -248; gz <= 104; gz += 7.8) {
-      const jx = (hashSeed(gx, gz) - 0.5) * 4.8;
-      const jz = (hashSeed(gz + 17, gx + 29) - 0.5) * 4.8;
+  // 2. Curated Eastern Woodland Forest glades framing the 10 scattered #28 solo cottages & footpaths
+  for (let ex = 39.5; ex <= 116.5; ex += 5.4) {
+    for (let ez = -15.5; ez <= 55.5; ez += 5.4) {
+      const jx = (hashSeed(Math.round(ex * 3), Math.round(ez * 5)) - 0.5) * 3.4;
+      const jz = (hashSeed(Math.round(ez * 7), Math.round(ex * 3 + 11)) - 0.5) * 3.4;
+      const rx = ex + jx;
+      const rz = ez + jz;
+      const sA = hashSeed(Math.round(ex * 11 + 3), Math.round(ez * 13 + 9));
+      const sB = hashSeed(Math.round(ex * 17 + 19), Math.round(ez * 19 + 37));
+      tryPlaceTree(`east-wood-${Math.round(ex)}-${Math.round(ez)}`, rx, rz, sA, sB, false);
+    }
+  }
+
+  // 3. Broader mountain slope towering forest grid covering rear mountain ridges & outer temple flanks
+  for (let gx = -124; gx <= 124; gx += 7.2) {
+    for (let gz = -248; gz <= 104; gz += 7.2) {
+      const jx = (hashSeed(gx, gz) - 0.5) * 4.6;
+      const jz = (hashSeed(gz + 17, gx + 29) - 0.5) * 4.6;
       const rx = gx + jx;
       const rz = gz + jz;
       const sA = hashSeed(gx + 3, gz + 9);
@@ -371,6 +406,7 @@ export type V74MountainForestTextures = {
   pineNeedle: THREE.CanvasTexture;
   firSprig: THREE.CanvasTexture;
   cypressFan: THREE.CanvasTexture;
+  broadleaf: THREE.CanvasTexture;
   shrubFern: THREE.CanvasTexture;
 };
 
@@ -378,12 +414,13 @@ export type V74MountainForestGeos = {
   mountainPine: V74TreeLodTierGeos;
   alpineFir: V74TreeLodTierGeos;
   mountainCypress: V74TreeLodTierGeos;
+  ancientBroadleaf: V74TreeLodTierGeos;
   dwarfPine: V74TreeLodTierGeos;
   understoryShrub: V74TreeLodTierGeos;
 };
 
 /**
- * 构建 3 级距离 LOD + Alpha 镂空针叶/鳞叶枝条的参天古木群落（苍松/云杉/古柏/高山矮松 + 林下蕨类灌木）
+ * 构建 3 级距离 LOD + Alpha 镂空针叶/鳞叶/阔叶枝条的参天古木群落（苍松/云杉/古柏/古樟古榕/高山矮松 + 林下蕨类灌木）
  */
 export function populateV74MountainForest(
   targetGroup: THREE.Group,
@@ -405,7 +442,12 @@ export function populateV74MountainForest(
     metalness: 0.02,
   });
 
-  const makeFoliagePair = (tex: THREE.CanvasTexture, roughness: number) => {
+  const makeFoliagePair = (
+    tex: THREE.CanvasTexture,
+    roughness: number,
+    windAmp: number,
+    tag: string,
+  ) => {
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex,
@@ -420,20 +462,24 @@ export function populateV74MountainForest(
       alphaTest: 0.42,
       side: THREE.DoubleSide,
     });
+    injectWindSwayOnBeforeCompile(mat, windAmp, tag);
+    injectWindSwayOnBeforeCompile(depthMat, windAmp, `${tag}-depth`);
     ownedMaterials.push(mat, depthMat);
     return { mat, depthMat };
   };
 
   ownedMaterials.push(barkAncientMat);
-  const pinePair = makeFoliagePair(textures.pineNeedle, 0.88);
-  const firPair = makeFoliagePair(textures.firSprig, 0.86);
-  const cyPair = makeFoliagePair(textures.cypressFan, 0.85);
-  const shrubPair = makeFoliagePair(textures.shrubFern, 0.9);
+  const pinePair = makeFoliagePair(textures.pineNeedle, 0.88, 0.16, "mtn-pine");
+  const firPair = makeFoliagePair(textures.firSprig, 0.86, 0.16, "mtn-fir");
+  const cyPair = makeFoliagePair(textures.cypressFan, 0.85, 0.14, "mtn-cypress");
+  const broadleafPair = makeFoliagePair(textures.broadleaf, 0.82, 0.2, "mtn-broadleaf");
+  const shrubPair = makeFoliagePair(textures.shrubFern, 0.9, 0.26, "mtn-shrub");
 
   const bySpecies: Record<V74MountainTreeSpecies, V74MountainTreePlacement[]> = {
     "ancient-pine": [],
     "alpine-fir": [],
     "ancient-cypress": [],
+    "ancient-broadleaf": [],
     "subalpine-dwarf": [],
   };
   for (const p of placements) {
@@ -499,6 +545,13 @@ export function populateV74MountainForest(
     (t, c) => c.setRGB(0.24 + t * 0.08, 0.4 + t * 0.1, 0.26 + t * 0.07),
   );
   mountSpecies(
+    bySpecies["ancient-broadleaf"],
+    lodGeos.ancientBroadleaf,
+    broadleafPair,
+    "v74-mtn-ancient-broadleaf",
+    (t, c) => c.setRGB(0.24 + t * 0.11, 0.45 + t * 0.12, 0.2 + t * 0.06),
+  );
+  mountSpecies(
     bySpecies["subalpine-dwarf"],
     lodGeos.dwarfPine,
     pinePair,
@@ -506,35 +559,53 @@ export function populateV74MountainForest(
     (t, c) => c.setRGB(0.28 + t * 0.09, 0.42 + t * 0.1, 0.24 + t * 0.06),
   );
 
-  // Understory forest ferns/shrubs flanking the lower & mid mountain R21 corridor (never encroaching on steps/curbs)
+  // Understory forest ferns/shrubs flanking R21 & scattered eastern woodland cottages (never encroaching on paths/steps)
   const shrubPlacements = placements.filter(
-    (p) => p.nearTrail && (p.band === "foot-canopy" || p.band === "mid-mist-forest"),
+    (p) =>
+      (p.nearTrail || (p.x >= 38 && p.x <= 116 && p.z >= -16 && p.z <= 56)) &&
+      (p.band === "foot-canopy" || p.band === "mid-mist-forest"),
   );
   if (shrubPlacements.length > 0) {
-    const shrubSpecs = shrubPlacements.map((p) => {
-      const ox = Math.cos(p.rotY) * 1.15;
-      const oz = Math.sin(p.rotY) * 1.15;
-      const sx = p.x + ox;
-      const sz = p.z + oz;
-      const { distToEdge } = minDistanceToTrailNetworkXZ(sx, sz);
-      const useOffset = distToEdge >= 0.75;
-      const fx = useOffset ? sx : p.x;
-      const fz = useOffset ? sz : p.z;
-      const fy = useOffset ? getTerrainY(fx, fz) - 0.05 : p.y - 0.05;
-      const sc = 0.88 + p.tint * 0.55;
-      return {
-        x: fx,
-        y: fy,
-        z: fz,
-        rotX: 0,
-        rotY: p.rotY * 1.7,
-        rotZ: 0,
-        scaleX: sc,
-        scaleY: sc,
-        scaleZ: sc,
-        tint: p.tint,
-      };
-    });
+    const shrubSpecs: Array<{
+      x: number;
+      y: number;
+      z: number;
+      rotX: number;
+      rotY: number;
+      rotZ: number;
+      scaleX: number;
+      scaleY: number;
+      scaleZ: number;
+      tint: number;
+    }> = [];
+    for (const p of shrubPlacements) {
+      for (let cluster = 0; cluster < 2; cluster++) {
+        const ang = p.rotY + cluster * 2.1;
+        const ox = Math.cos(ang) * (1.15 + cluster * 0.75);
+        const oz = Math.sin(ang) * (1.15 + cluster * 0.75);
+        const sx = p.x + ox;
+        const sz = p.z + oz;
+        const { distToEdge } = minDistanceToTrailNetworkXZ(sx, sz);
+        const clearOfCottages = isPointClearOfMeditationCottagesAndPaths(sx, sz, 1.4, 1.0);
+        const useOffset = distToEdge >= 0.75 && clearOfCottages;
+        const fx = useOffset ? sx : p.x;
+        const fz = useOffset ? sz : p.z;
+        const fy = useOffset ? getTerrainY(fx, fz) - 0.06 : p.y - 0.06;
+        const sc = (0.85 + p.tint * 0.55) * (cluster === 0 ? 1 : 0.82);
+        shrubSpecs.push({
+          x: fx,
+          y: fy,
+          z: fz,
+          rotX: 0,
+          rotY: p.rotY * 1.7 + cluster * 1.3,
+          rotZ: 0,
+          scaleX: sc,
+          scaleY: sc,
+          scaleZ: sc,
+          tint: p.tint,
+        });
+      }
+    }
     const shrubHandle = createV74TreeLodSpecies(
       shrubSpecs,
       lodGeos.understoryShrub,
@@ -545,6 +616,7 @@ export function populateV74MountainForest(
       "v74-mtn-understory-shrubs",
       false,
       disposables,
+      "shrub",
     );
     targetGroup.add(shrubHandle.group);
     lodHandles.push(shrubHandle);

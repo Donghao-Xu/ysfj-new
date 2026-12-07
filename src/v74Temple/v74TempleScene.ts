@@ -13,8 +13,29 @@ import {
 } from "@/v74Temple/v74Materials";
 import { buildV74RoadNetwork } from "@/v74Temple/v74RoadBuilder";
 import { buildV74TerrainAndNature } from "@/v74Temple/v74TerrainBuilder";
+import { V74_WIND_UNIFORMS } from "@/v74Temple/v74TreePrototypes";
 import { buildV80CloudRetreatEnhancer } from "@/v80CloudRetreat/v80CloudRetreatEnhancer";
+import {
+  createDefaultV80EnvironmentState,
+  getWeatherWindStrength,
+  type V80EnvironmentState,
+} from "@/v80Environment/v80EnvironmentTypes";
+import {
+  computeAtmosphereVisualParams,
+  computeV80SolarSnapshot,
+  type V80AtmosphereVisualParams,
+  type V80SolarSnapshot,
+} from "@/v80Environment/v80SolarAstronomy";
+import {
+  V80WeatherFXManager,
+  type V80LightningStrikeEvent,
+} from "@/v80Environment/v80WeatherFX";
 
+import {
+  V80OfferingSystem,
+  type V80NearbyOfferingStation,
+  type V80OfferingAction,
+} from "@/v80Offerings/v80OfferingSystem";
 import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 
 export type V74AtmosphereMode = "daylight" | "sunrise" | "sunset";
@@ -35,11 +56,11 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
   {
     id: "v74-bell-tower",
     title: "东钟楼 · 梵钟祈福",
-    actionLabel: "叩击晨钟",
+    actionLabel: "撞响晨钟",
     buildingId: "#12",
-    pos: [15.5, 0.24, 38.0],
-    radius: 5.5,
-    feedbackText: "钟声清越，声闻十方：愿山林安泰、身心清净。",
+    pos: [8.3, 0.36, 36.5],
+    radius: 4.6,
+    feedbackText: "大钟声扬十方：声振林壑，愿诸众生离苦得乐、身心清净。",
     tone: "bell",
   },
   {
@@ -178,60 +199,6 @@ export function findNearestV74Interaction(
   return best;
 }
 
-function playTempleTone(tone: V74InteractionAnchor["tone"]) {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-
-    const gain = ctx.createGain();
-    gain.connect(ctx.destination);
-
-    if (tone === "drum") {
-      const osc = ctx.createOscillator();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(112, now);
-      osc.frequency.exponentialRampToValueAtTime(52, now + 0.65);
-      gain.gain.setValueAtTime(0.28, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-      osc.connect(gain);
-      osc.start(now);
-      osc.stop(now + 0.88);
-    } else if (tone === "bell") {
-      const freqs = [220, 441.5, 663];
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
-      for (const f of freqs) {
-        const osc = ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(f, now);
-        osc.connect(gain);
-        osc.start(now);
-        osc.stop(now + 2.45);
-      }
-    } else {
-      const freqs = tone === "meditate" ? [396, 594] : [528, 792];
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
-      for (const f of freqs) {
-        const osc = ctx.createOscillator();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(f, now);
-        osc.connect(gain);
-        osc.start(now);
-        osc.stop(now + 1.55);
-      }
-    }
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 2600);
-  } catch {
-    // Ignore blocked audio contexts cleanly
-  }
-}
-
 function createV74OutdoorEnvScene(): {
   scene: THREE.Scene;
   dispose: () => void;
@@ -277,6 +244,7 @@ export type BuiltV74TempleScene = {
   lodNodes: THREE.LOD[];
   skyDome: THREE.Mesh;
   sunLight: THREE.DirectionalLight;
+  moonLight: THREE.DirectionalLight;
   stats: {
     buildingCount: number;
     roadCount: number;
@@ -293,9 +261,22 @@ export type BuiltV74TempleScene = {
     activeDynamicPointLights: number;
   };
   setAtmosphereMode: (mode: V74AtmosphereMode) => void;
+  setEnvironmentState: (env: V80EnvironmentState, serverOffsetMs?: number) => void;
   setCloudSeaDense: (dense: boolean) => void;
+  triggerBellVisualStrike: (struckAtMs: number) => void;
   triggerRitualAnchor: (anchor: V74InteractionAnchor) => string;
+  findNearbyOfferingStation: (x: number, feetY: number, z: number) => V80NearbyOfferingStation | null;
+  triggerOfferingAction: (
+    x: number,
+    feetY: number,
+    z: number,
+    action: V80OfferingAction,
+  ) => { handled: boolean; message: string; station: V80NearbyOfferingStation | null };
   refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
+  isPointUnderRoof: (x: number, z: number) => boolean;
+  getLastSolarSnapshot: () => V80SolarSnapshot;
+  getLastVisualParams: () => V80AtmosphereVisualParams;
+  consumeLightningEvent: () => V80LightningStrikeEvent | null;
   updateFrame: (
     elapsedSec: number,
     camera: THREE.Camera,
@@ -307,9 +288,11 @@ export type BuiltV74TempleScene = {
 export function buildV74TempleScene({
   renderer,
   castShadow,
+  isMobileProfile = false,
 }: {
   renderer: THREE.WebGLRenderer;
   castShadow: boolean;
+  isMobileProfile?: boolean;
 }): BuiltV74TempleScene {
   const scene = new THREE.Scene();
   const fogColor = new THREE.Color(0xc8cfd3);
@@ -403,15 +386,25 @@ export function buildV74TempleScene({
   bounceLight.position.set(0, 4, 24);
   scene.add(bounceLight);
 
+  const moonLight = new THREE.DirectionalLight(0x9fbce8, 0.0);
+  moonLight.position.set(-34, 48, 18);
+  moonLight.target.position.set(0, 2, -24);
+  scene.add(moonLight.target);
+  scene.add(moonLight);
+
   // Shared materials & full domain assemblies
   const materials = createV74MaterialPool(renderer.capabilities.getMaxAnisotropy());
   const terrain = buildV74TerrainAndNature(materials, castShadow);
   const buildings = buildV74AllBuildings(materials, castShadow);
   const roads = buildV74RoadNetwork(materials, castShadow);
+  const weatherFX = new V80WeatherFXManager(isMobileProfile);
+  const offeringSystem = new V80OfferingSystem(materials, castShadow);
 
   scene.add(terrain.group);
   scene.add(buildings.group);
   scene.add(roads.group);
+  scene.add(weatherFX.group);
+  scene.add(offeringSystem.group);
 
   // Subtle golden beacon ring on expanded summit meditation platform (aligned with mandala circle at Z_local = +1.8)
   const summitRingGeo = new THREE.RingGeometry(3.3, 3.5, 40).toNonIndexed();
@@ -442,16 +435,16 @@ export function buildV74TempleScene({
     const goldParts: THREE.BufferGeometry[] = [];
     const greenParts: THREE.BufferGeometry[] = [];
 
-    // Twin octagonal Sutra Pillars (石刻经幢) in forecourt at [±5.5, 0, 41.8]
-    for (const sx of [-5.5, 5.5] as const) {
+    // Twin octagonal Sutra Pillars (石刻经幢) in forecourt at [±6.2, 0, 39.6] clear of enlarged #01 north stairs
+    for (const sx of [-6.2, 6.2] as const) {
       stoneParts.push(
-        new THREE.BoxGeometry(0.95, 0.24, 0.95).toNonIndexed().translate(sx, 0.12, 41.8),
-        new THREE.CylinderGeometry(0.32, 0.38, 0.34, 8).toNonIndexed().translate(sx, 0.41, 41.8),
-        new THREE.CylinderGeometry(0.24, 0.27, 1.55, 8).toNonIndexed().translate(sx, 1.35, 41.8),
-        new THREE.ConeGeometry(0.46, 0.36, 8).toNonIndexed().translate(sx, 2.3, 41.8),
+        new THREE.BoxGeometry(0.95, 0.24, 0.95).toNonIndexed().translate(sx, 0.12, 39.6),
+        new THREE.CylinderGeometry(0.32, 0.38, 0.34, 8).toNonIndexed().translate(sx, 0.41, 39.6),
+        new THREE.CylinderGeometry(0.24, 0.27, 1.55, 8).toNonIndexed().translate(sx, 1.35, 39.6),
+        new THREE.ConeGeometry(0.46, 0.36, 8).toNonIndexed().translate(sx, 2.3, 39.6),
       );
       goldParts.push(
-        new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(sx, 2.55, 41.8),
+        new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(sx, 2.55, 39.6),
       );
     }
 
@@ -511,54 +504,179 @@ export function buildV74TempleScene({
   let currentCloudTintHex = 0xf6f8fb;
   let lastElapsedSec = 0;
   let lastLightUpdateElapsed = -10;
+  let envState: V80EnvironmentState = createDefaultV80EnvironmentState();
+  let serverTimeOffsetMs = 0;
+  let lastSolarSnapshot: V80SolarSnapshot = computeV80SolarSnapshot(envState, Date.now());
+  let lastVisualParams: V80AtmosphereVisualParams = computeAtmosphereVisualParams(
+    lastSolarSnapshot,
+    envState.weatherMode,
+    cloudSeaDense,
+  );
+  let pendingLightningEvent: V80LightningStrikeEvent | null = null;
+  let lastSeasonKey = "";
+  let lastSurfaceStateSig = "";
+  let lastEnvApplyElapsed = -10;
+
+  const snowTintColor = new THREE.Color(0xdce6f2);
+  const wetTintColor = new THREE.Color(0x6e7378);
+  const workColor = new THREE.Color();
+
+  const surfaceBaselines = [
+    { mat: materials.base.bluestone, baseColor: materials.base.bluestone.color.clone(), baseRough: materials.base.bluestone.roughness, baseEnv: materials.base.bluestone.envMapIntensity ?? 0.7, snowMul: 0.32, wetDarken: 0.28 },
+    { mat: materials.base.walkwayStone, baseColor: materials.base.walkwayStone.color.clone(), baseRough: materials.base.walkwayStone.roughness, baseEnv: materials.base.walkwayStone.envMapIntensity ?? 0.7, snowMul: 0.38, wetDarken: 0.28 },
+    { mat: materials.base.granite, baseColor: materials.base.granite.color.clone(), baseRough: materials.base.granite.roughness, baseEnv: materials.base.granite.envMapIntensity ?? 0.75, snowMul: 0.35, wetDarken: 0.25 },
+    { mat: materials.base.roofTileGrey, baseColor: materials.base.roofTileGrey.color.clone(), baseRough: materials.base.roofTileGrey.roughness, baseEnv: materials.base.roofTileGrey.envMapIntensity ?? 0.75, snowMul: 0.52, wetDarken: 0.26 },
+    { mat: materials.base.outerGround, baseColor: materials.base.outerGround.color.clone(), baseRough: materials.base.outerGround.roughness, baseEnv: materials.base.outerGround.envMapIntensity ?? 0.6, snowMul: 0.62, wetDarken: 0.24 },
+    { mat: materials.stairTread, baseColor: materials.stairTread.color.clone(), baseRough: materials.stairTread.roughness, baseEnv: materials.stairTread.envMapIntensity ?? 0.72, snowMul: 0.35, wetDarken: 0.28 },
+    { mat: materials.stairRiser, baseColor: materials.stairRiser.color.clone(), baseRough: materials.stairRiser.roughness, baseEnv: materials.stairRiser.envMapIntensity ?? 0.68, snowMul: 0.22, wetDarken: 0.22 },
+    { mat: materials.stairCheek, baseColor: materials.stairCheek.color.clone(), baseRough: materials.stairCheek.roughness, baseEnv: materials.stairCheek.envMapIntensity ?? 0.76, snowMul: 0.32, wetDarken: 0.24 },
+    { mat: materials.stoneParapet, baseColor: materials.stoneParapet.color.clone(), baseRough: materials.stoneParapet.roughness, baseEnv: materials.stoneParapet.envMapIntensity ?? 0.75, snowMul: 0.34, wetDarken: 0.22 },
+    { mat: materials.mountainForestGround, baseColor: materials.mountainForestGround.color.clone(), baseRough: materials.mountainForestGround.roughness, baseEnv: materials.mountainForestGround.envMapIntensity ?? 0.55, snowMul: 0.68, wetDarken: 0.22 },
+    { mat: materials.mountainRock, baseColor: materials.mountainRock.color.clone(), baseRough: materials.mountainRock.roughness, baseEnv: materials.mountainRock.envMapIntensity ?? 0.65, snowMul: 0.55, wetDarken: 0.24 },
+    { mat: materials.earthTrail, baseColor: materials.earthTrail.color.clone(), baseRough: materials.earthTrail.roughness, baseEnv: materials.earthTrail.envMapIntensity ?? 0.65, snowMul: 0.52, wetDarken: 0.26 },
+  ];
+
+  const applySurfaceWeatherTint = (wetness: number, snowCover: number) => {
+    const sig = `${wetness.toFixed(2)}|${snowCover.toFixed(2)}`;
+    if (sig === lastSurfaceStateSig) return;
+    lastSurfaceStateSig = sig;
+    for (const s of surfaceBaselines) {
+      workColor.copy(s.baseColor);
+      if (wetness > 0.01) {
+        workColor.lerp(wetTintColor, wetness * s.wetDarken);
+      }
+      if (snowCover > 0.01) {
+        workColor.lerp(snowTintColor, snowCover * s.snowMul);
+      }
+      s.mat.color.copy(workColor);
+      s.mat.roughness = Math.max(
+        0.16,
+        s.baseRough * (1 - wetness * 0.56) + snowCover * 0.08,
+      );
+      s.mat.envMapIntensity = s.baseEnv + wetness * 0.68;
+    }
+  };
+
+  const targetColorBuf = new THREE.Color();
+  const dampedCloudColor = new THREE.Color(0xf6f8fb);
+  let dampedWetness = 0;
+  let dampedSnowCover = 0;
+
+  const applyLightingAndSeason = (lightningBoost: number, dtSec = 0, instant = false) => {
+    const effectiveNowMs = Date.now() + serverTimeOffsetMs;
+    const solar = computeV80SolarSnapshot(envState, effectiveNowMs);
+    const visual = computeAtmosphereVisualParams(
+      solar,
+      envState.weatherMode,
+      cloudSeaDense,
+    );
+    lastSolarSnapshot = solar;
+    lastVisualParams = visual;
+
+    const blend = instant ? 1.0 : 1 - Math.exp(-Math.max(0.001, dtSec) * 2.6);
+
+    const lerpUniformColor = (col: THREE.Color, hex: number) => {
+      targetColorBuf.setHex(hex);
+      if (blend >= 0.999) col.copy(targetColorBuf);
+      else col.lerp(targetColorBuf, blend);
+    };
+
+    lerpUniformColor(skyDomeMat.uniforms.uZenith.value, visual.zenithHex);
+    lerpUniformColor(skyDomeMat.uniforms.uMidSky.value, visual.midSkyHex);
+    lerpUniformColor(skyDomeMat.uniforms.uHorizon.value, visual.horizonHex);
+    lerpUniformColor(skyDomeMat.uniforms.uGround.value, visual.groundHex);
+    lerpUniformColor(skyDomeMat.uniforms.uSunGlow.value, visual.sunGlowHex);
+
+    const sx = solar.sunDirection[0];
+    const sy = Math.max(0.05, solar.sunDirection[1]);
+    const sz = solar.sunDirection[2];
+    skyDomeMat.uniforms.uSunDir.value.set(sx, solar.sunDirection[1], sz).normalize();
+
+    sunLight.position.set(sx * 90, sy * 90 + 6, -24 + sz * 90);
+    lerpUniformColor(sunLight.color, visual.sunColorHex);
+    const baseSunI =
+      blend >= 0.999
+        ? visual.sunIntensity
+        : THREE.MathUtils.lerp(sunLight.intensity, visual.sunIntensity, blend);
+    sunLight.intensity = baseSunI + lightningBoost * 2.2;
+
+    moonLight.position.set(
+      solar.moonDirection[0] * 85,
+      solar.moonDirection[1] * 85 + 8,
+      -24 + solar.moonDirection[2] * 85,
+    );
+    lerpUniformColor(moonLight.color, visual.moonColorHex);
+    moonLight.intensity =
+      blend >= 0.999
+        ? visual.moonIntensity
+        : THREE.MathUtils.lerp(moonLight.intensity, visual.moonIntensity, blend);
+
+    lerpUniformColor(hemiLight.color, visual.hemiSkyHex);
+    lerpUniformColor(hemiLight.groundColor, visual.hemiGroundHex);
+    const baseHemiI =
+      blend >= 0.999
+        ? visual.hemiIntensity
+        : THREE.MathUtils.lerp(hemiLight.intensity, visual.hemiIntensity, blend);
+    hemiLight.intensity = baseHemiI + lightningBoost * 1.45;
+
+    if (lightningBoost > 0.01) {
+      skyDomeMat.uniforms.uMidSky.value.lerp(snowTintColor, Math.min(0.6, lightningBoost * 0.5));
+      skyDomeMat.uniforms.uHorizon.value.lerp(snowTintColor, Math.min(0.55, lightningBoost * 0.45));
+    }
+
+    lerpUniformColor(fog.color, visual.fogHex);
+    fog.density =
+      blend >= 0.999
+        ? visual.fogDensity
+        : THREE.MathUtils.lerp(fog.density, visual.fogDensity, blend);
+    (scene.background as THREE.Color).copy(fog.color);
+    renderer.toneMappingExposure =
+      blend >= 0.999
+        ? visual.exposure
+        : THREE.MathUtils.lerp(renderer.toneMappingExposure, visual.exposure, blend);
+    rimLight.intensity = Math.max(0.14, 0.45 * (1 - solar.nightFactor * 0.65));
+    bounceLight.intensity = Math.max(0.1, 0.36 * (1 - solar.nightFactor * 0.72));
+
+    dampedWetness =
+      blend >= 0.999
+        ? visual.wetnessFactor
+        : THREE.MathUtils.lerp(dampedWetness, visual.wetnessFactor, blend);
+    dampedSnowCover =
+      blend >= 0.999
+        ? visual.snowCoverFactor
+        : THREE.MathUtils.lerp(dampedSnowCover, visual.snowCoverFactor, blend);
+
+    lerpUniformColor(dampedCloudColor, visual.cloudTintHex);
+    currentCloudTintHex = dampedCloudColor.getHex();
+
+    const seasonKey = `${solar.season}|${dampedSnowCover.toFixed(2)}`;
+    if (seasonKey !== lastSeasonKey) {
+      lastSeasonKey = seasonKey;
+      terrain.setSeasonState(solar.season, dampedSnowCover);
+    }
+    applySurfaceWeatherTint(dampedWetness, dampedSnowCover);
+    cloudRetreatEnhancer.setTintHex(currentCloudTintHex);
+  };
+
+  applyLightingAndSeason(0, 0, true);
+  V74_WIND_UNIFORMS.uWindStrength.value = getWeatherWindStrength(envState.weatherMode);
+
+  const setEnvironmentState = (nextEnv: V80EnvironmentState, offsetMs = 0) => {
+    envState = nextEnv;
+    serverTimeOffsetMs = offsetMs;
+    applyLightingAndSeason(0, 0.08, false);
+    terrain.updateCloudShaderTime(lastElapsedSec, cloudSeaDense, currentCloudTintHex);
+  };
 
   const setAtmosphereMode = (mode: V74AtmosphereMode) => {
-    if (mode === "sunrise") {
-      skyDomeMat.uniforms.uZenith.value.setHex(0x4b6488);
-      skyDomeMat.uniforms.uMidSky.value.setHex(0xc9a38d);
-      skyDomeMat.uniforms.uHorizon.value.setHex(0xf3cba1);
-      skyDomeMat.uniforms.uSunDir.value.set(38, 16, -24).normalize();
-      skyDomeMat.uniforms.uSunGlow.value.setHex(0xffc987);
-      sunLight.position.set(42, 22, -26);
-      sunLight.color.setHex(0xffcfa0);
-      sunLight.intensity = 2.05;
-      hemiLight.color.setHex(0xeed7c6);
-      hemiLight.intensity = 0.85;
-      fog.color.setHex(0xe5cdb8);
-      fog.density = cloudSeaDense ? 0.0038 : 0.0029;
-      (scene.background as THREE.Color).setHex(0xe5cdb8);
-      currentCloudTintHex = 0xffe6cc;
-    } else if (mode === "sunset") {
-      skyDomeMat.uniforms.uZenith.value.setHex(0x3a4a6e);
-      skyDomeMat.uniforms.uMidSky.value.setHex(0xb0756b);
-      skyDomeMat.uniforms.uHorizon.value.setHex(0xec9e6c);
-      skyDomeMat.uniforms.uSunDir.value.set(-42, 13, -18).normalize();
-      skyDomeMat.uniforms.uSunGlow.value.setHex(0xff9c5c);
-      sunLight.position.set(-46, 18, -22);
-      sunLight.color.setHex(0xffa970);
-      sunLight.intensity = 1.95;
-      hemiLight.color.setHex(0xdcb8b0);
-      hemiLight.intensity = 0.76;
-      fog.color.setHex(0xd6a88f);
-      fog.density = cloudSeaDense ? 0.0037 : 0.0028;
-      (scene.background as THREE.Color).setHex(0xd6a88f);
-      currentCloudTintHex = 0xffcfb0;
-    } else {
-      skyDomeMat.uniforms.uZenith.value.setHex(0x527496);
-      skyDomeMat.uniforms.uMidSky.value.setHex(0x9fb8c9);
-      skyDomeMat.uniforms.uHorizon.value.setHex(0xd7dad2);
-      skyDomeMat.uniforms.uSunDir.value.set(24, 34, 18).normalize();
-      skyDomeMat.uniforms.uSunGlow.value.setHex(0xffe7bd);
-      sunLight.position.set(34, 52, 22);
-      sunLight.color.setHex(0xffe9c6);
-      sunLight.intensity = 2.2;
-      hemiLight.color.setHex(0xd4e5f5);
-      hemiLight.intensity = 0.9;
-      fog.color.setHex(0xc8cfd3);
-      fog.density = cloudSeaDense ? 0.0036 : 0.0027;
-      (scene.background as THREE.Color).setHex(0xc8cfd3);
-      currentCloudTintHex = 0xf6f8fb;
-    }
+    const manualMin =
+      mode === "sunrise" ? 6 * 60 + 10 : mode === "sunset" ? 17 * 60 + 48 : 11 * 60 + 15;
+    envState = {
+      ...envState,
+      timeMode: "manual",
+      manualMinutesOfDay: manualMin,
+    };
+    applyLightingAndSeason(0, 0, true);
     terrain.updateCloudShaderTime(lastElapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.setAtmosphereMode(mode);
   };
@@ -569,13 +687,16 @@ export function buildV74TempleScene({
       const baseY = typeof cm.userData.baseY === "number" ? cm.userData.baseY : cm.position.y;
       cm.position.y = baseY + (dense ? 1.4 : 0);
     }
+    applyLightingAndSeason(0, 0, true);
     terrain.updateCloudShaderTime(lastElapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.setCloudSeaDense(dense);
-    fog.density = dense ? 0.0037 : 0.0028;
+  };
+
+  const triggerBellVisualStrike = (struckAtMs: number) => {
+    buildings.triggerBellStrike(struckAtMs);
   };
 
   const triggerRitualAnchor = (anchor: V74InteractionAnchor): string => {
-    playTempleTone(anchor.tone);
     if (anchor.buildingId) {
       void findV74BuildingById(anchor.buildingId);
     }
@@ -588,12 +709,37 @@ export function buildV74TempleScene({
     camera: THREE.Camera,
     lodEnabled: boolean,
   ) => {
+    const dtSec = Math.max(0.001, Math.min(0.1, elapsedSec - lastElapsedSec));
     lastElapsedSec = elapsedSec;
     skyDome.position.set(camera.position.x, camera.position.y * 0.4, camera.position.z);
 
+    V74_WIND_UNIFORMS.uWindTime.value = elapsedSec;
+    V74_WIND_UNIFORMS.uWindStrength.value = THREE.MathUtils.damp(
+      V74_WIND_UNIFORMS.uWindStrength.value,
+      getWeatherWindStrength(envState.weatherMode),
+      1.8,
+      dtSec,
+    );
+
+    const weatherRes = weatherFX.update(elapsedSec, dtSec, camera, envState.weatherMode);
+    if (weatherRes.lightningEvent) {
+      pendingLightningEvent = weatherRes.lightningEvent;
+    }
+
+    if (elapsedSec - lastEnvApplyElapsed >= 0.05 || weatherRes.lightningBoost > 0.005) {
+      const envDt = Math.max(dtSec, elapsedSec - lastEnvApplyElapsed);
+      lastEnvApplyElapsed = elapsedSec;
+      applyLightingAndSeason(weatherRes.lightningBoost, envDt, false);
+    }
+
     terrain.updateCloudShaderTime(elapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.update(elapsedSec);
+    offeringSystem.update(elapsedSec);
     buildings.updatePrayerPavilion(elapsedSec);
+    buildings.updateBellAndLanterns(
+      Date.now() + serverTimeOffsetMs,
+      lastVisualParams.lanternGlowIntensity,
+    );
 
     // Gentle pulse on summit meditation ring
     summitRingMat.opacity = 0.34 + 0.14 * Math.sin(elapsedSec * 1.4);
@@ -635,6 +781,7 @@ export function buildV74TempleScene({
         }
       }
 
+      const nightBoost = 0.45 + lastVisualParams.lanternGlowIntensity * 1.25;
       const picks = [best0Idx, best1Idx];
       for (let slot = 0; slot < 2; slot++) {
         const pl = pooledLights[slot];
@@ -643,7 +790,7 @@ export function buildV74TempleScene({
           const src = anchors[idx];
           pl.position.set(src.pos[0], src.pos[1], src.pos[2]);
           pl.color.setHex(src.color);
-          pl.intensity = src.intensity;
+          pl.intensity = src.intensity * nightBoost;
           pl.distance = src.distance;
           pl.decay = src.decay;
           pl.visible = true;
@@ -659,6 +806,8 @@ export function buildV74TempleScene({
     terrain.dispose();
     buildings.dispose();
     roads.dispose();
+    weatherFX.dispose();
+    offeringSystem.dispose();
     cloudRetreatEnhancer.dispose();
     materials.dispose();
     skyDomeGeo.dispose();
@@ -676,6 +825,7 @@ export function buildV74TempleScene({
     lodNodes: buildings.lodNodes,
     skyDome,
     sunLight,
+    moonLight,
     stats: {
       buildingCount: buildings.builtBuildingCount,
       roadCount: roads.builtRoadIds.length,
@@ -692,10 +842,28 @@ export function buildV74TempleScene({
       activeDynamicPointLights: 2,
     },
     setAtmosphereMode,
+    setEnvironmentState,
     setCloudSeaDense,
+    triggerBellVisualStrike,
     triggerRitualAnchor,
+    findNearbyOfferingStation: (x: number, feetY: number, z: number) =>
+      offeringSystem.findNearbyStation(x, feetY, z),
+    triggerOfferingAction: (
+      x: number,
+      feetY: number,
+      z: number,
+      action: V80OfferingAction,
+    ) => offeringSystem.triggerAction(x, feetY, z, action),
     refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => {
       buildings.refreshPrayerPlaques(wishes);
+    },
+    isPointUnderRoof: (x: number, z: number) => weatherFX.isPointUnderRoof(x, z),
+    getLastSolarSnapshot: () => lastSolarSnapshot,
+    getLastVisualParams: () => lastVisualParams,
+    consumeLightningEvent: () => {
+      const ev = pendingLightningEvent;
+      pendingLightningEvent = null;
+      return ev;
     },
     updateFrame,
     dispose,

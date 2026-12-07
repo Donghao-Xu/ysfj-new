@@ -1,13 +1,18 @@
 /**
- * 云上梵境 V8.0.1 静修院独立与大厅联动音频引擎
+ * 云上梵境 V8.0.1 静修院独立与大厅联动实录音频引擎（严格零合成音）
  *
  * 架构说明：
  * 1. 启动时通过 GET /api/v80/audio-manifest 检查 public/audio/v80/ 实录音轨与木鱼采样是否存在；
  * 2. 若实录音轨存在或用户提供合法外部音频 URL（http/https/站内路径），优先使用 Web Audio API
- *    解码 AudioBuffer 并经由独立 BGM / 木鱼 GainNode 总线实现平滑淡入淡出与交叉渐变；
- * 3. 若当前工作区未挂载任何实录文件（availableCount === 0），诚实回退至「实时声学预览（非实录）」，
- *    绝不伪称合成声场为实录禅音。
+ *    解码 AudioBuffer 并经由独立 BGM / 木鱼 GainNode 总线实现平滑淡入淡出；
+ * 3. 若当前工作区未挂载任何实录文件（availableCount === 0），严格保持静默，
+ *    绝不使用振荡器/合成音冒充真实声音，并诚实反馈「需要用户提供录音」。
  */
+
+import type {
+  V80AudioManifestResponse,
+  V80AudioManifestSlot,
+} from "@/v80Audio/v80AudioRegistry";
 
 export type V80AudioTrackId =
   | "singing-bowl"
@@ -19,28 +24,17 @@ export const V80_AUDIO_TRACK_LABELS: Record<V80AudioTrackId, string> = {
   "singing-bowl": "云山颂钵 · 古寺禅音",
   "mountain-breeze": "松风山泉 · 止观自然",
   "night-chant-drone": "暮钟梵唱 · 沉心禅韵",
-  silent: "仅木鱼 / 静默调息",
+  silent: "静默调息（无背景音）",
 };
 
-export type V80ManifestTrackInfo = {
-  id: string;
-  label: string;
-  expectedFiles: string[];
-  resolvedUrl: string | null;
-  available: boolean;
-  spec: string;
-};
+export type V80ManifestTrackInfo = V80AudioManifestSlot;
+export type V80AudioManifest = V80AudioManifestResponse;
 
-export type V80AudioManifest = {
-  ok: boolean;
-  directory: string;
-  availableCount: number;
-  totalSlots: number;
-  tracks: V80ManifestTrackInfo[];
-  timestamp: number;
-};
-
-export type V80AudioSourceMode = "recorded" | "external-url" | "synthetic-preview" | "silent";
+export type V80AudioSourceMode =
+  | "recorded"
+  | "external-url"
+  | "missing-recording"
+  | "silent";
 
 export type V80RoomAudioState = {
   roomId: string;
@@ -87,7 +81,7 @@ export function createDefaultRoomAudioState(
       timerMinutes: 30,
       remainingSeconds: 30 * 60,
       externalAudioUrl: "",
-      activeSourceMode: "synthetic-preview",
+      activeSourceMode: "missing-recording",
       audioError: null,
     };
   }
@@ -103,7 +97,7 @@ export function createDefaultRoomAudioState(
     timerMinutes: 15,
     remainingSeconds: 15 * 60,
     externalAudioUrl: "",
-    activeSourceMode: "synthetic-preview",
+    activeSourceMode: "missing-recording",
     audioError: null,
   };
 }
@@ -113,10 +107,8 @@ export class V80MeditationAudioEngine {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private woodfishGain: GainNode | null = null;
-  private activeOscs: OscillatorNode[] = [];
   private activeBgmBufferSource: AudioBufferSourceNode | null = null;
   private activeBgmChannelGain: GainNode | null = null;
-  private noiseSource: AudioBufferSourceNode | null = null;
   private woodfishTimerId: number | null = null;
   private countdownTimerId: number | null = null;
   private externalAudioEl: HTMLAudioElement | null = null;
@@ -125,6 +117,13 @@ export class V80MeditationAudioEngine {
   private manifest: V80AudioManifest | null = null;
   private startSequence = 0;
 
+  private globalScales = {
+    muted: false,
+    master: 1,
+    meditationMusic: 1,
+    woodfish: 1,
+  };
+
   private roomStates = new Map<string, V80RoomAudioState>();
   private activeRoomId: string | null = null;
   private onChangeListeners = new Set<(state: V80RoomAudioState | null) => void>();
@@ -132,6 +131,19 @@ export class V80MeditationAudioEngine {
 
   constructor() {
     void this.refreshManifest();
+  }
+
+  public setGlobalMixerScales(scales: {
+    muted: boolean;
+    master: number;
+    meditationMusic: number;
+    woodfish: number;
+  }): void {
+    this.globalScales = { ...scales };
+    const active = this.getActiveState();
+    if (active) {
+      this.applyLiveVolumes(active);
+    }
   }
 
   public async refreshManifest(): Promise<V80AudioManifest | null> {
@@ -317,36 +329,42 @@ export class V80MeditationAudioEngine {
   }
 
   private applyLiveVolumes(st: V80RoomAudioState): void {
+    const effectiveMuted = st.muted || this.globalScales.muted;
     const ctx = this.ctx;
-    if (!ctx || !this.masterGain || !this.bgmGain || !this.woodfishGain) return;
-    const now = ctx.currentTime;
-    const masterTarget = st.muted || !st.playing ? 0.0001 : 1.0;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(masterTarget, now, 0.14);
-    const bgmFactor = st.activeSourceMode === "recorded" ? 0.85 : 0.35;
-    this.bgmGain.gain.setTargetAtTime(st.bgmVolume * bgmFactor, now, 0.12);
-    this.woodfishGain.gain.setTargetAtTime(st.woodfishVolume * 0.78, now, 0.08);
+    if (ctx && this.masterGain && this.bgmGain && this.woodfishGain) {
+      const now = ctx.currentTime;
+      const masterTarget =
+        effectiveMuted || !st.playing ? 0.0001 : Math.max(0.0001, this.globalScales.master);
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(masterTarget, now, 0.14);
+      this.bgmGain.gain.setTargetAtTime(
+        st.bgmVolume * 0.85 * this.globalScales.meditationMusic,
+        now,
+        0.12,
+      );
+      this.woodfishGain.gain.setTargetAtTime(
+        st.woodfishVolume * 0.8 * this.globalScales.woodfish,
+        now,
+        0.08,
+      );
+    }
 
     if (this.externalAudioEl) {
-      this.externalAudioEl.volume = st.muted ? 0 : st.bgmVolume;
-      if (st.playing && !st.muted && this.externalAudioEl.paused) {
+      this.externalAudioEl.volume = effectiveMuted
+        ? 0
+        : Math.max(
+            0,
+            Math.min(1, st.bgmVolume * this.globalScales.master * this.globalScales.meditationMusic),
+          );
+      if (st.playing && !effectiveMuted && this.externalAudioEl.paused) {
         void this.externalAudioEl.play().catch(() => {});
-      } else if ((!st.playing || st.muted) && !this.externalAudioEl.paused) {
+      } else if ((!st.playing || effectiveMuted) && !this.externalAudioEl.paused) {
         this.externalAudioEl.pause();
       }
     }
   }
 
   private clearActiveNodes(): void {
-    for (const osc of this.activeOscs) {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch {
-        // ignore stopped oscillator
-      }
-    }
-    this.activeOscs = [];
     if (this.activeBgmBufferSource) {
       try {
         this.activeBgmBufferSource.stop();
@@ -363,15 +381,6 @@ export class V80MeditationAudioEngine {
         // ignore
       }
       this.activeBgmChannelGain = null;
-    }
-    if (this.noiseSource) {
-      try {
-        this.noiseSource.stop();
-        this.noiseSource.disconnect();
-      } catch {
-        // ignore
-      }
-      this.noiseSource = null;
     }
     if (this.woodfishTimerId !== null) {
       window.clearInterval(this.woodfishTimerId);
@@ -397,74 +406,19 @@ export class V80MeditationAudioEngine {
   }
 
   private triggerWoodfishStrike(recordedWoodfishUrl: string | null): void {
+    if (!recordedWoodfishUrl) return;
     const ctx = this.ctx;
     if (!ctx || !this.woodfishGain) return;
 
-    if (recordedWoodfishUrl) {
-      const cached = this.decodedBufferCache.get(recordedWoodfishUrl);
-      if (cached) {
-        const src = ctx.createBufferSource();
-        src.buffer = cached;
-        src.connect(this.woodfishGain);
-        src.start(ctx.currentTime);
-        return;
-      }
-      void this.loadAudioBuffer(recordedWoodfishUrl);
-    }
-
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(510, now);
-    osc.frequency.exponentialRampToValueAtTime(245, now + 0.095);
-    g.gain.setValueAtTime(0.45, now);
-    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
-    osc.connect(g);
-    g.connect(this.woodfishGain);
-    osc.start(now);
-    osc.stop(now + 0.16);
-  }
-
-  private startSyntheticBgmFallback(ctx: AudioContext, trackId: V80AudioTrackId): void {
-    if (!this.bgmGain) return;
-    if (trackId === "singing-bowl" || trackId === "night-chant-drone") {
-      const freqs =
-        trackId === "singing-bowl" ? [144, 216, 288, 432] : [108, 162, 216];
-      for (let i = 0; i < freqs.length; i++) {
-        const osc = ctx.createOscillator();
-        const oscGain = ctx.createGain();
-        osc.type = i === 0 ? "sine" : "triangle";
-        osc.frequency.value = freqs[i];
-        oscGain.gain.value = i === 0 ? 0.22 : 0.08 / (i + 0.5);
-        osc.connect(oscGain);
-        oscGain.connect(this.bgmGain);
-        osc.start();
-        this.activeOscs.push(osc);
-      }
-    } else if (trackId === "mountain-breeze") {
-      const bufLen = ctx.sampleRate * 2;
-      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let b0 = 0;
-      let b1 = 0;
-      for (let i = 0; i < bufLen; i++) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.996 * b0 + white * 0.04;
-        b1 = 0.985 * b1 + white * 0.06;
-        data[i] = (b0 + b1) * 0.35;
-      }
+    const cached = this.decodedBufferCache.get(recordedWoodfishUrl);
+    if (cached) {
       const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 340;
-      src.connect(filter);
-      filter.connect(this.bgmGain);
-      src.start();
-      this.noiseSource = src;
+      src.buffer = cached;
+      src.connect(this.woodfishGain);
+      src.start(ctx.currentTime);
+      return;
     }
+    void this.loadAudioBuffer(recordedWoodfishUrl);
   }
 
   private async startAudioGraph(st: V80RoomAudioState): Promise<void> {
@@ -483,7 +437,7 @@ export class V80MeditationAudioEngine {
 
     if (extUrl.length > 0 && st.trackId !== "silent") {
       if (!isValidSafeAudioUrl(extUrl)) {
-        st.activeSourceMode = "synthetic-preview";
+        st.activeSourceMode = "missing-recording";
         st.audioError = "外部音频地址须为 http(s):// 或站内 /audio/ 路径";
       } else {
         if (!this.externalAudioEl || this.externalSourceUrl !== extUrl) {
@@ -492,13 +446,15 @@ export class V80MeditationAudioEngine {
           this.externalAudioEl.loop = true;
           this.externalSourceUrl = extUrl;
         }
-        this.externalAudioEl.volume = st.muted ? 0 : st.bgmVolume;
         st.activeSourceMode = "external-url";
         st.audioError = null;
-        void this.externalAudioEl.play().catch(() => {
-          st.audioError = "外部音频加载失败，请检查地址跨域或格式";
-          this.notify();
-        });
+        this.applyLiveVolumes(st);
+        if (!(st.muted || this.globalScales.muted)) {
+          void this.externalAudioEl.play().catch(() => {
+            st.audioError = "外部音频加载失败，请检查地址跨域或格式";
+            this.notify();
+          });
+        }
       }
     } else if (this.externalAudioEl) {
       this.externalAudioEl.pause();
@@ -524,25 +480,30 @@ export class V80MeditationAudioEngine {
           this.activeBgmChannelGain = chGain;
           st.activeSourceMode = "recorded";
         } else {
-          st.activeSourceMode = "synthetic-preview";
-          this.startSyntheticBgmFallback(ctx, st.trackId);
+          st.activeSourceMode = "missing-recording";
         }
       } else {
-        st.activeSourceMode = "synthetic-preview";
-        this.startSyntheticBgmFallback(ctx, st.trackId);
+        // Real recording not yet supplied -> keep strictly silent (zero oscillator synthesis)
+        st.activeSourceMode = "missing-recording";
       }
     }
 
-    if (st.woodfishEnabled) {
-      const wfUrl = recordedWoodfish?.resolvedUrl ?? null;
-      if (wfUrl) {
-        void this.loadAudioBuffer(wfUrl);
-      }
-      const intervalMs = Math.max(450, Math.round(60000 / Math.max(30, Math.min(120, st.woodfishBpm))));
+    if (st.woodfishEnabled && recordedWoodfish?.resolvedUrl) {
+      const wfUrl = recordedWoodfish.resolvedUrl;
+      void this.loadAudioBuffer(wfUrl);
+      const intervalMs = Math.max(
+        450,
+        Math.round(60000 / Math.max(30, Math.min(120, st.woodfishBpm))),
+      );
       this.triggerWoodfishStrike(wfUrl);
       this.woodfishTimerId = window.setInterval(() => {
         const cur = this.getActiveState();
-        if (cur?.playing && cur.woodfishEnabled && !cur.muted) {
+        if (
+          cur?.playing &&
+          cur.woodfishEnabled &&
+          !cur.muted &&
+          !this.globalScales.muted
+        ) {
           this.triggerWoodfishStrike(wfUrl);
         }
       }, intervalMs);
@@ -563,13 +524,7 @@ export class V80MeditationAudioEngine {
       }, 1000);
     }
 
-    const now = ctx.currentTime;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setValueAtTime(0.0001, now);
-    this.masterGain.gain.setTargetAtTime(st.muted ? 0.0001 : 1.0, now, 0.25);
-    const bgmFactor = st.activeSourceMode === "recorded" ? 0.85 : 0.35;
-    this.bgmGain.gain.setTargetAtTime(st.bgmVolume * bgmFactor, now, 0.15);
-    this.woodfishGain.gain.setTargetAtTime(st.woodfishVolume * 0.78, now, 0.1);
+    this.applyLiveVolumes(st);
     this.notify();
   }
 

@@ -1015,16 +1015,29 @@ export function sanitizeV74TimberAndWallJoints(
         return !(onFront || onRear || onSide);
       },
       (v, minX, maxX) => {
-        // Clamp high attic purlins & Guazhu post tops cleanly beneath the curved 0.085m roof shell
-        if (v.y > eaveY + 0.15) {
-          const isWideEwSpan = maxX - minX > 1.5;
-          if (spec.roofStyle === "xieshan" && maxX - minX > 2.5) {
-            const xLim = Math.max(0.5, gableHalfXieshan - 0.14);
+        // Clamp high attic purlins & Guazhu post tops cleanly beneath the curved 0.085m roof shell & inside gable walls
+        if (v.y > eaveY + 0.14) {
+          if (spec.roofStyle === "yingshan") {
+            v.x = THREE.MathUtils.clamp(v.x, -(halfW - 0.03), halfW - 0.03);
+          } else if (spec.roofStyle === "xuanshan") {
+            const xLim = Math.max(0.5, uRx - 0.1);
+            v.x = THREE.MathUtils.clamp(v.x, -xLim, xLim);
+          } else if (spec.roofStyle === "xieshan" && maxX - minX > 2.0) {
+            const xLim = Math.max(0.5, gableHalfXieshan - 0.16);
+            v.x = THREE.MathUtils.clamp(v.x, -xLim, xLim);
+          } else if (spec.roofStyle === "wudian" && maxX - minX > 2.0) {
+            const ridgeHalfX = Math.max(0.4, uRx - uRz * 0.88);
+            const xLim = Math.max(0.5, ridgeHalfX + 0.1);
             v.x = THREE.MathUtils.clamp(v.x, -xLim, xLim);
           }
-          // Unsubdivided E-W purlins must obey the lowest (x=0, zero-feiyan) sag ceiling along their full span
-          const refX = isWideEwSpan ? 0 : v.x;
-          const maxAtticY = evalUpperRoofTopAt(refX, v.z) - 0.125;
+          const zLimMin = zMid - uRz + 0.24;
+          const zLimMax = zMid + uRz - 0.24;
+          v.z = THREE.MathUtils.clamp(v.z, zLimMin, zLimMax);
+
+          // Unsubdivided E-W purlins must obey the lowest sag/hip ceiling along their full span
+          const maxAtZero = evalUpperRoofTopAt(0, v.z);
+          const maxAtPt = evalUpperRoofTopAt(v.x, v.z);
+          const maxAtticY = Math.min(maxAtZero, maxAtPt) - 0.135;
           if (v.y > maxAtticY) v.y = maxAtticY;
         }
       },
@@ -1040,7 +1053,7 @@ export function sanitizeV74TimberAndWallJoints(
     const pbH = 0.108;
     const pbY = eaveY + pbH * 0.5 + 0.001;
     const pbThick = spec.roofStyle === "yingshan" ? 0.26 : 0.34;
-    const pbEwLen = spec.roofStyle === "yingshan" ? spec.spanWidth + 0.24 : spec.spanWidth + pbThick + 0.08;
+    const pbEwLen = spec.spanWidth + pbThick;
     pbParts.push(
       makeOrientedBox(pbEwLen, pbH, pbThick, 0, pbY, frontZ, "alongX", 0, 0, 0, 1.2, 0.92),
       makeOrientedBox(pbEwLen, pbH, pbThick, 0, pbY, -halfD, "alongX", 0, 0, 0, 1.2, 0.9),

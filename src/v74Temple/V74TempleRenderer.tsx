@@ -47,6 +47,9 @@ import {
   type V74AtmosphereMode,
   type V74InteractionAnchor,
 } from "@/v74Temple/v74TempleScene";
+import type { V80SpatialAudioEngine } from "@/v80Audio/v80SpatialAudioEngine";
+import type { V80EnvironmentState } from "@/v80Environment/v80EnvironmentTypes";
+import type { V80SolarSnapshot } from "@/v80Environment/v80SolarAstronomy";
 import {
   V80_MEDITATION_ROOMS,
   findV80MeditationRoomAt,
@@ -55,6 +58,10 @@ import {
 import { V80PresenceClient } from "@/v80Multiplayer/v80PresenceClient";
 import type { V80Posture } from "@/v80Multiplayer/v80PresenceTypes";
 import { V80VisitorAvatarManager } from "@/v80Multiplayer/v80VisitorAvatars";
+import type {
+  V80NearbyOfferingStation,
+  V80OfferingAction,
+} from "@/v80Offerings/v80OfferingSystem";
 import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 
 export type V74RendererStatus =
@@ -93,6 +100,7 @@ export type V74RenderMetrics = {
     distanceMeters: number;
   } | null;
   nearbyInteraction: (V74InteractionAnchor & { distance: number }) | null;
+  nearbyOffering: V80NearbyOfferingStation | null;
   boundaryNotice: string | null;
   isColliding: boolean;
   slideActive: boolean;
@@ -106,6 +114,8 @@ export type V74RenderMetrics = {
   zoneVisitorCount: number;
   occupiedSoloRoomsCount: number;
   wishSyncTick: number;
+  solarSnapshot: V80SolarSnapshot;
+  isUnderRoof: boolean;
 };
 
 export type V74LandmarkPreset = {
@@ -122,8 +132,10 @@ export type V74TempleRendererHandle = {
   resetToSpawn: () => void;
   jumpToPose: (pos: [number, number, number], yawDeg?: number, pitchDeg?: number) => void;
   triggerNearestInteraction: () => string | null;
+  triggerOffering: (action: V80OfferingAction) => string | null;
   refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
   setAtmosphereMode: (mode: V74AtmosphereMode) => void;
+  applyEnvironmentState: (env: V80EnvironmentState, offsetMs?: number) => void;
   setCloudSeaDense: (dense: boolean) => void;
   requestPointerLock: () => void;
 };
@@ -137,9 +149,10 @@ type Props = {
   debugCollision: boolean;
   invertHorizontalDrag: boolean;
   invertVerticalDrag: boolean;
-  atmosphereMode: V74AtmosphereMode;
   cloudSeaDense: boolean;
   seatedMeditation: boolean;
+  spatialAudioEngine?: V80SpatialAudioEngine | null;
+  onEnvironmentUpdate?: (env: V80EnvironmentState, offsetMs: number) => void;
   onStatusChange: (status: V74RendererStatus) => void;
   onMetricsUpdate: (metrics: V74RenderMetrics) => void;
   onPointerLockChange: (locked: boolean) => void;
@@ -161,9 +174,10 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       debugCollision,
       invertHorizontalDrag,
       invertVerticalDrag,
-      atmosphereMode,
       cloudSeaDense,
       seatedMeditation,
+      spatialAudioEngine = null,
+      onEnvironmentUpdate,
       onStatusChange,
       onMetricsUpdate,
       onPointerLockChange,
@@ -183,8 +197,11 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const invertHRef = useRef(invertHorizontalDrag);
     const invertVRef = useRef(invertVerticalDrag);
     const seatedRef = useRef(seatedMeditation);
+    const spatialAudioRef = useRef<V80SpatialAudioEngine | null>(spatialAudioEngine);
+    spatialAudioRef.current = spatialAudioEngine;
 
     const callbacksRef = useRef({
+      onEnvironmentUpdate,
       onStatusChange,
       onMetricsUpdate,
       onPointerLockChange,
@@ -193,6 +210,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       onOpenModal,
     });
     callbacksRef.current = {
+      onEnvironmentUpdate,
       onStatusChange,
       onMetricsUpdate,
       onPointerLockChange,
@@ -256,11 +274,6 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     }, [debugCollision]);
 
     useEffect(() => {
-      builtSceneRef.current?.setAtmosphereMode(atmosphereMode);
-      if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
-    }, [atmosphereMode]);
-
-    useEffect(() => {
       builtSceneRef.current?.setCloudSeaDense(cloudSeaDense);
     }, [cloudSeaDense]);
 
@@ -317,24 +330,68 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         },
         triggerNearestInteraction: () => {
           const p = poseRef.current;
+          const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
           const near = findNearestV74Interaction(p.x, p.y, p.z);
-          if (!near || !builtSceneRef.current) return null;
-          bowUntilMsRef.current = performance.now() + 2600;
-          const msg = builtSceneRef.current.triggerRitualAnchor(near);
-          callbacksRef.current.onInteractionFeedback(msg);
-          if (near.modalAction) {
-            if (document.pointerLockElement) {
-              document.exitPointerLock?.();
+          const bs = builtSceneRef.current;
+          if (!bs) return null;
+          if (near) {
+            spatialAudioRef.current?.unlockFromUserGesture();
+            bowUntilMsRef.current = performance.now() + 2600;
+            if (near.id === "v74-bell-tower") {
+              const ok = presenceClientRef.current?.triggerBellStrike() ?? false;
+              if (!ok) return null;
             }
-            callbacksRef.current.onOpenModal?.(near.modalAction);
+            const offerBow =
+              near.id !== "v74-bell-tower" && !near.modalAction
+                ? bs.triggerOfferingAction(p.x, feetY, p.z, "bow")
+                : null;
+            const msg =
+              offerBow && offerBow.handled
+                ? offerBow.message
+                : bs.triggerRitualAnchor(near);
+            callbacksRef.current.onInteractionFeedback(msg);
+            if (near.modalAction) {
+              if (document.pointerLockElement) {
+                document.exitPointerLock?.();
+              }
+              callbacksRef.current.onOpenModal?.(near.modalAction);
+            }
+            emitNowRef.current();
+            return msg;
           }
-          return msg;
+          const offerRes = bs.triggerOfferingAction(p.x, feetY, p.z, "bow");
+          if (offerRes.handled) {
+            spatialAudioRef.current?.unlockFromUserGesture();
+            bowUntilMsRef.current = performance.now() + 2600;
+            callbacksRef.current.onInteractionFeedback(offerRes.message);
+            emitNowRef.current();
+            return offerRes.message;
+          }
+          return null;
+        },
+        triggerOffering: (action) => {
+          const bs = builtSceneRef.current;
+          if (!bs) return null;
+          const p = poseRef.current;
+          const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
+          const res = bs.triggerOfferingAction(p.x, feetY, p.z, action);
+          if (!res.handled) return null;
+          spatialAudioRef.current?.unlockFromUserGesture();
+          bowUntilMsRef.current = performance.now() + (action === "bow" ? 2600 : 1800);
+          callbacksRef.current.onInteractionFeedback(res.message);
+          emitNowRef.current();
+          return res.message;
         },
         refreshPrayerPlaques: (wishes) => {
           builtSceneRef.current?.refreshPrayerPlaques(wishes);
         },
         setAtmosphereMode: (mode) => {
           builtSceneRef.current?.setAtmosphereMode(mode);
+        },
+        applyEnvironmentState: (env, offsetMs = 0) => {
+          presenceClientRef.current?.setLocalEnvironmentFallback(env);
+          builtSceneRef.current?.setEnvironmentState(env, offsetMs);
+          if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
         },
         setCloudSeaDense: (dense) => {
           builtSceneRef.current?.setCloudSeaDense(dense);
@@ -420,12 +477,12 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       const builtScene = buildV74TempleScene({
         renderer,
         castShadow: !caps.isSoftwareGl && shadowsRef.current,
+        isMobileProfile: initialProfile === "mobile",
       });
       if (initialProfile === "mobile" && builtScene.sunLight.castShadow) {
         builtScene.sunLight.shadow.mapSize.set(1024, 1024);
       }
       builtSceneRef.current = builtScene;
-      builtScene.setAtmosphereMode(atmosphereMode);
       builtScene.setCloudSeaDense(cloudSeaDense);
 
       const presenceClient = new V80PresenceClient();
@@ -435,6 +492,44 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         !caps.isSoftwareGl && shadowsRef.current,
       );
       builtScene.scene.add(avatarManager.group);
+
+      const unsubEnv = presenceClient.subscribeEnvironment((env, offsetMs) => {
+        builtScene.setEnvironmentState(env, offsetMs);
+        callbacksRef.current.onEnvironmentUpdate?.(env, offsetMs);
+        if (rendererRef.current) rendererRef.current.shadowMap.needsUpdate = true;
+      });
+      const unsubBell = presenceClient.subscribeBellStruck((ev) => {
+        builtScene.triggerBellVisualStrike(ev.struckAt);
+        const p = poseRef.current;
+        const dist = Math.hypot(p.x - ev.bellPos[0], p.z - ev.bellPos[2]);
+        spatialAudioRef.current?.playBellStrikeAtDistance(dist);
+        const selfId = presenceClient.getSnapshot().selfId;
+        if (selfId && ev.actorId !== selfId) {
+          callbacksRef.current.onInteractionFeedback(
+            "东钟楼大钟撞响，钟声清越穿林而来…",
+          );
+        }
+      });
+      const unsubBellReject = presenceClient.subscribeBellRejected((ev) => {
+        callbacksRef.current.onInteractionFeedback(ev.message);
+      });
+
+      const loadInitialEnv = async () => {
+        try {
+          const resp = await fetch("/api/v80/environment", { cache: "no-store" });
+          if (!resp.ok || disposed) return;
+          const data = (await resp.json()) as {
+            ok?: boolean;
+            environment?: V80EnvironmentState;
+          };
+          if (data.ok && data.environment && !disposed) {
+            presenceClient.setLocalEnvironmentFallback(data.environment);
+          }
+        } catch {
+          // ignore network errors
+        }
+      };
+      void loadInitialEnv();
 
       const loadAndSyncWishes = async () => {
         try {
@@ -506,7 +601,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           targetRoom.kind === "solo-room" &&
           presenceClient.isSoloRoomBlockedForSelf(targetRoom.id)
         ) {
-          targetPos = [targetRoom.doorCenterXZ[0], 2.22, 26.7];
+          const spawnXZ = targetRoom.outsideSpawnXZ ?? [49.6, 18.0];
+          targetPos = [spawnXZ[0], targetRoom.floorY + 1.17, spawnXZ[1]];
           callbacksRef.current.onInteractionFeedback("静修中，暂不可进入");
         }
         verticalTrimRef.current = 0;
@@ -562,22 +658,75 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           },
           onInteractKey: () => {
             const p = poseRef.current;
+            const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
             const near = findNearestV74Interaction(p.x, p.y, p.z);
-            if (!near) return false;
-            bowUntilMsRef.current = performance.now() + 2600;
-            const msg = builtScene.triggerRitualAnchor(near);
-            callbacksRef.current.onInteractionFeedback(msg);
-            if (near.modalAction) {
-              if (document.pointerLockElement) {
-                document.exitPointerLock?.();
+            if (near) {
+              spatialAudioRef.current?.unlockFromUserGesture();
+              bowUntilMsRef.current = performance.now() + 2600;
+              if (near.id === "v74-bell-tower") {
+                const ok = presenceClient.triggerBellStrike();
+                if (!ok) return true;
               }
-              callbacksRef.current.onOpenModal?.(near.modalAction);
+              const offerBow =
+                near.id !== "v74-bell-tower" && !near.modalAction
+                  ? builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow")
+                  : null;
+              const msg =
+                offerBow && offerBow.handled
+                  ? offerBow.message
+                  : builtScene.triggerRitualAnchor(near);
+              callbacksRef.current.onInteractionFeedback(msg);
+              if (near.modalAction) {
+                if (document.pointerLockElement) {
+                  document.exitPointerLock?.();
+                }
+                callbacksRef.current.onOpenModal?.(near.modalAction);
+              }
+              emitNowRef.current();
+              return true;
             }
-            return true;
+            const offerRes = builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow");
+            if (offerRes.handled) {
+              spatialAudioRef.current?.unlockFromUserGesture();
+              bowUntilMsRef.current = performance.now() + 2600;
+              callbacksRef.current.onInteractionFeedback(offerRes.message);
+              emitNowRef.current();
+              return true;
+            }
+            return false;
           },
         },
       });
       controllerRef.current = controller;
+
+      const onOfferingKey = (e: KeyboardEvent) => {
+        if (pausedRef.current || e.repeat) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        let action: V80OfferingAction | null = null;
+        if (e.code === "Digit1" || e.code === "Numpad1") action = "lamp";
+        else if (e.code === "Digit2" || e.code === "Numpad2") action = "incense";
+        else if (e.code === "Digit3" || e.code === "Numpad3") action = "flowers";
+        if (!action) return;
+        const p = poseRef.current;
+        const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
+        const res = builtScene.triggerOfferingAction(p.x, feetY, p.z, action);
+        if (res.handled) {
+          e.preventDefault();
+          spatialAudioRef.current?.unlockFromUserGesture();
+          bowUntilMsRef.current = performance.now() + 1800;
+          callbacksRef.current.onInteractionFeedback(res.message);
+          emitNowRef.current();
+        }
+      };
+      window.addEventListener("keydown", onOfferingKey);
 
       const resizeObs = new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -614,6 +763,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         const zone = findV74ZoneForPoint(p.x, feetY, p.z);
         const nearestBuilding = findNearestBuildingAtPoint(p.x, feetY, p.z);
         const nearbyInteraction = findNearestV74Interaction(p.x, p.y, p.z);
+        const nearbyOffering = builtScene.findNearbyOfferingStation(p.x, feetY, p.z);
         const atCloudSummit =
           p.x >= V74_CLOUD_PLATFORM.bounds.minX - 1.5 &&
           p.x <= V74_CLOUD_PLATFORM.bounds.maxX + 1.5 &&
@@ -663,6 +813,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           currentZone: zone,
           nearestBuilding,
           nearbyInteraction,
+          nearbyOffering,
           boundaryNotice:
             rep.boundaryNotice ?? (hitSoloDoorLock ? "静修中，暂不可进入" : null),
           isColliding: rep.isColliding,
@@ -677,6 +828,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           zoneVisitorCount,
           occupiedSoloRoomsCount: snap.occupiedSoloRooms.length,
           wishSyncTick: wishSyncTickRef.current,
+          solarSnapshot: builtScene.getLastSolarSnapshot(),
+          isUnderRoof: builtScene.isPointUnderRoof(p.x, p.z),
         });
       };
       emitNowRef.current = emitMetrics;
@@ -732,8 +885,10 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         const deniedSolo = presenceClient.consumeSoloDeniedNotice();
         if (deniedSolo) {
           const room = V80_MEDITATION_ROOMS.find((r) => r.id === deniedSolo.roomId);
+          const spawnXZ = room?.outsideSpawnXZ ?? [49.6, 18.0];
+          const spawnEyeY = room ? room.floorY + 1.17 : 2.22;
           applyJump(
-            [room?.doorCenterXZ[0] ?? 53.3, 2.22, 26.7],
+            [spawnXZ[0], spawnEyeY, spawnXZ[1]],
             targetLookRef.current.yawDeg,
             targetLookRef.current.pitchDeg,
           );
@@ -876,6 +1031,29 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         camera.quaternion.setFromEuler(_euler);
 
         builtScene.updateFrame((now - startMs) / 1000, camera, lodRef.current);
+        const lightningEv = builtScene.consumeLightningEvent();
+        if (lightningEv) {
+          spatialAudioRef.current?.scheduleThunderAtDistance(lightningEv.distanceMeters);
+        }
+
+        if (spatialAudioRef.current && now - lastMetricsMs >= 160) {
+          const envSnap = presenceClient.getEnvironmentSnapshot().environment;
+          const solarNow = builtScene.getLastSolarSnapshot();
+          const nbNow = findNearestBuildingAtPoint(p.x, feetYNow, p.z);
+          spatialAudioRef.current.updateSpatialEnvironment({
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            feetY: feetYNow,
+            isInsideBuilding: Boolean(nbNow?.isInside || medRoomNow),
+            isUnderRoof: builtScene.isPointUnderRoof(p.x, p.z),
+            weather: envSnap.weatherMode,
+            season: solarNow.season,
+            timePhase: solarNow.timePhase,
+            nightFactor: solarNow.nightFactor,
+          });
+        }
+
         if (renderer.shadowMap.enabled) {
           const shadowInterval = qualityProfileRef.current === "mobile" || device.isLikelyMobile ? 220 : 120;
           if (now - lastShadowRefreshMs >= shadowInterval) {
@@ -1090,7 +1268,11 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         delete w.__V74_TEMPLE_DEBUG__;
         window.cancelAnimationFrame(frameId);
         window.clearTimeout(frameId);
+        unsubEnv();
+        unsubBell();
+        unsubBellReject();
         unsubWishes();
+        window.removeEventListener("keydown", onOfferingKey);
         resizeObs.disconnect();
         controller.dispose();
         presenceClient.dispose();

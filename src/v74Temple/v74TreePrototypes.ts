@@ -1,6 +1,46 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+export const V74_WIND_UNIFORMS = {
+  uWindTime: { value: 0 },
+  uWindStrength: { value: 0.25 },
+};
+
+export function injectWindSwayOnBeforeCompile(
+  material: THREE.Material,
+  amplitude = 0.16,
+  tag = "foliage",
+): void {
+  material.customProgramCacheKey = () => `v74-wind-${tag}-${amplitude.toFixed(2)}`;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = V74_WIND_UNIFORMS.uWindTime;
+    shader.uniforms.uWindStrength = V74_WIND_UNIFORMS.uWindStrength;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float uWindTime;
+uniform float uWindStrength;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+{
+  vec2 vInstXZ = vec2(0.0);
+  #ifdef USE_INSTANCING
+    vInstXZ = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+  #endif
+  float heightWeight = clamp(position.y / 6.0, 0.0, 1.0);
+  float gustPhase = uWindTime * (1.25 + uWindStrength * 2.2) + vInstXZ.x * 0.17 + vInstXZ.y * 0.13 + position.y * 0.42;
+  float gustAmp = ${amplitude.toFixed(3)} * (0.28 + uWindStrength * 1.45) * heightWeight;
+  transformed.x += sin(gustPhase) * gustAmp;
+  transformed.z += cos(gustPhase * 0.83 + 0.9) * gustAmp * 0.72;
+}`,
+      );
+  };
+  material.needsUpdate = true;
+}
+
 export type V74TreeLodTierGeos = {
   trunk0: THREE.BufferGeometry;
   crown0: THREE.BufferGeometry;
@@ -23,9 +63,12 @@ export type V74TreeInstanceSpec = {
   tint: number;
 };
 
+export type V74TreeSeasonKind = "evergreen" | "deciduous" | "bamboo" | "shrub";
+
 export type V74TreeLodSpeciesHandle = {
   group: THREE.Group;
   update: (camX: number, camY: number, camZ: number, lodEnabled: boolean) => void;
+  setSeasonState: (season: "spring" | "summer" | "autumn" | "winter", snowCover: number) => void;
   getCounts: () => { lod0: number; lod1: number; lod2: number };
 };
 
@@ -136,6 +179,7 @@ export function createV74FoliageTextureSet(
   firSprig: THREE.CanvasTexture;
   cypressFan: THREE.CanvasTexture;
   ginkgoLeaf: THREE.CanvasTexture;
+  broadleaf: THREE.CanvasTexture;
   bambooLeaf: THREE.CanvasTexture;
   shrubFern: THREE.CanvasTexture;
   ginkgoBark: THREE.CanvasTexture;
@@ -406,11 +450,56 @@ export function createV74FoliageTextureSet(
     return wrapTex(c, true);
   };
 
+  // 8. Ancient Broadleaf / Camphor & Banyan Spray (古樟/古榕茂叶枝簇)
+  const makeBroadleafTex = () => {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, s, s);
+
+    ctx.strokeStyle = "#4c3b29";
+    ctx.lineCap = "round";
+    for (let b = 0; b < 8; b++) {
+      const ang = (b / 8) * Math.PI * 2 + (hashSeed(b, 181) - 0.5) * 0.25;
+      const len = 148 + hashSeed(b, 191) * 44;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(ang) * len, 256 + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    for (let i = 0; i < 230; i++) {
+      const rNorm = Math.pow(hashSeed(i, 197), 0.72);
+      const ang = hashSeed(i, 211) * Math.PI * 2;
+      const dist = 18 + rNorm * 184;
+      const px = 256 + Math.cos(ang) * dist;
+      const py = 256 + Math.sin(ang) * dist;
+      const shade = hashSeed(i, 223);
+      const lLen = 19 + shade * 16;
+      const lWid = 9 + shade * 6.5;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + (shade - 0.5) * 0.85);
+      ctx.fillStyle = `rgb(${Math.round(108 + shade * 62)}, ${Math.round(166 + shade * 58)}, ${Math.round(88 + shade * 42)})`;
+      ctx.beginPath();
+      ctx.moveTo(-lLen * 0.48, 0);
+      ctx.quadraticCurveTo(0, -lWid, lLen * 0.55, 0);
+      ctx.quadraticCurveTo(0, lWid, -lLen * 0.48, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+    return wrapTex(c);
+  };
+
   return {
     pineNeedle: makePineTex(),
     firSprig: makeFirTex(),
     cypressFan: makeCypressTex(),
     ginkgoLeaf: makeGinkgoTex(),
+    broadleaf: makeBroadleafTex(),
     bambooLeaf: makeBambooTex(),
     shrubFern: makeShrubTex(),
     ginkgoBark: makeGinkgoBarkTex(),
@@ -425,6 +514,7 @@ export function buildAllTreeLodGeometries(): {
   mountainPine: V74TreeLodTierGeos;
   alpineFir: V74TreeLodTierGeos;
   mountainCypress: V74TreeLodTierGeos;
+  ancientBroadleaf: V74TreeLodTierGeos;
   dwarfPine: V74TreeLodTierGeos;
   courtyardPine: V74TreeLodTierGeos;
   courtyardCypress: V74TreeLodTierGeos;
@@ -432,27 +522,28 @@ export function buildAllTreeLodGeometries(): {
   bambooClump: V74TreeLodTierGeos;
   understoryShrub: V74TreeLodTierGeos;
 } {
-  // 1. Towering Ancient Mountain Pine (18.6m base height)
+  // 1. Towering Ancient Mountain Pine (18.6m base height, deep slope-anchored root flare)
   const mountainPine = (() => {
     const trunk0 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.32, 0.56, 5.2, 8).rotateZ(0.04).translate(0.08, 2.6, 0),
+      new THREE.CylinderGeometry(0.32, 0.58, 5.6, 8).rotateZ(0.04).translate(0.08, 2.4, 0),
       new THREE.CylinderGeometry(0.22, 0.33, 5.6, 8).rotateZ(-0.07).translate(-0.02, 7.8, 0.05),
       new THREE.CylinderGeometry(0.14, 0.22, 5.4, 7).rotateZ(0.05).translate(0.04, 12.9, -0.04),
-      new THREE.CylinderGeometry(0.14, 0.26, 1.8, 6).rotateZ(0.45).translate(-0.36, 0.75, 0.14),
-      new THREE.CylinderGeometry(0.14, 0.26, 1.8, 6).rotateZ(-0.42).translate(0.38, 0.75, -0.14),
+      new THREE.CylinderGeometry(0.14, 0.28, 2.1, 6).rotateZ(0.45).translate(-0.36, 0.55, 0.14),
+      new THREE.CylinderGeometry(0.14, 0.28, 2.1, 6).rotateZ(-0.42).translate(0.38, 0.55, -0.14),
+      new THREE.CylinderGeometry(0.12, 0.24, 1.9, 6).rotateX(0.42).translate(0.1, 0.45, 0.36),
       new THREE.CylinderGeometry(0.08, 0.15, 4.4, 6).rotateZ(0.95).translate(-1.85, 10.6, 0.25),
       new THREE.CylinderGeometry(0.08, 0.15, 4.6, 6).rotateZ(-0.92).translate(1.95, 12.2, -0.22),
       new THREE.CylinderGeometry(0.07, 0.13, 3.8, 6).rotateX(0.88).translate(0.25, 14.0, 1.65),
       new THREE.CylinderGeometry(0.07, 0.13, 3.6, 6).rotateX(-0.9).translate(-0.22, 14.8, -1.55),
     ]);
     const trunk1 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.22, 0.52, 10.2, 6).translate(0, 5.1, 0),
+      new THREE.CylinderGeometry(0.22, 0.54, 10.6, 6).translate(0, 4.9, 0),
       new THREE.CylinderGeometry(0.12, 0.22, 5.8, 5).translate(0.04, 12.6, 0),
       new THREE.CylinderGeometry(0.08, 0.14, 4.1, 5).rotateZ(0.95).translate(-1.8, 10.8, 0.2),
       new THREE.CylinderGeometry(0.08, 0.14, 4.2, 5).rotateZ(-0.92).translate(1.85, 12.2, -0.2),
     ]);
     const trunk2 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.16, 0.48, 15.2, 5).translate(0, 7.6, 0),
+      new THREE.CylinderGeometry(0.16, 0.5, 15.6, 5).translate(0, 7.4, 0),
     ]);
 
     const pads: Array<[number, number, number, number, number]> = [
@@ -487,19 +578,19 @@ export function buildAllTreeLodGeometries(): {
     };
   })();
 
-  // 2. Towering Alpine Fir / Cryptomeria (19.8m base height)
+  // 2. Towering Alpine Fir / Cryptomeria (19.8m base height, deep root flare)
   const alpineFir = (() => {
     const trunk0 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.26, 0.52, 8.6, 8).translate(0, 4.3, 0),
+      new THREE.CylinderGeometry(0.26, 0.55, 9.0, 8).translate(0, 4.1, 0),
       new THREE.CylinderGeometry(0.11, 0.26, 9.2, 7).translate(0, 13.1, 0),
-      new THREE.CylinderGeometry(0.12, 0.24, 1.9, 6).rotateZ(0.38).translate(-0.32, 0.78, 0.1),
-      new THREE.CylinderGeometry(0.12, 0.24, 1.9, 6).rotateX(-0.38).translate(0.1, 0.78, -0.32),
+      new THREE.CylinderGeometry(0.12, 0.26, 2.2, 6).rotateZ(0.38).translate(-0.32, 0.62, 0.1),
+      new THREE.CylinderGeometry(0.12, 0.26, 2.2, 6).rotateX(-0.38).translate(0.1, 0.62, -0.32),
     ]);
     const trunk1 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.12, 0.5, 17.5, 6).translate(0, 8.75, 0),
+      new THREE.CylinderGeometry(0.12, 0.52, 17.9, 6).translate(0, 8.55, 0),
     ]);
     const trunk2 = mergeTreeGeometries([
-      new THREE.CylinderGeometry(0.11, 0.46, 17.0, 5).translate(0, 8.5, 0),
+      new THREE.CylinderGeometry(0.11, 0.48, 17.4, 5).translate(0, 8.3, 0),
     ]);
 
     const c0: THREE.BufferGeometry[] = [];
@@ -743,17 +834,73 @@ export function buildAllTreeLodGeometries(): {
     };
   })();
 
-  // 9. Understory Forest Ferns & Shrubs
+  // 9. Understory Forest Ferns & Mossy Woodland Shrubs (enriched fuller fronds)
   const understoryShrub = (() => {
-    const trunk0 = new THREE.CylinderGeometry(0.04, 0.06, 0.22, 5).translate(0, 0.11, 0);
+    const trunk0 = new THREE.CylinderGeometry(0.04, 0.06, 0.34, 5).translate(0, 0.06, 0);
     const trunk1 = trunk0.clone();
     const trunk2 = trunk0.clone();
     const c0 = [
-      ...makeSprigCluster(0, 0.42, 0, 0.78, 0.55, 0.4, 0.28, true),
-      ...makeSprigCluster(0.26, 0.34, -0.16, 0.58, 0.45, 1.6, 0.25, false),
+      ...makeSprigCluster(0, 0.44, 0, 0.92, 0.65, 0.4, 0.28, true),
+      ...makeSprigCluster(0.32, 0.36, -0.18, 0.68, 0.52, 1.6, 0.25, false),
+      ...makeSprigCluster(-0.28, 0.34, 0.22, 0.62, 0.48, 2.7, 0.26, false),
     ];
-    const c1 = [...makeSprigCluster(0, 0.38, 0, 0.82, 0.55, 0.4, 0.2, false)];
-    const c2 = [...makeSprigCluster(0, 0.36, 0, 0.82, 0.52, 0.4, 0.1, false)];
+    const c1 = [...makeSprigCluster(0, 0.4, 0, 0.94, 0.62, 0.4, 0.2, false)];
+    const c2 = [...makeSprigCluster(0, 0.38, 0, 0.94, 0.58, 0.4, 0.1, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 10. Ancient Broadleaf / Camphor & Banyan Giant (古樟/古榕, ~16.4m base height, gnarled buttresses & spreading crown)
+  const ancientBroadleaf = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.38, 0.72, 4.8, 9).rotateZ(0.05).translate(0.06, 1.95, 0),
+      new THREE.CylinderGeometry(0.26, 0.42, 4.4, 8).rotateZ(-0.09).translate(-0.08, 6.2, 0.06),
+      // Gnarled buttress roots extending -0.45m below origin for slope security
+      new THREE.CylinderGeometry(0.16, 0.34, 2.6, 6).rotateZ(0.48).translate(-0.48, 0.45, 0.16),
+      new THREE.CylinderGeometry(0.16, 0.34, 2.6, 6).rotateZ(-0.44).translate(0.48, 0.45, -0.14),
+      new THREE.CylinderGeometry(0.15, 0.32, 2.5, 6).rotateX(0.46).translate(0.14, 0.42, 0.46),
+      new THREE.CylinderGeometry(0.14, 0.3, 2.4, 6).rotateX(-0.44).translate(-0.14, 0.42, -0.44),
+      // Wide spreading limbs
+      new THREE.CylinderGeometry(0.12, 0.24, 5.2, 7).rotateZ(0.74).translate(-1.95, 8.8, 0.35),
+      new THREE.CylinderGeometry(0.12, 0.24, 5.4, 7).rotateZ(-0.72).translate(2.05, 9.2, -0.32),
+      new THREE.CylinderGeometry(0.11, 0.22, 4.8, 7).rotateX(0.68).translate(0.28, 9.4, 1.85),
+      new THREE.CylinderGeometry(0.1, 0.2, 4.6, 7).rotateX(-0.7).translate(-0.3, 9.6, -1.78),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.28, 0.66, 8.8, 6).translate(0, 3.9, 0),
+      new THREE.CylinderGeometry(0.12, 0.22, 4.6, 5).rotateZ(0.75).translate(-1.7, 8.6, 0.2),
+      new THREE.CylinderGeometry(0.12, 0.22, 4.6, 5).rotateZ(-0.72).translate(1.8, 8.9, -0.2),
+    ]);
+    const trunk2 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.24, 0.6, 9.2, 5).translate(0, 4.1, 0),
+    ]);
+
+    const canopyPuffs: Array<[number, number, number, number, number]> = [
+      [-3.5, 10.6, 0.55, 3.2, 2.1],
+      [3.65, 11.1, -0.45, 3.3, 2.15],
+      [0.45, 11.4, 3.35, 3.05, 2.05],
+      [-0.45, 11.6, -3.25, 2.95, 2.0],
+      [-1.7, 13.0, 1.35, 3.1, 2.2],
+      [1.8, 13.3, -1.25, 3.05, 2.2],
+      [0.0, 14.5, 0.0, 3.65, 2.45],
+      [-0.85, 15.2, -0.65, 2.55, 1.85],
+      [0.75, 15.4, 0.6, 2.45, 1.8],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    canopyPuffs.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 0.78, 0.2, true));
+      if (idx < 7) {
+        c1.push(...makeSprigCluster(px, py, pz, r * 1.1, h * 1.1, idx * 0.85, 0.14, false));
+      }
+    });
+    const c2 = [...makeSprigCluster(0, 12.2, 0, 5.8, 5.2, 0.3, 0.08, false)];
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),
@@ -768,6 +915,7 @@ export function buildAllTreeLodGeometries(): {
     mountainPine,
     alpineFir,
     mountainCypress,
+    ancientBroadleaf,
     dwarfPine,
     courtyardPine,
     courtyardCypress,
@@ -792,6 +940,7 @@ export function createV74TreeLodSpecies(
   namePrefix: string,
   castShadow: boolean,
   disposables: THREE.BufferGeometry[],
+  seasonKind: V74TreeSeasonKind = "evergreen",
 ): V74TreeLodSpeciesHandle {
   disposables.push(
     geos.trunk0,
@@ -809,11 +958,13 @@ export function createV74TreeLodSpecies(
     return {
       group,
       update: () => {},
+      setSeasonState: () => {},
       getCounts: () => ({ lod0: 0, lod1: 0, lod2: 0 }),
     };
   }
 
   const packedMatrices = new Float32Array(count * 16);
+  const baseColors = new Float32Array(count * 3);
   const packedColors = new Float32Array(count * 3);
   const posXYZ = new Float32Array(count * 3);
 
@@ -831,6 +982,9 @@ export function createV74TreeLodSpecies(
     posXYZ[i * 3 + 2] = it.z;
 
     colorFn(it, col);
+    baseColors[i * 3] = col.r;
+    baseColors[i * 3 + 1] = col.g;
+    baseColors[i * 3 + 2] = col.b;
     packedColors[i * 3] = col.r;
     packedColors[i * 3 + 1] = col.g;
     packedColors[i * 3 + 2] = col.b;
@@ -987,12 +1141,100 @@ export function createV74TreeLodSpecies(
     }
   };
 
+  let currentSeasonKey = "summer|0.00";
+  const setSeasonState = (
+    season: "spring" | "summer" | "autumn" | "winter",
+    snowCover: number,
+  ) => {
+    const quantizedSnow = Math.round(Math.max(0, Math.min(1, snowCover)) * 20) / 20;
+    const key = `${season}|${quantizedSnow.toFixed(2)}`;
+    if (key === currentSeasonKey) return;
+    currentSeasonKey = key;
+
+    for (let i = 0; i < count; i++) {
+      let r = baseColors[i * 3];
+      let g = baseColors[i * 3 + 1];
+      let b = baseColors[i * 3 + 2];
+
+      if (seasonKind === "deciduous") {
+        if (season === "spring") {
+          r = r * 0.78 + 0.08;
+          g = Math.min(1, g * 1.12 + 0.05);
+          b = b * 0.95;
+        } else if (season === "summer") {
+          r = r * 0.65;
+          g = Math.min(1, g * 0.96);
+          b = b * 0.92;
+        } else if (season === "autumn") {
+          r = Math.min(1, r * 1.18 + 0.14);
+          g = Math.min(1, g * 0.92 + 0.04);
+          b = b * 0.45;
+        } else {
+          r = r * 0.58 + 0.18;
+          g = g * 0.54 + 0.14;
+          b = b * 0.7 + 0.12;
+        }
+      } else if (seasonKind === "bamboo") {
+        if (season === "spring") {
+          r *= 0.95;
+          g = Math.min(1, g * 1.12);
+          b *= 0.95;
+        } else if (season === "autumn") {
+          r = Math.min(1, r * 1.18);
+          g *= 0.96;
+          b *= 0.85;
+        } else if (season === "winter") {
+          r *= 0.82;
+          g *= 0.82;
+          b *= 0.94;
+        }
+      } else if (seasonKind === "shrub") {
+        if (season === "spring") {
+          r *= 0.96;
+          g = Math.min(1, g * 1.14);
+        } else if (season === "autumn") {
+          r = Math.min(1, r * 1.28);
+          g *= 0.88;
+          b *= 0.72;
+        } else if (season === "winter") {
+          r *= 0.75;
+          g *= 0.74;
+          b *= 0.86;
+        }
+      } else {
+        // Evergreen pine / fir / cypress stays deep green across seasons
+        if (season === "spring") {
+          g = Math.min(1, g * 1.07);
+        } else if (season === "winter") {
+          r *= 0.9;
+          g *= 0.92;
+          b = Math.min(1, b * 1.06);
+        }
+      }
+
+      if (quantizedSnow > 0.01) {
+        const frostMix = quantizedSnow * (seasonKind === "deciduous" ? 0.55 : 0.44);
+        r = r + (0.88 - r) * frostMix;
+        g = g + (0.91 - g) * frostMix;
+        b = b + (0.95 - b) * frostMix;
+      }
+
+      packedColors[i * 3] = Math.max(0, Math.min(1, r));
+      packedColors[i * 3 + 1] = Math.max(0, Math.min(1, g));
+      packedColors[i * 3 + 2] = Math.max(0, Math.min(1, b));
+    }
+
+    // Force immediate LOD color buffer refresh on next frame
+    initialized = false;
+  };
+
   // Seed initial LOD0 state centered at South Gate spawn so first frame has full geometry ready before updateFrame runs
   update(0, 1.65, 68, true);
 
   return {
     group,
     update,
+    setSeasonState,
     getCounts: () => ({ lod0: c0, lod1: c1, lod2: c2 }),
   };
 }

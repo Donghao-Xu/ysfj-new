@@ -236,14 +236,42 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   // ============================================================================
   // 3. #01 山门 + #02 天王殿 + #05 地藏殿 + #06..#27 建筑代理
   // ============================================================================
-  // #01 山门 [0, 0, 46.0]: leave 2.76m center passage X in [-1.38, +1.38] open
+  // #01 恢弘大山门 [0, 0, 46.0]: 3 N/S portals open (center [-1.8, 1.8], sides [-6.65, -4.75] & [4.75, 6.65])
   proxies.push(
-    { id: "#01-wing-west", label: "山门西侧翼墙", kind: "box", category: "building", center: [-3.18, 2.0, 46.0], size: [3.4, 4.0, 2.5], isTestProxy: false },
-    { id: "#01-wing-east", label: "山门东侧翼墙", kind: "box", category: "building", center: [3.18, 2.0, 46.0], size: [3.4, 4.0, 2.5], isTestProxy: false },
-    { id: "#01-cheek-sw", label: "山门南阶垂带", kind: "box", category: "wall", center: [-1.8, 0.3, 48.2], size: [0.3, 0.6, 0.85], isTestProxy: false },
-    { id: "#01-cheek-se", label: "山门南阶垂带", kind: "box", category: "wall", center: [1.8, 0.3, 48.2], size: [0.3, 0.6, 0.85], isTestProxy: false },
-    { id: "#01-cheek-nw", label: "山门北阶垂带", kind: "box", category: "wall", center: [-1.8, 0.3, 43.8], size: [0.3, 0.6, 0.85], isTestProxy: false },
-    { id: "#01-cheek-ne", label: "山门北阶垂带", kind: "box", category: "wall", center: [1.8, 0.3, 43.8], size: [0.3, 0.6, 0.85], isTestProxy: false },
+    { id: "#01-wall-w", label: "山门西山墙", kind: "box", category: "building", center: [-8.0, 2.8, 46.0], size: [0.44, 4.5, 5.6], isTestProxy: false },
+    { id: "#01-wall-e", label: "山门东山墙", kind: "box", category: "building", center: [8.0, 2.8, 46.0], size: [0.44, 4.5, 5.6], isTestProxy: false },
+    { id: "#01-pier-sw1", label: "山门南壁西段", kind: "box", category: "building", center: [-7.425, 2.8, 48.7], size: [1.55, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-sw2", label: "山门南壁左中隔墙", kind: "box", category: "building", center: [-3.275, 2.8, 48.7], size: [2.95, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-se2", label: "山门南壁右中隔墙", kind: "box", category: "building", center: [3.275, 2.8, 48.7], size: [2.95, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-se1", label: "山门南壁东段", kind: "box", category: "building", center: [7.425, 2.8, 48.7], size: [1.55, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-nw1", label: "山门北壁西段", kind: "box", category: "building", center: [-7.425, 2.8, 43.3], size: [1.55, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-nw2", label: "山门北壁左中隔墙", kind: "box", category: "building", center: [-3.275, 2.8, 43.3], size: [2.95, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-ne2", label: "山门北壁右中隔墙", kind: "box", category: "building", center: [3.275, 2.8, 43.3], size: [2.95, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-pier-ne1", label: "山门北壁东段", kind: "box", category: "building", center: [7.425, 2.8, 43.3], size: [1.55, 4.5, 0.4], isTestProxy: false },
+    { id: "#01-jinzhu-w", label: "山门西金柱", kind: "cylinder", category: "pillar", center: [-3.4, 46.0], radius: 0.21, minY: 0.6, maxY: 5.1, isTestProxy: false },
+    { id: "#01-jinzhu-e", label: "山门东金柱", kind: "cylinder", category: "pillar", center: [3.4, 46.0], radius: 0.21, minY: 0.6, maxY: 5.1, isTestProxy: false },
+    // Stylobate rails leaving 3 N/S stair flights open
+    { id: "#01-rail-sw1", label: "山门南台基西段栏", kind: "box", category: "wall", center: [-8.09, 0.9, 49.98], size: [1.9, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-sw2", label: "山门南台基左中栏", kind: "box", category: "wall", center: [-3.4, 0.9, 49.98], size: [1.7, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-se2", label: "山门南台基右中栏", kind: "box", category: "wall", center: [3.4, 0.9, 49.98], size: [1.7, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-se1", label: "山门南台基东段栏", kind: "box", category: "wall", center: [8.09, 0.9, 49.98], size: [1.9, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-nw1", label: "山门北台基西段栏", kind: "box", category: "wall", center: [-8.09, 0.9, 42.02], size: [1.9, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-nw2", label: "山门北台基左中栏", kind: "box", category: "wall", center: [-3.4, 0.9, 42.02], size: [1.7, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-ne2", label: "山门北台基右中栏", kind: "box", category: "wall", center: [3.4, 0.9, 42.02], size: [1.7, 0.9, 0.24], isTestProxy: false },
+    { id: "#01-rail-ne1", label: "山门北台基东段栏", kind: "box", category: "wall", center: [8.09, 0.9, 42.02], size: [1.9, 0.9, 0.24], isTestProxy: false },
+    // Stair cheeks flanking all 3 N/S stair flights (Z: 50.1..51.7 & 40.3..41.9)
+    { id: "#01-cheek-scw", label: "山门南中阶西垂带", kind: "box", category: "wall", center: [-2.42, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-sce", label: "山门南中阶东垂带", kind: "box", category: "wall", center: [2.42, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-sww", label: "山门南西阶西垂带", kind: "box", category: "wall", center: [-7.02, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-swe", label: "山门南西阶东垂带", kind: "box", category: "wall", center: [-4.38, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-sew", label: "山门南东阶西垂带", kind: "box", category: "wall", center: [4.38, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-see", label: "山门南东阶东垂带", kind: "box", category: "wall", center: [7.02, 0.45, 50.9], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-ncw", label: "山门北中阶西垂带", kind: "box", category: "wall", center: [-2.42, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-nce", label: "山门北中阶东垂带", kind: "box", category: "wall", center: [2.42, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-nww", label: "山门北西阶西垂带", kind: "box", category: "wall", center: [-7.02, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-nwe", label: "山门北西阶东垂带", kind: "box", category: "wall", center: [-4.38, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-new", label: "山门北东阶西垂带", kind: "box", category: "wall", center: [4.38, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
+    { id: "#01-cheek-nee", label: "山门北东阶东垂带", kind: "box", category: "wall", center: [7.02, 0.45, 41.1], size: [0.24, 0.9, 1.6], isTestProxy: false },
   );
 
   // #02 天王殿 [0, 0, 24.0]: 3 N/S doors (center 3.4m, sides 1.8m), Jinzhu X=±3.6, central shrine 2.8x1.8m
@@ -261,6 +289,7 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
     { id: "#02-pier-ne1", label: "天王殿北隔墙东段", kind: "box", category: "building", center: [6.6, 2.4, 20.0], size: [0.8, 4.0, 0.38], isTestProxy: false },
     // Central Maitreya/Skanda Shrine Island [2.80, 3.20, 1.80]
     { id: "#02-shrine-island", label: "天王殿中央弥勒韦驮佛龛", kind: "box", category: "obstacle", center: [0, 1.8, 24.0], size: [2.76, 3.2, 1.76], isTestProxy: false },
+    { id: "#02-offering-table", label: "天王殿弥勒供案", kind: "box", category: "obstacle", center: [0, 0.85, 25.32], size: [1.5, 0.84, 0.5], isTestProxy: false },
     { id: "#02-jinzhu-w", label: "天王殿西金柱", kind: "cylinder", category: "pillar", center: [-3.6, 24.0], radius: 0.18, minY: 0.42, maxY: 4.5, isTestProxy: false },
     { id: "#02-jinzhu-e", label: "天王殿东金柱", kind: "cylinder", category: "pillar", center: [3.6, 24.0], radius: 0.18, minY: 0.42, maxY: 4.5, isTestProxy: false },
     // Four Heavenly Kings pedestals
@@ -374,11 +403,29 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   // V8.0 Open Gate Entrance: #09 Paifang removed, #10 refactored into symmetric off-axis wing screens + flanking stone lanterns
   proxies.push(...buildV80EntranceCollisionProxies());
 
-  // #11 鼓楼 & #12 钟楼
-  proxies.push(
-    { id: "#11-drum-tower-solid", label: "鼓楼台体", kind: "box", category: "building", center: [-9.2, 3.6, 36.5], size: [4.2, 7.2, 4.2], isTestProxy: false },
-    { id: "#12-bell-tower-solid", label: "钟楼台体", kind: "box", category: "building", center: [9.2, 3.6, 36.5], size: [4.2, 7.2, 4.2], isTestProxy: false },
-  );
+  // #11 鼓楼（保持实体台体） & #12 东钟楼（开放首层大钟厅，可步入至撞木旁真实敲钟）
+  {
+    const bellRec = findV74BuildingById("#12");
+    const bellAnchor = bellRec.anchor;
+    const bellRot = bellRec.rotYDeg;
+    proxies.push(
+      { id: "#11-drum-tower-solid", label: "鼓楼台体", kind: "box", category: "building", center: [-9.2, 3.6, 36.5], size: [4.2, 7.2, 4.2], isTestProxy: false },
+      v74LocalCylinderProxy("#12-col-sw", "钟楼西南角柱", "pillar", -1.62, 1.62, 0.22, 0.36, 3.5, bellAnchor, bellRot),
+      v74LocalCylinderProxy("#12-col-se", "钟楼东南角柱", "pillar", 1.62, 1.62, 0.22, 0.36, 3.5, bellAnchor, bellRot),
+      v74LocalCylinderProxy("#12-col-nw", "钟楼西北角柱", "pillar", -1.62, -1.62, 0.22, 0.36, 3.5, bellAnchor, bellRot),
+      v74LocalCylinderProxy("#12-col-ne", "钟楼东北角柱", "pillar", 1.62, -1.62, 0.22, 0.36, 3.5, bellAnchor, bellRot),
+      // Corner railings on N/S/E leaving West entrance (Z_local=+2.1, X_local in [-1.15, +1.15]) open
+      v74LocalBoxProxy("#12-rail-back", "钟楼东缘石栏", "wall", 0, 0.78, -1.96, [3.9, 0.85, 0.22], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-rail-n", "钟楼北缘石栏", "wall", -1.96, 0.78, 0, [0.22, 0.85, 3.9], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-rail-s", "钟楼南缘石栏", "wall", 1.96, 0.78, 0, [0.22, 0.85, 3.9], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-rail-wl", "钟楼西口北侧栏", "wall", -1.62, 0.78, 1.96, [0.68, 0.85, 0.22], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-rail-wr", "钟楼西口南侧栏", "wall", 1.62, 0.78, 1.96, [0.68, 0.85, 0.22], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-cheek-n", "钟楼石阶北垂带", "wall", -1.26, 0.24, 2.52, [0.22, 0.56, 0.92], bellAnchor, bellRot),
+      v74LocalBoxProxy("#12-cheek-s", "钟楼石阶南垂带", "wall", 1.26, 0.24, 2.52, [0.22, 0.56, 0.92], bellAnchor, bellRot),
+      // Central suspended Great Temple Bell collision volume (walk-around clear)
+      v74LocalCylinderProxy("#12-great-bell", "东钟楼青铜大钟", "obstacle", 0, -0.1, 0.62, 0.36, 3.3, bellAnchor, bellRot),
+    );
+  }
 
   // #18 东碑亭, #19 西碑亭, #25 松风亭, #26 竹影亭 (4 corner pillars + stair cheeks + stele/benches)
   for (const pavId of ["#18", "#19", "#25", "#26"] as const) {
@@ -465,8 +512,10 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
     { id: "pond-bridge-rail-s", label: "莲池拱桥南木栏", kind: "box", category: "wall", center: [21.5, 0.9, -28.42], size: [6.8, 1.1, 0.18], isTestProxy: false },
     { id: "courtyard-censer-w", label: "前院西青铜宝鼎", kind: "cylinder", category: "obstacle", center: [-3.8, -10.8], radius: 0.65, minY: 0, maxY: 1.6, isTestProxy: false },
     { id: "courtyard-censer-e", label: "前院东青铜宝鼎", kind: "cylinder", category: "obstacle", center: [3.8, -10.8], radius: 0.65, minY: 0, maxY: 1.6, isTestProxy: false },
-    { id: "monastery-wall-sw", label: "寺院南垣西墙", kind: "box", category: "exterior-wall", center: [-20.715, 1.35, 46.0], size: [31.73, 2.7, 0.44], isTestProxy: false },
-    { id: "monastery-wall-se", label: "寺院南垣东墙", kind: "box", category: "exterior-wall", center: [20.415, 1.35, 46.0], size: [31.13, 2.7, 0.44], isTestProxy: false },
+    { id: "forecourt-sutra-pillar-w", label: "前院西石刻经幢", kind: "cylinder", category: "obstacle", center: [-6.2, 39.6], radius: 0.48, minY: 0, maxY: 2.6, isTestProxy: false },
+    { id: "forecourt-sutra-pillar-e", label: "前院东石刻经幢", kind: "cylinder", category: "obstacle", center: [6.2, 39.6], radius: 0.48, minY: 0, maxY: 2.6, isTestProxy: false },
+    { id: "monastery-wall-sw", label: "寺院南垣西墙", kind: "box", category: "exterior-wall", center: [-22.29, 1.35, 46.0], size: [28.58, 2.7, 0.44], isTestProxy: false },
+    { id: "monastery-wall-se", label: "寺院南垣东墙", kind: "box", category: "exterior-wall", center: [22.1, 1.35, 46.0], size: [28.2, 2.7, 0.44], isTestProxy: false },
     { id: "monastery-wall-w", label: "寺院西围垣", kind: "box", category: "exterior-wall", center: [-36.8, 1.35, 6.5], size: [0.44, 2.7, 79.4], isTestProxy: false },
     { id: "monastery-wall-e-s", label: "寺院东围垣南段", kind: "box", category: "exterior-wall", center: [36.2, 1.35, 29.9], size: [0.44, 2.7, 32.6], isTestProxy: false },
     { id: "monastery-wall-e-n", label: "寺院东围垣北段", kind: "box", category: "exterior-wall", center: [36.2, 1.35, -11.4], size: [0.44, 2.7, 43.6], isTestProxy: false },
@@ -529,12 +578,21 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
 
   // #01 山门, #02 天王殿, #05 地藏殿, #20 藏经阁, #24 灵云塔, #27 后山门, PLAT-CLOUD-01
   surfaces.push(
-    { id: "fb-01-stylo", label: "山门通道台基", minX: -5.3, maxX: 5.3, minZ: 44.2, maxZ: 47.8, elevationY: 0.24 },
+    { id: "fb-01-int", label: "山门殿内金砖地面", minX: -7.8, maxX: 7.8, minZ: 43.48, maxZ: 48.52, elevationY: 0.62 },
+    { id: "fb-01-stylo", label: "山门须弥台基", minX: -9.1, maxX: 9.1, minZ: 41.9, maxZ: 50.1, elevationY: 0.6 },
+    { id: "fb-01-step-s1", label: "山门南阶第1级", minX: -7.0, maxX: 7.0, minZ: 51.3, maxZ: 51.7, elevationY: 0.15 },
+    { id: "fb-01-step-s2", label: "山门南阶第2级", minX: -7.0, maxX: 7.0, minZ: 50.9, maxZ: 51.3, elevationY: 0.3 },
+    { id: "fb-01-step-s3", label: "山门南阶第3级", minX: -7.0, maxX: 7.0, minZ: 50.5, maxZ: 50.9, elevationY: 0.45 },
+    { id: "fb-01-step-s4", label: "山门南阶第4级", minX: -7.0, maxX: 7.0, minZ: 50.1, maxZ: 50.5, elevationY: 0.6 },
+    { id: "fb-01-step-n1", label: "山门北阶第1级", minX: -7.0, maxX: 7.0, minZ: 40.3, maxZ: 40.7, elevationY: 0.15 },
+    { id: "fb-01-step-n2", label: "山门北阶第2级", minX: -7.0, maxX: 7.0, minZ: 40.7, maxZ: 41.1, elevationY: 0.3 },
+    { id: "fb-01-step-n3", label: "山门北阶第3级", minX: -7.0, maxX: 7.0, minZ: 41.1, maxZ: 41.5, elevationY: 0.45 },
+    { id: "fb-01-step-n4", label: "山门北阶第4级", minX: -7.0, maxX: 7.0, minZ: 41.5, maxZ: 41.9, elevationY: 0.6 },
     { id: "fb-02-int", label: "天王殿内殿金砖地面", minX: -6.82, maxX: 6.82, minZ: 20.18, maxZ: 27.82, elevationY: 0.44 },
     { id: "fb-02-stylo", label: "天王殿台基", minX: -8.0, maxX: 8.0, minZ: 19.0, maxZ: 29.0, elevationY: 0.42 },
   );
 
-  for (const id of ["#05", "#06", "#07", "#08", "#13", "#14", "#15", "#16", "#17", "#20", "#21", "#22", "#23", "#24", "#25", "#26", "#27"] as const) {
+  for (const id of ["#05", "#06", "#07", "#08", "#12", "#13", "#14", "#15", "#16", "#17", "#20", "#21", "#22", "#23", "#24", "#25", "#26", "#27"] as const) {
     const rec = findV74BuildingById(id);
     if (rec.interiorWalkable) {
       surfaces.push({

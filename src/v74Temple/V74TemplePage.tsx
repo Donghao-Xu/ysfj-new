@@ -6,6 +6,8 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Flame,
+  Flower2,
   MapPin,
   Mountain,
   Pause,
@@ -14,9 +16,10 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Volume2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   V74_BUILDINGS,
@@ -32,7 +35,21 @@ import {
   type V74RenderMetrics,
   type V74TempleRendererHandle,
 } from "@/v74Temple/V74TempleRenderer";
-import type { V74AtmosphereMode } from "@/v74Temple/v74TempleScene";
+import type { V80AudioManifestResponse } from "@/v80Audio/v80AudioRegistry";
+import { V80AudioMixerPanel } from "@/v80Audio/V80AudioMixerPanel";
+import {
+  DEFAULT_V80_MIXER_STATE,
+  V80SpatialAudioEngine,
+  type V80AudioMixerState,
+} from "@/v80Audio/v80SpatialAudioEngine";
+import {
+  V80_SEASON_LABELS,
+  V80_WEATHER_LABELS,
+  createDefaultV80EnvironmentState,
+  type V80EnvironmentState,
+} from "@/v80Environment/v80EnvironmentTypes";
+import { computeV80SolarSnapshot } from "@/v80Environment/v80SolarAstronomy";
+import { V80EnvironmentPanel } from "@/v80Environment/V80EnvironmentPanel";
 import {
   V80MeditationAudioEngine,
   type V80AudioManifest,
@@ -40,8 +57,10 @@ import {
 } from "@/v80Meditation/v80MeditationAudio";
 import { findV80MeditationRoomAt } from "@/v80Meditation/v80MeditationCompound";
 import { V80MeditationControlPanel } from "@/v80Meditation/V80MeditationControlPanel";
+import type { V80OfferingAction } from "@/v80Offerings/v80OfferingSystem";
 import { V80SutraReaderModal } from "@/v80Sutra/V80SutraReaderModal";
 import { V80PrayerPlaqueModal } from "@/v80Wishes/V80PrayerPlaqueModal";
+import type { V80PrayerWishItem } from "@/v80Wishes/v80WishTypes";
 
 const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
@@ -62,10 +81,18 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   },
   {
     id: "shanmen",
-    label: "#01 山门殿外",
-    subtitle: "Z02 · Y=0.00m 三门并立",
-    position: [0.0, 1.62, 51.5],
+    label: "#01 大山门殿外",
+    subtitle: "Z02 · Y=0.60m 三门并立 · 16m恢弘山门",
+    position: [0.0, 1.62, 52.8],
     yawDeg: 0,
+    pitchDeg: 3,
+  },
+  {
+    id: "bell-tower",
+    label: "#12 东钟楼（入内撞钟）",
+    subtitle: "Z02 · R06 东路石阶直入钟楼",
+    position: [5.5, 1.62, 36.5],
+    yawDeg: -90,
     pitchDeg: 2,
   },
   {
@@ -183,9 +210,9 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "meditation-solo",
     label: "#28 个人静修精室",
-    subtitle: "Z11 · Y=+0.62m 十间单人静修精室（21m²/间）",
-    position: [53.3, 2.22, 26.7],
-    yawDeg: -90,
+    subtitle: "Z11 · 东麓林间十座独修精舍（26.9m²/座）",
+    position: [48.0, 2.04, 23.4],
+    yawDeg: 180,
     pitchDeg: -2,
   },
   {
@@ -206,6 +233,7 @@ export function V74TemplePage() {
   const rendererRef = useRef<V74TempleRendererHandle | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const medAudioEngineRef = useRef<V80MeditationAudioEngine | null>(null);
+  const spatialAudioEngineRef = useRef<V80SpatialAudioEngine | null>(null);
 
   const [status, setStatus] = useState<V74RendererStatus>({
     state: "loading",
@@ -214,11 +242,23 @@ export function V74TemplePage() {
   const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
   const [medAudioState, setMedAudioState] = useState<V80RoomAudioState | null>(null);
   const [medAudioManifest, setMedAudioManifest] = useState<V80AudioManifest | null>(null);
+  const [spatialMixer, setSpatialMixer] = useState<V80AudioMixerState>(
+    DEFAULT_V80_MIXER_STATE,
+  );
+  const [spatialManifest, setSpatialManifest] =
+    useState<V80AudioManifestResponse | null>(null);
+  const [environmentState, setEnvironmentState] = useState<V80EnvironmentState>(() =>
+    createDefaultV80EnvironmentState(),
+  );
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+
   const [paused, setPaused] = useState(false);
   const [activeModal, setActiveModal] = useState<"prayer-wall" | "sutra-library" | null>(null);
   const [zenHudHidden, setZenHudHidden] = useState(false);
   const [showLandmarkDrawer, setShowLandmarkDrawer] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showEnvironmentPanel, setShowEnvironmentPanel] = useState(false);
+  const [showMixerPanel, setShowMixerPanel] = useState(false);
   const [showTouchPad, setShowTouchPad] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
 
@@ -232,8 +272,6 @@ export function V74TemplePage() {
   const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(false);
   const [invertVerticalDrag, setInvertVerticalDrag] = useState(false);
 
-  const [atmosphereMode, setAtmosphereMode] =
-    useState<V74AtmosphereMode>("daylight");
   const [cloudSeaDense, setCloudSeaDense] = useState(false);
   const [seatedMeditation, setSeatedMeditation] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
@@ -251,8 +289,21 @@ export function V74TemplePage() {
   useEffect(() => {
     const engine = new V80MeditationAudioEngine();
     medAudioEngineRef.current = engine;
+    const spatial = new V80SpatialAudioEngine();
+    spatialAudioEngineRef.current = spatial;
+
     const unsubAudio = engine.subscribe(setMedAudioState);
     const unsubManifest = engine.subscribeManifest(setMedAudioManifest);
+    const unsubMixer = spatial.subscribeMixer((mx) => {
+      setSpatialMixer(mx);
+      engine.setGlobalMixerScales({
+        muted: mx.muted,
+        master: mx.master,
+        meditationMusic: mx.meditationMusic,
+        woodfish: mx.woodfish,
+      });
+    });
+    const unsubSpatialManifest = spatial.subscribeManifest(setSpatialManifest);
 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -275,8 +326,12 @@ export function V74TemplePage() {
       window.removeEventListener("keydown", onKey);
       unsubAudio();
       unsubManifest();
+      unsubMixer();
+      unsubSpatialManifest();
       engine.dispose();
+      spatial.dispose();
       medAudioEngineRef.current = null;
+      spatialAudioEngineRef.current = null;
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -294,10 +349,43 @@ export function V74TemplePage() {
     );
   }, [currentMedRoom?.id, currentMedRoom?.audioMode]);
 
-  const handleAtmosphereChange = (mode: V74AtmosphereMode) => {
-    setAtmosphereMode(mode);
-    rendererRef.current?.setAtmosphereMode(mode);
-  };
+  const handleUpdateEnvironment = useCallback(
+    async (payload: Record<string, unknown>) => {
+      try {
+        const resp = await fetch("/api/v80/environment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          error?: string;
+          environment?: V80EnvironmentState;
+        };
+        if (data.ok && data.environment) {
+          const offset =
+            typeof data.environment.serverNowMs === "number"
+              ? data.environment.serverNowMs - Date.now()
+              : 0;
+          setEnvironmentState(data.environment);
+          setServerOffsetMs(offset);
+          rendererRef.current?.applyEnvironmentState(data.environment, offset);
+        } else if (data.error) {
+          handleInteractionFeedback(data.error);
+        }
+      } catch {
+        handleInteractionFeedback("环境状态同步暂未连上服务端，已保持本地参数");
+      }
+    },
+    [handleInteractionFeedback],
+  );
+
+  const liveSolar = useMemo(
+    () =>
+      metrics?.solarSnapshot ??
+      computeV80SolarSnapshot(environmentState, Date.now() + serverOffsetMs),
+    [metrics?.solarSnapshot, environmentState, serverOffsetMs],
+  );
 
   const handleJumpLandmark = (preset: V74LandmarkPreset) => {
     setSeatedMeditation(false);
@@ -317,6 +405,17 @@ export function V74TemplePage() {
     }
   };
 
+  const handleTriggerOffering = (action: V80OfferingAction) => {
+    const msg = rendererRef.current?.triggerOffering(action);
+    if (msg) {
+      handleInteractionFeedback(msg);
+    }
+  };
+
+  const handleWishesChanged = useCallback((wishes: V80PrayerWishItem[]) => {
+    rendererRef.current?.refreshPrayerPlaques(wishes);
+  }, []);
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#12100d] text-[#efe5d2]">
       <V74TempleRenderer
@@ -329,9 +428,13 @@ export function V74TemplePage() {
         debugCollision={debugCollision}
         invertHorizontalDrag={invertHorizontalDrag}
         invertVerticalDrag={invertVerticalDrag}
-        atmosphereMode={atmosphereMode}
         cloudSeaDense={cloudSeaDense}
         seatedMeditation={seatedMeditation}
+        spatialAudioEngine={spatialAudioEngineRef.current}
+        onEnvironmentUpdate={(env, offsetMs) => {
+          setEnvironmentState(env);
+          setServerOffsetMs(offsetMs);
+        }}
         onStatusChange={setStatus}
         onMetricsUpdate={setMetrics}
         onPointerLockChange={setPointerLocked}
@@ -440,28 +543,45 @@ export function V74TemplePage() {
 
           {/* Top-right compact actions */}
           <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-1.5">
-            <div className="flex items-center border border-[#c9a86a]/30 bg-[#16120e]/92 p-0.5 text-[11px]">
-              {(
-                [
-                  { id: "daylight", label: "晴日" },
-                  { id: "sunrise", label: "日出" },
-                  { id: "sunset", label: "暮霞" },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleAtmosphereChange(item.id)}
-                  className={`px-2 py-1 transition-colors ${
-                    atmosphereMode === item.id
-                      ? "bg-[#b8924f] text-[#17120c] font-medium"
-                      : "text-[#d5c7af] hover:text-[#f5ebd8]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowEnvironmentPanel((v) => !v);
+                setShowMixerPanel(false);
+                setShowSettings(false);
+              }}
+              className={`flex items-center gap-1.5 border border-[#c9a86a]/30 px-2.5 py-1.5 text-xs ${
+                showEnvironmentPanel
+                  ? "bg-[#b8924f] font-medium text-[#17120c]"
+                  : "bg-[#16120e]/92 text-[#ead8b8] hover:bg-[#251f18]"
+              }`}
+              title="现实时间、昼夜、四季与气象实景"
+            >
+              <Sun className="h-3.5 w-3.5" />
+              <span>
+                {liveSolar.localTimeText} · {V80_SEASON_LABELS[liveSolar.season].slice(0, 1)} ·{" "}
+                {V80_WEATHER_LABELS[environmentState.weatherMode]}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                spatialAudioEngineRef.current?.unlockFromUserGesture();
+                setShowMixerPanel((v) => !v);
+                setShowEnvironmentPanel(false);
+                setShowSettings(false);
+              }}
+              className={`flex items-center gap-1.5 border border-[#c9a86a]/30 px-2.5 py-1.5 text-xs ${
+                showMixerPanel
+                  ? "bg-[#b8924f] font-medium text-[#17120c]"
+                  : "bg-[#16120e]/92 text-[#ead8b8] hover:bg-[#251f18]"
+              }`}
+              title="空间实录混音台"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>声场</span>
+            </button>
 
             <button
               type="button"
@@ -501,7 +621,11 @@ export function V74TemplePage() {
 
             <button
               type="button"
-              onClick={() => setShowSettings((v) => !v)}
+              onClick={() => {
+                setShowSettings((v) => !v);
+                setShowEnvironmentPanel(false);
+                setShowMixerPanel(false);
+              }}
               className={`flex items-center gap-1 border border-[#c9a86a]/30 px-2.5 py-1.5 text-xs ${
                 showSettings
                   ? "bg-[#b8924f] text-[#17120c]"
@@ -521,6 +645,33 @@ export function V74TemplePage() {
               <EyeOff className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {showEnvironmentPanel && (
+            <div className="absolute right-4 top-14 z-30">
+              <V80EnvironmentPanel
+                environment={environmentState}
+                solar={liveSolar}
+                onUpdateEnvironment={handleUpdateEnvironment}
+                onClose={() => setShowEnvironmentPanel(false)}
+              />
+            </div>
+          )}
+
+          {showMixerPanel && spatialAudioEngineRef.current && (
+            <div className="absolute right-4 top-14 z-30">
+              <V80AudioMixerPanel
+                mixer={spatialMixer}
+                manifest={spatialManifest}
+                acousticWeights={spatialAudioEngineRef.current.getLastWeights()}
+                isInsideBuilding={Boolean(metrics?.nearestBuilding?.isInside || currentMedRoom)}
+                isUnderRoof={Boolean(metrics?.isUnderRoof)}
+                onUpdateMixer={(patch) =>
+                  spatialAudioEngineRef.current?.updateMixer(patch)
+                }
+                onClose={() => setShowMixerPanel(false)}
+              />
+            </div>
+          )}
 
           {/* Settings popover */}
           {showSettings && (
@@ -822,19 +973,88 @@ export function V74TemplePage() {
               </div>
             )}
 
-            {metrics?.nearbyInteraction && (
-              <button
-                type="button"
-                onClick={handleTriggerRitual}
-                className="pointer-events-auto flex items-center gap-2 border border-[#d5b372]/50 bg-[#1c1610]/94 px-4 py-2 text-xs text-[#f3e5c5] hover:bg-[#2a2117]"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#e3bc6e]" />
-                <span>
-                  [E] {metrics.nearbyInteraction.title} ·{" "}
-                  {metrics.nearbyInteraction.actionLabel}
+            {metrics?.nearbyOffering && (
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 border border-[#d5b372]/45 bg-[#19140f]/94 px-3 py-2 text-xs shadow-lg">
+                <span className="mr-1 text-[11px] font-medium text-[#e5cfa4]">
+                  {metrics.nearbyOffering.hallName} · 殿前礼敬
                 </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleTriggerOffering("lamp")}
+                  className={`flex items-center gap-1 border px-2.5 py-1 text-[11px] transition-colors ${
+                    metrics.nearbyOffering.lampLit
+                      ? "border-[#e6c173]/60 bg-[#3a2b17] text-[#f7e2b2]"
+                      : "border-[#c9a86a]/35 bg-[#231c15] text-[#ebe0c8] hover:bg-[#31271d]"
+                  }`}
+                >
+                  <Flame className="h-3 w-3 text-[#f0ba59]" />
+                  <span>
+                    [1] 敬点长明灯{metrics.nearbyOffering.lampLit ? " · 已明" : ""}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTriggerOffering("incense")}
+                  className={`flex items-center gap-1 border px-2.5 py-1 text-[11px] transition-colors ${
+                    metrics.nearbyOffering.incenseCount > 0
+                      ? "border-[#e6c173]/60 bg-[#3a2b17] text-[#f7e2b2]"
+                      : "border-[#c9a86a]/35 bg-[#231c15] text-[#ebe0c8] hover:bg-[#31271d]"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3 text-[#e3bc6e]" />
+                  <span>
+                    [2] 敬献清香
+                    {metrics.nearbyOffering.incenseCount > 0
+                      ? ` ×${metrics.nearbyOffering.incenseCount}`
+                      : ""}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTriggerOffering("flowers")}
+                  className={`flex items-center gap-1 border px-2.5 py-1 text-[11px] transition-colors ${
+                    metrics.nearbyOffering.flowersCount > 0
+                      ? "border-[#e6c173]/60 bg-[#3a2b17] text-[#f7e2b2]"
+                      : "border-[#c9a86a]/35 bg-[#231c15] text-[#ebe0c8] hover:bg-[#31271d]"
+                  }`}
+                >
+                  <Flower2 className="h-3 w-3 text-[#ebb2bd]" />
+                  <span>
+                    [3] 敬献鲜花
+                    {metrics.nearbyOffering.flowersCount > 0
+                      ? ` ×${metrics.nearbyOffering.flowersCount}`
+                      : ""}
+                  </span>
+                </button>
+                {!metrics.nearbyInteraction?.modalAction && (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerOffering("bow")}
+                    className="border border-[#c9a86a]/35 bg-[#231c15] px-2.5 py-1 text-[11px] text-[#ebe0c8] hover:bg-[#31271d]"
+                  >
+                    [E] 合十礼敬
+                    {metrics.nearbyOffering.bowCount > 0
+                      ? ` (${metrics.nearbyOffering.bowCount})`
+                      : ""}
+                  </button>
+                )}
+              </div>
             )}
+
+            {metrics?.nearbyInteraction &&
+              (!metrics.nearbyOffering || Boolean(metrics.nearbyInteraction.modalAction)) && (
+                <button
+                  type="button"
+                  onClick={handleTriggerRitual}
+                  className="pointer-events-auto flex items-center gap-2 border border-[#d5b372]/50 bg-[#1c1610]/94 px-4 py-2 text-xs text-[#f3e5c5] hover:bg-[#2a2117]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#e3bc6e]" />
+                  <span>
+                    [E] {metrics.nearbyInteraction.title} ·{" "}
+                    {metrics.nearbyInteraction.actionLabel}
+                  </span>
+                </button>
+              )}
           </div>
 
           {/* Bottom-right independent / collective meditation audio panel inside #28 */}
@@ -860,7 +1080,7 @@ export function V74TemplePage() {
 
           {/* Bottom-left minimal key hint */}
           <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden border border-[#c9a86a]/20 bg-[#16120e]/85 px-3 py-1.5 text-[11px] text-[#bca989] sm:block">
-            WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · E 殿前礼敬 · H 禅净模式
+            WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · 1/2/3 点灯供香花 · E 礼敬/互动 · H 禅净模式
           </div>
 
           {/* Optional mobile virtual D-pad */}
@@ -937,7 +1157,7 @@ export function V74TemplePage() {
         open={activeModal === "prayer-wall"}
         syncTick={metrics?.wishSyncTick ?? 0}
         onClose={() => setActiveModal(null)}
-        onWishesChanged={(wishes) => rendererRef.current?.refreshPrayerPlaques(wishes)}
+        onWishesChanged={handleWishesChanged}
         onNotify={handleInteractionFeedback}
       />
 

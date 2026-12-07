@@ -14,8 +14,14 @@ import {
   buildAllTreeLodGeometries,
   createV74FoliageTextureSet,
   createV74TreeLodSpecies,
+  injectWindSwayOnBeforeCompile,
   type V74TreeLodSpeciesHandle,
+  type V74TreeSeasonKind,
 } from "@/v74Temple/v74TreePrototypes";
+import {
+  getV80EasternWoodlandTerrainY,
+  isPointClearOfMeditationCottagesAndPaths,
+} from "@/v80Meditation/v80MeditationCompound";
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
@@ -169,16 +175,9 @@ export function getV74TerrainY(x: number, z: number): number {
     }
   }
 
-  // 8b. East Meditation Complex terrace pad (#28 静修院 at X in [38.0..74.5], Z in [-10.0..34.5])
-  if (x >= 34.5 && x <= 75.5 && z >= -11.5 && z <= 35.5) {
-    if (x >= 38.2 && x <= 74.2 && z >= -9.8 && z <= 34.2) {
-      const padMask =
-        smoothstep(38.0, 39.8, x) *
-        (1 - smoothstep(72.0, 74.2, x)) *
-        smoothstep(-9.8, -8.2, z) *
-        (1 - smoothstep(32.5, 34.2, z));
-      baseY = THREE.MathUtils.lerp(baseY, 0.44, padMask);
-    }
+  // 8b. East Meditation Complex & scattered eastern woodland cottages (X in [35..118], Z in [-18..58])
+  if (x >= 35.0 && x <= 118.0 && z >= -18.0 && z <= 58.0) {
+    baseY = getV80EasternWoodlandTerrainY(x, z, baseY);
     if (x >= 34.5 && x <= 40.0 && z >= 9.5 && z <= 14.5) {
       const rampT = smoothstep(37.6, 39.8, x);
       const corrMask = 1 - smoothstep(1.2, 2.4, Math.abs(z - 12.0));
@@ -221,8 +220,8 @@ function isPointClearOfArchitectureAndRoads(
   ) {
     return false;
   }
-  // Keep #28 静修院 terrace & approach clear of bamboo/rocks
-  if (x >= 37.2 && x <= 74.8 && z >= -10.5 && z <= 34.8) {
+  // Keep #28 静修院 main compound, scattered cottages, and woodland footpaths clear of bamboo/rocks
+  if (!isPointClearOfMeditationCottagesAndPaths(x, z, 2.0, 1.3)) {
     return false;
   }
 
@@ -286,6 +285,7 @@ export type BuiltV74Terrain = {
   cloudSeaMeshes: THREE.Mesh[];
   updateCloudShaderTime: (elapsedSec: number, dense: boolean, tintHex: number) => void;
   updateTreeLod: (camera: THREE.Camera, lodEnabled: boolean) => void;
+  setSeasonState: (season: "spring" | "summer" | "autumn" | "winter", snowCover: number) => void;
   treeLodBucketCount: number;
   treeCount: number;
   tallTreeCount: number;
@@ -355,11 +355,19 @@ export function buildV74TerrainAndNature(
     if (vx >= -21.0 && vx <= 5.0 && vz >= -224.0 && vz <= -204.0) {
       vy = Math.min(vy, 37.05);
     }
-    // Keep terrain cleanly below #28 静修院 plinth (Y=+0.60m) and R23 approach (Z in [10,14])
-    if (vx >= 39.0 && vx <= 73.2 && vz >= -9.2 && vz <= 33.4) {
+    // Keep terrain cleanly below #28 静修院 plinth (Y=+0.60m), R23 approach, scattered cottage plinths & footpaths
+    if (vx >= 39.0 && vx <= 73.2 && vz >= -9.2 && vz <= 21.2) {
       vy = Math.min(vy, 0.44);
     } else if (vx >= 34.4 && vx <= 39.8 && vz >= 10.0 && vz <= 14.0) {
       vy = Math.min(vy, -0.06);
+    } else if (
+      vx >= 39.0 &&
+      vx <= 108.0 &&
+      vz >= -14.0 &&
+      vz <= 53.0 &&
+      !isPointClearOfMeditationCottagesAndPaths(vx, vz, -0.25, -0.25)
+    ) {
+      vy -= 0.14;
     }
     // Keep terrain cleanly below R01 south steps (Z in [73.5..90], |X| <= 4.6)
     if (Math.abs(vx) <= 4.8 && vz >= 73.5 && vz <= 90.5) {
@@ -565,8 +573,8 @@ export function buildV74TerrainAndNature(
     d: number;
     name: string;
   }> = [
-    { name: "monastery-wall-south-west", x: -20.715, y: 1.35, z: 46.0, w: 31.73, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-south-east", x: 20.415, y: 1.35, z: 46.0, w: 31.13, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-west", x: -22.29, y: 1.35, z: 46.0, w: 28.58, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-east", x: 22.1, y: 1.35, z: 46.0, w: 28.2, h: 2.7, d: 0.42 },
     { name: "monastery-wall-west-lower", x: -36.8, y: 1.35, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
     // Split east enclosure wall cleanly at Z in [10.4, 13.6] (3.2m East Zen Gate to #28 静修院)
     { name: "monastery-wall-east-lower-south", x: 36.2, y: 1.35, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
@@ -756,7 +764,12 @@ export function buildV74TerrainAndNature(
   const treeLodGeos = buildAllTreeLodGeometries();
   const treeLodHandles: V74TreeLodSpeciesHandle[] = [];
 
-  const makeAlphaFoliagePair = (tex: THREE.CanvasTexture, roughness: number) => {
+  const makeAlphaFoliagePair = (
+    tex: THREE.CanvasTexture,
+    roughness: number,
+    windAmp: number,
+    tag: string,
+  ) => {
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex,
@@ -771,14 +784,16 @@ export function buildV74TerrainAndNature(
       alphaTest: 0.42,
       side: THREE.DoubleSide,
     });
+    injectWindSwayOnBeforeCompile(mat, windAmp, tag);
+    injectWindSwayOnBeforeCompile(depthMat, windAmp, `${tag}-depth`);
     ownedMaterials.push(mat, depthMat);
     return { mat, depthMat };
   };
 
-  const pineNeedlePair = makeAlphaFoliagePair(foliageTex.pineNeedle, 0.86);
-  const cypressFoliagePair = makeAlphaFoliagePair(foliageTex.cypressFan, 0.85);
-  const ginkgoLeafPair = makeAlphaFoliagePair(foliageTex.ginkgoLeaf, 0.78);
-  const bambooLeafPair = makeAlphaFoliagePair(foliageTex.bambooLeaf, 0.78);
+  const pineNeedlePair = makeAlphaFoliagePair(foliageTex.pineNeedle, 0.86, 0.14, "court-pine");
+  const cypressFoliagePair = makeAlphaFoliagePair(foliageTex.cypressFan, 0.85, 0.12, "court-cypress");
+  const ginkgoLeafPair = makeAlphaFoliagePair(foliageTex.ginkgoLeaf, 0.78, 0.18, "court-ginkgo");
+  const bambooLeafPair = makeAlphaFoliagePair(foliageTex.bambooLeaf, 0.78, 0.24, "east-bamboo-leaf");
 
   const ginkgoBarkMat = new THREE.MeshStandardMaterial({
     color: 0x8b8376,
@@ -791,6 +806,7 @@ export function buildV74TerrainAndNature(
     roughness: 0.68,
     metalness: 0.04,
   });
+  injectWindSwayOnBeforeCompile(bambooGreenMat, 0.14, "east-bamboo-culm");
   ownedMaterials.push(ginkgoBarkMat, bambooGreenMat);
 
   const mountCourtyardSpecies = (
@@ -800,6 +816,7 @@ export function buildV74TerrainAndNature(
     pair: { mat: THREE.Material; depthMat: THREE.Material },
     prefix: string,
     colorFn: (tint: number, target: THREE.Color) => void,
+    seasonKind: V74TreeSeasonKind = "evergreen",
   ) => {
     if (items.length === 0) return;
     const handle = createV74TreeLodSpecies(
@@ -823,6 +840,7 @@ export function buildV74TerrainAndNature(
       prefix,
       castShadow,
       disposables,
+      seasonKind,
     );
     group.add(handle.group);
     treeLodHandles.push(handle);
@@ -835,6 +853,7 @@ export function buildV74TerrainAndNature(
     pineNeedlePair,
     "v74-forest-pine",
     (t, col) => col.setRGB(0.24 + t * 0.09, 0.39 + t * 0.11, 0.22 + t * 0.06),
+    "evergreen",
   );
   mountCourtyardSpecies(
     cypressList,
@@ -843,6 +862,7 @@ export function buildV74TerrainAndNature(
     cypressFoliagePair,
     "v74-forest-cypress",
     (t, col) => col.setRGB(0.22 + t * 0.08, 0.38 + t * 0.1, 0.26 + t * 0.06),
+    "evergreen",
   );
   mountCourtyardSpecies(
     ginkgoList,
@@ -851,6 +871,7 @@ export function buildV74TerrainAndNature(
     ginkgoLeafPair,
     "v74-courtyard-ginkgo",
     (t, col) => col.setRGB(0.68 + t * 0.18, 0.66 + t * 0.14, 0.22 + t * 0.08),
+    "deciduous",
   );
 
   const courtyardTreeCount = pineList.length + cypressList.length + ginkgoList.length;
@@ -865,12 +886,14 @@ export function buildV74TerrainAndNature(
       pineNeedle: foliageTex.pineNeedle,
       firSprig: foliageTex.firSprig,
       cypressFan: foliageTex.cypressFan,
+      broadleaf: foliageTex.broadleaf,
       shrubFern: foliageTex.shrubFern,
     },
     {
       mountainPine: treeLodGeos.mountainPine,
       alpineFir: treeLodGeos.alpineFir,
       mountainCypress: treeLodGeos.mountainCypress,
+      ancientBroadleaf: treeLodGeos.ancientBroadleaf,
       dwarfPine: treeLodGeos.dwarfPine,
       understoryShrub: treeLodGeos.understoryShrub,
     },
@@ -878,7 +901,7 @@ export function buildV74TerrainAndNature(
   treeLodHandles.push(...mountainForest.lodHandles);
   const totalTreeCount = courtyardTreeCount + mountainForest.treeCount;
 
-  // 6. Layered Multi-Culm East Bamboo Grove (3-tier LOD + crisp lance-leaf alpha cutouts)
+  // 6. Layered Multi-Culm East Bamboo Grove & Eastern Woodland Glades (3-tier LOD + crisp lance-leaf alpha cutouts)
   const bambooPositions: Array<{ x: number; y: number; z: number; h: number; tilt: number; rot: number; tint: number }> = [];
   for (let bx = 12.2; bx <= 34.0; bx += 2.15) {
     for (let bz = -87.0; bz <= -24.0; bz += 2.2) {
@@ -894,6 +917,24 @@ export function buildV74TerrainAndNature(
         tilt: (hashSeed(Math.round(rx * 5), Math.round(rz * 3)) - 0.5) * 0.12,
         rot: hashSeed(Math.round(rx * 9), Math.round(rz * 11)) * Math.PI * 2,
         tint: hashSeed(Math.round(rx * 19), Math.round(rz * 23)),
+      });
+    }
+  }
+  // Additional bamboo pockets nestled in eastern woodland glades around #28 solo cottages
+  for (let bx = 42.0; bx <= 108.0; bx += 4.8) {
+    for (let bz = -14.0; bz <= 50.0; bz += 4.8) {
+      const rx = bx + (hashSeed(bx * 13 + 5, bz * 17) - 0.5) * 2.6;
+      const rz = bz + (hashSeed(bz * 19, bx * 11 + 3) - 0.5) * 2.6;
+      if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.0, 1.45)) continue;
+      if (hashSeed(Math.round(rx * 11), Math.round(rz * 13)) > 0.36) continue;
+      bambooPositions.push({
+        x: Number(rx.toFixed(2)),
+        y: getV74TerrainY(rx, rz),
+        z: Number(rz.toFixed(2)),
+        h: 0.78 + hashSeed(Math.round(rx * 17), Math.round(rz * 21)) * 0.52,
+        tilt: (hashSeed(Math.round(rx * 7), Math.round(rz * 5)) - 0.5) * 0.1,
+        rot: hashSeed(Math.round(rx * 11), Math.round(rz * 15)) * Math.PI * 2,
+        tint: hashSeed(Math.round(rx * 23), Math.round(rz * 29)),
       });
     }
   }
@@ -920,6 +961,7 @@ export function buildV74TerrainAndNature(
       "v74-east-bamboo",
       castShadow,
       disposables,
+      "bamboo",
     );
     group.add(bambooHandle.group);
     treeLodHandles.push(bambooHandle);
@@ -941,6 +983,13 @@ export function buildV74TerrainAndNature(
     if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.4, 1.9)) continue;
     if (Math.hypot(rx + 8.0, rz + 214.0) < 16.5) continue;
     rockCoords.push({ x: rx, z: rz, s: 0.65 + (i % 4) * 0.42, r: i * 0.95 });
+  }
+  // Subtle mossy landscape rocks in eastern woodland glades (strictly off footpaths & cottage plinths)
+  for (let i = 0; i < 24; i++) {
+    const rx = 43.0 + hashSeed(i, 307) * 66.0;
+    const rz = -12.0 + hashSeed(i, 313) * 62.0;
+    if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.2, 1.8)) continue;
+    rockCoords.push({ x: rx, z: rz, s: 0.52 + hashSeed(i, 317) * 0.48, r: i * 1.15 });
   }
   const rockInst = new THREE.InstancedMesh(rockClusterGeo, materials.mountainRock, Math.max(1, rockCoords.length));
   rockInst.name = "v74-scenic-mountain-rocks";
@@ -1134,6 +1183,11 @@ export function buildV74TerrainAndNature(
       const cz = camera.position.z;
       for (const h of treeLodHandles) {
         h.update(cx, cy, cz, lodEnabled);
+      }
+    },
+    setSeasonState: (season, snowCover) => {
+      for (const h of treeLodHandles) {
+        h.setSeasonState(season, snowCover);
       }
     },
     treeLodBucketCount: treeLodHandles.length * 3,

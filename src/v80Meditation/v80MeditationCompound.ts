@@ -13,7 +13,7 @@ export const V80_MEDITATION_BOUNDS = {
   minX: 39.8,
   maxX: 72.2,
   minZ: -8.5,
-  maxZ: 32.6,
+  maxZ: 20.8,
   plinthY: 0.6,
   interiorFloorY: 0.62,
 } as const;
@@ -33,11 +33,316 @@ export type V80MeditationRoomSpec = {
   areaSqm: number;
   capacityLabel: string;
   boundsXZ: { minX: number; maxX: number; minZ: number; maxZ: number };
+  centerXZ?: [number, number];
+  halfSizeXZ?: [number, number];
+  rotYDeg?: number;
   floorY: number;
   doorCenterXZ: [number, number];
   doorWidth: number;
+  outsideSpawnXZ?: [number, number];
   audioMode: "collective" | "independent" | "ambient-only";
 };
+
+export type V80SoloCottageSeed = {
+  id: string;
+  code: string;
+  name: string;
+  plaqueTitle: string;
+  centerXZ: [number, number];
+  rotYDeg: number;
+  padY: number;
+  roofStyle: "xieshan" | "xuanshan";
+  timberAccent: "crimson" | "dark";
+};
+
+function localToWorldXZ(
+  lx: number,
+  lz: number,
+  centerXZ: [number, number],
+  rotYDeg: number,
+): [number, number] {
+  const rad = (rotYDeg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return [
+    Number((centerXZ[0] + lx * c + lz * s).toFixed(3)),
+    Number((centerXZ[1] - lx * s + lz * c).toFixed(3)),
+  ];
+}
+
+function worldToLocalXZ(
+  wx: number,
+  wz: number,
+  centerXZ: [number, number],
+  rotYDeg: number,
+): [number, number] {
+  const rx = wx - centerXZ[0];
+  const rz = wz - centerXZ[1];
+  const rad = (rotYDeg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return [rx * c - rz * s, rx * s + rz * c];
+}
+
+function rotatedRectAABB(
+  minLx: number,
+  maxLx: number,
+  minLz: number,
+  maxLz: number,
+  centerXZ: [number, number],
+  rotYDeg: number,
+): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  const corners: Array<[number, number]> = [
+    localToWorldXZ(minLx, minLz, centerXZ, rotYDeg),
+    localToWorldXZ(maxLx, minLz, centerXZ, rotYDeg),
+    localToWorldXZ(maxLx, maxLz, centerXZ, rotYDeg),
+    localToWorldXZ(minLx, maxLz, centerXZ, rotYDeg),
+  ];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [cx, cz] of corners) {
+    if (cx < minX) minX = cx;
+    if (cx > maxX) maxX = cx;
+    if (cz < minZ) minZ = cz;
+    if (cz > maxZ) maxZ = cz;
+  }
+  return {
+    minX: Number(minX.toFixed(3)),
+    maxX: Number(maxX.toFixed(3)),
+    minZ: Number(minZ.toFixed(3)),
+    maxZ: Number(maxZ.toFixed(3)),
+  };
+}
+
+// 10 Spacious Woodland Meditation Cottages (>= 14.0m center-to-center spacing, 5.6m x 4.8m = 26.9 m² interior + veranda)
+export const V80_SOLO_COTTAGE_SEEDS: readonly V80SoloCottageSeed[] = [
+  {
+    id: "#28-solo-01",
+    code: "01",
+    name: "静室 01 · 止观林舍",
+    plaqueTitle: "止观林舍",
+    centerXZ: [48.0, 29.0],
+    rotYDeg: 180,
+    padY: 0.42,
+    roofStyle: "xieshan",
+    timberAccent: "crimson",
+  },
+  {
+    id: "#28-solo-02",
+    code: "02",
+    name: "静室 02 · 观息林舍",
+    plaqueTitle: "观息林舍",
+    centerXZ: [47.5, 43.0],
+    rotYDeg: 155,
+    padY: 0.5,
+    roofStyle: "xuanshan",
+    timberAccent: "dark",
+  },
+  {
+    id: "#28-solo-03",
+    code: "03",
+    name: "静室 03 · 听松林舍",
+    plaqueTitle: "听松林舍",
+    centerXZ: [62.5, 31.5],
+    rotYDeg: 185,
+    padY: 0.45,
+    roofStyle: "xuanshan",
+    timberAccent: "crimson",
+  },
+  {
+    id: "#28-solo-04",
+    code: "04",
+    name: "静室 04 · 松月林舍",
+    plaqueTitle: "松月林舍",
+    centerXZ: [63.0, 45.5],
+    rotYDeg: 168,
+    padY: 0.56,
+    roofStyle: "xieshan",
+    timberAccent: "dark",
+  },
+  {
+    id: "#28-solo-05",
+    code: "05",
+    name: "静室 05 · 澄心林舍",
+    plaqueTitle: "澄心林舍",
+    centerXZ: [78.5, 27.5],
+    rotYDeg: -135,
+    padY: 0.54,
+    roofStyle: "xieshan",
+    timberAccent: "crimson",
+  },
+  {
+    id: "#28-solo-06",
+    code: "06",
+    name: "静室 06 · 青莲林舍",
+    plaqueTitle: "青莲林舍",
+    centerXZ: [80.0, 43.0],
+    rotYDeg: -160,
+    padY: 0.64,
+    roofStyle: "xuanshan",
+    timberAccent: "dark",
+  },
+  {
+    id: "#28-solo-07",
+    code: "07",
+    name: "静室 07 · 竹露林舍",
+    plaqueTitle: "竹露林舍",
+    centerXZ: [83.5, 10.5],
+    rotYDeg: -95,
+    padY: 0.58,
+    roofStyle: "xieshan",
+    timberAccent: "crimson",
+  },
+  {
+    id: "#28-solo-08",
+    code: "08",
+    name: "静室 08 · 云栖林舍",
+    plaqueTitle: "云栖林舍",
+    centerXZ: [84.5, -6.5],
+    rotYDeg: -65,
+    padY: 0.68,
+    roofStyle: "xuanshan",
+    timberAccent: "dark",
+  },
+  {
+    id: "#28-solo-09",
+    code: "09",
+    name: "静室 09 · 寒山林舍",
+    plaqueTitle: "寒山林舍",
+    centerXZ: [101.0, 1.5],
+    rotYDeg: -92,
+    padY: 0.78,
+    roofStyle: "xieshan",
+    timberAccent: "crimson",
+  },
+  {
+    id: "#28-solo-10",
+    code: "10",
+    name: "静室 10 · 归真林舍",
+    plaqueTitle: "归真林舍",
+    centerXZ: [98.5, 21.5],
+    rotYDeg: -118,
+    padY: 0.72,
+    roofStyle: "xuanshan",
+    timberAccent: "dark",
+  },
+] as const;
+
+const COTTAGE_HALF_W = 2.8; // 5.6m interior width
+const COTTAGE_HALF_D = 2.4; // 4.8m interior depth => 26.88 m²
+
+function cottageApproachPt(seed: V80SoloCottageSeed, lz = 5.25): [number, number, number] {
+  const [wx, wz] = localToWorldXZ(0, lz, seed.centerXZ, seed.rotYDeg);
+  return [wx, seed.padY, wz];
+}
+
+// Winding bluestone woodland footpaths connecting #28-courtyard exits to all 10 cottages
+// Each waypoint is [x, y, z]
+export const V80_FOREST_FOOTPATH_POLYLINES: readonly (readonly [number, number, number][])[] = [
+  // South-West Courtyard Gate [49.6, 20.4] -> Cottage 01
+  [
+    [49.6, 0.58, 19.6],
+    [49.6, 0.48, 21.4],
+    [48.9, 0.43, 22.8],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 4.95),
+  ],
+  // West woodland loop from South-West Gate around Cottage 01 down to Cottage 02
+  [
+    [49.1, 0.44, 22.4],
+    [43.8, 0.44, 25.4],
+    [42.2, 0.46, 30.8],
+    [42.8, 0.48, 36.4],
+    [44.4, 0.5, 38.4],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[1], 4.95),
+  ],
+  // South-East Courtyard Gate [64.6, 20.4] -> Cottage 03
+  [
+    [64.6, 0.58, 19.6],
+    [64.6, 0.5, 21.4],
+    [63.9, 0.46, 24.4],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[2], 4.95),
+  ],
+  // Woodland trail branching around Cottage 03 down to Cottage 04
+  [
+    [64.6, 0.48, 22.6],
+    [69.4, 0.48, 26.5],
+    [70.2, 0.52, 32.8],
+    [68.8, 0.55, 38.2],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[3], 4.95),
+  ],
+  // Trail branching east to Cottage 05 and south-east to Cottage 06
+  [
+    [69.4, 0.49, 26.5],
+    [73.2, 0.52, 24.8],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 4.95),
+  ],
+  [
+    [70.2, 0.52, 32.8],
+    [74.2, 0.58, 36.6],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[5], 4.95),
+  ],
+  // East Courtyard Gate [72.0, 2.4] -> Cottage 07 & north to Cottage 08
+  [
+    [71.2, 0.58, 2.4],
+    [73.4, 0.57, 2.8],
+    [76.4, 0.58, 6.2],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[6], 4.95),
+  ],
+  [
+    [73.4, 0.57, 2.8],
+    [76.8, 0.62, -1.6],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[7], 4.95),
+  ],
+  // Deep eastern trail to Cottage 09 & Cottage 10
+  [
+    [76.4, 0.58, 6.2],
+    [83.8, 0.68, 3.6],
+    [91.4, 0.74, 2.2],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 4.95),
+  ],
+  [
+    [89.4, 0.72, 2.6],
+    [91.2, 0.72, 10.6],
+    [92.8, 0.72, 16.8],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 4.95),
+  ],
+  // Connecting woodland loop linking Cottage 07 area to Cottage 05 area
+  [
+    [76.4, 0.58, 6.2],
+    [75.4, 0.56, 15.2],
+    [74.2, 0.54, 21.8],
+    [73.2, 0.52, 24.8],
+  ],
+];
+
+const BUILT_SOLO_ROOMS: V80MeditationRoomSpec[] = V80_SOLO_COTTAGE_SEEDS.map((seed) => {
+  const boundsXZ = rotatedRectAABB(
+    -COTTAGE_HALF_W,
+    COTTAGE_HALF_W,
+    -COTTAGE_HALF_D,
+    COTTAGE_HALF_D,
+    seed.centerXZ,
+    seed.rotYDeg,
+  );
+  return {
+    id: seed.id,
+    name: seed.name,
+    kind: "solo-room",
+    areaSqm: 26.9,
+    capacityLabel: "林间独修 · 26.9m² + 木廊",
+    boundsXZ,
+    centerXZ: seed.centerXZ,
+    halfSizeXZ: [COTTAGE_HALF_W, COTTAGE_HALF_D],
+    rotYDeg: seed.rotYDeg,
+    floorY: Number((seed.padY + 0.45).toFixed(3)),
+    doorCenterXZ: localToWorldXZ(0, COTTAGE_HALF_D + 0.14, seed.centerXZ, seed.rotYDeg),
+    doorWidth: 1.6,
+    outsideSpawnXZ: localToWorldXZ(0, COTTAGE_HALF_D + 3.2, seed.centerXZ, seed.rotYDeg),
+    audioMode: "independent",
+  };
+});
 
 export const V80_MEDITATION_ROOMS: readonly V80MeditationRoomSpec[] = [
   {
@@ -112,146 +417,14 @@ export const V80_MEDITATION_ROOMS: readonly V80MeditationRoomSpec[] = [
     doorWidth: 2.0,
     audioMode: "independent",
   },
-  // 10 Individual Meditation Rooms (each 5.0m x 4.2m = 21.0 m²)
-  {
-    id: "#28-solo-01",
-    name: "静室 01 · 止观精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 42.0, maxX: 47.0, minZ: 21.2, maxZ: 25.4 },
-    floorY: 0.62,
-    doorCenterXZ: [44.5, 25.4],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-02",
-    name: "静室 02 · 观息精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 47.0, maxX: 52.0, minZ: 21.2, maxZ: 25.4 },
-    floorY: 0.62,
-    doorCenterXZ: [49.5, 25.4],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-03",
-    name: "静室 03 · 听松精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 54.6, maxX: 59.6, minZ: 21.2, maxZ: 25.4 },
-    floorY: 0.62,
-    doorCenterXZ: [57.1, 25.4],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-04",
-    name: "静室 04 · 松月精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 59.6, maxX: 64.6, minZ: 21.2, maxZ: 25.4 },
-    floorY: 0.62,
-    doorCenterXZ: [62.1, 25.4],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-05",
-    name: "静室 05 · 澄心精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 64.6, maxX: 69.6, minZ: 21.2, maxZ: 25.4 },
-    floorY: 0.62,
-    doorCenterXZ: [67.1, 25.4],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-06",
-    name: "静室 06 · 青莲精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 44.0, maxX: 49.0, minZ: 28.0, maxZ: 32.2 },
-    floorY: 0.62,
-    doorCenterXZ: [46.5, 28.0],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-07",
-    name: "静室 07 · 竹露精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 49.0, maxX: 54.0, minZ: 28.0, maxZ: 32.2 },
-    floorY: 0.62,
-    doorCenterXZ: [51.5, 28.0],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-08",
-    name: "静室 08 · 云栖精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 54.0, maxX: 59.0, minZ: 28.0, maxZ: 32.2 },
-    floorY: 0.62,
-    doorCenterXZ: [56.5, 28.0],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-09",
-    name: "静室 09 · 寒山精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 59.0, maxX: 64.0, minZ: 28.0, maxZ: 32.2 },
-    floorY: 0.62,
-    doorCenterXZ: [61.5, 28.0],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-solo-10",
-    name: "静室 10 · 归真精室",
-    kind: "solo-room",
-    areaSqm: 21.0,
-    capacityLabel: "单人静修 · 21m²",
-    boundsXZ: { minX: 64.0, maxX: 69.0, minZ: 28.0, maxZ: 32.2 },
-    floorY: 0.62,
-    doorCenterXZ: [66.5, 28.0],
-    doorWidth: 1.5,
-    audioMode: "independent",
-  },
-  {
-    id: "#28-south-corridor",
-    name: "静室南翼长廊",
-    kind: "corridor",
-    areaSqm: 78,
-    capacityLabel: "单人静修室通廊",
-    boundsXZ: { minX: 40.2, maxX: 71.8, minZ: 25.4, maxZ: 28.0 },
-    floorY: 0.6,
-    doorCenterXZ: [53.3, 25.4],
-    doorWidth: 2.6,
-    audioMode: "ambient-only",
-  },
+  ...BUILT_SOLO_ROOMS,
   {
     id: "#28-courtyard",
     name: "静修雅园中庭",
     kind: "courtyard",
     areaSqm: 310,
     capacityLabel: "静心庭院",
-    boundsXZ: { minX: 40.0, maxX: 72.0, minZ: -8.0, maxZ: 32.2 },
+    boundsXZ: { minX: 40.0, maxX: 72.0, minZ: -8.0, maxZ: 20.5 },
     floorY: 0.6,
     doorCenterXZ: [44.0, 12.0],
     doorWidth: 2.6,
@@ -259,15 +432,145 @@ export const V80_MEDITATION_ROOMS: readonly V80MeditationRoomSpec[] = [
   },
 ];
 
-export function isPointInsideV80MeditationCompound(x: number, y: number, z: number): boolean {
+function isPointInsideRotatedCottage(
+  x: number,
+  y: number,
+  z: number,
+  room: V80MeditationRoomSpec,
+  padXZ = 0,
+): boolean {
+  if (!room.centerXZ || !room.halfSizeXZ) return false;
+  if (y < room.floorY - 0.8 || y > room.floorY + 5.2) return false;
+  const [lx, lz] = worldToLocalXZ(x, z, room.centerXZ, room.rotYDeg ?? 0);
   return (
+    Math.abs(lx) <= room.halfSizeXZ[0] + padXZ &&
+    Math.abs(lz) <= room.halfSizeXZ[1] + padXZ
+  );
+}
+
+function distToSegXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 东麓林间散落静修区连续缓坡地形高程（兼容 10 座林间精舍平缓台基与庭院出入口过渡）
+ */
+export function getV80EasternWoodlandTerrainY(x: number, z: number, fallbackY: number): number {
+  if (x < 35.0 || x > 118.0 || z < -18.0 || z > 58.0) {
+    return fallbackY;
+  }
+
+  // Gentle east/south rising woodland contour (0.38m .. 0.86m)
+  let targetY =
+    0.42 +
+    Math.max(0, (x - 44.0) / 68.0) * 0.36 +
+    Math.max(0, (z - 22.0) / 36.0) * 0.1 +
+    Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.14;
+
+  // Flatten smoothly around each scattered solo cottage plinth
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
+    const dx = Math.max(0, Math.abs(lx) - 3.9);
+    const dz = Math.max(0, Math.max(-3.4 - lz, lz - 5.2));
+    const d = Math.hypot(dx, dz);
+    if (d < 3.4) {
+      const w = 1 - smoothstep01(0.0, 3.4, d);
+      targetY = targetY + (seed.padY - targetY) * w;
+    }
+  }
+
+  // Blend smoothly with #28 central compound plinth (0.44m under core, 0.60m at gates)
+  if (x >= 38.0 && x <= 74.2 && z >= -9.8 && z <= 22.2) {
+    const padMask =
+      smoothstep01(38.0, 39.8, x) *
+      (1 - smoothstep01(72.0, 74.2, x)) *
+      smoothstep01(-9.8, -8.2, z) *
+      (1 - smoothstep01(20.4, 22.2, z));
+    targetY = targetY + (0.44 - targetY) * padMask;
+  }
+
+  // Blend smoothly along perimeter of eastern woodland into surrounding mountain terrain
+  const edgeFade =
+    smoothstep01(36.0, 41.5, x) *
+    (1 - smoothstep01(108.0, 117.5, x)) *
+    smoothstep01(-16.5, -9.5, z) *
+    (1 - smoothstep01(49.5, 57.5, z));
+
+  return fallbackY + (targetY - fallbackY) * edgeFade;
+}
+
+/**
+ * 供林木/竹林/山石生成器统一避让：覆盖 #28 主院、全部 10 座散落精舍台基与屋檐、以及所有林间青石步道
+ */
+export function isPointClearOfMeditationCottagesAndPaths(
+  x: number,
+  z: number,
+  cottageMargin = 2.2,
+  pathMargin = 1.45,
+): boolean {
+  if (x >= 37.2 && x <= 74.8 && z >= -10.5 && z <= 22.6) {
+    return false;
+  }
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
+    if (
+      Math.abs(lx) <= 4.1 + cottageMargin &&
+      lz >= -(3.8 + cottageMargin) &&
+      lz <= 5.6 + cottageMargin
+    ) {
+      return false;
+    }
+  }
+  const halfPath = 1.15 + pathMargin;
+  for (const poly of V80_FOREST_FOOTPATH_POLYLINES) {
+    for (let i = 0; i < poly.length - 1; i++) {
+      const a = poly[i];
+      const b = poly[i + 1];
+      if (distToSegXZ(x, z, a[0], a[2], b[0], b[2]) < halfPath) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+export function isPointInsideV80MeditationCompound(x: number, y: number, z: number): boolean {
+  if (
     x >= V80_MEDITATION_BOUNDS.minX &&
     x <= V80_MEDITATION_BOUNDS.maxX &&
     z >= V80_MEDITATION_BOUNDS.minZ &&
     z <= V80_MEDITATION_BOUNDS.maxZ &&
     y >= -0.4 &&
     y <= 6.0
-  );
+  ) {
+    return true;
+  }
+  for (const room of BUILT_SOLO_ROOMS) {
+    if (!room.centerXZ) continue;
+    if (y < room.floorY - 0.8 || y > room.floorY + 5.2) continue;
+    const [lx, lz] = worldToLocalXZ(x, z, room.centerXZ, room.rotYDeg ?? 0);
+    if (Math.abs(lx) <= COTTAGE_HALF_W + 0.6 && lz >= -COTTAGE_HALF_D - 0.5 && lz <= COTTAGE_HALF_D + 2.2) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function findV80MeditationRoomAt(
@@ -275,18 +578,33 @@ export function findV80MeditationRoomAt(
   y: number,
   z: number,
 ): V80MeditationRoomSpec | null {
-  if (!isPointInsideV80MeditationCompound(x, y, z)) return null;
-  for (const room of V80_MEDITATION_ROOMS) {
-    if (
-      x >= room.boundsXZ.minX &&
-      x <= room.boundsXZ.maxX &&
-      z >= room.boundsXZ.minZ &&
-      z <= room.boundsXZ.maxZ
-    ) {
+  for (const room of BUILT_SOLO_ROOMS) {
+    if (isPointInsideRotatedCottage(x, y, z, room, 0)) {
       return room;
     }
   }
-  return V80_MEDITATION_ROOMS[V80_MEDITATION_ROOMS.length - 1];
+  if (
+    x >= V80_MEDITATION_BOUNDS.minX &&
+    x <= V80_MEDITATION_BOUNDS.maxX &&
+    z >= V80_MEDITATION_BOUNDS.minZ &&
+    z <= V80_MEDITATION_BOUNDS.maxZ &&
+    y >= -0.4 &&
+    y <= 6.0
+  ) {
+    for (const room of V80_MEDITATION_ROOMS) {
+      if (room.kind === "solo-room" || room.kind === "courtyard") continue;
+      if (
+        x >= room.boundsXZ.minX &&
+        x <= room.boundsXZ.maxX &&
+        z >= room.boundsXZ.minZ &&
+        z <= room.boundsXZ.maxZ
+      ) {
+        return room;
+      }
+    }
+    return V80_MEDITATION_ROOMS[V80_MEDITATION_ROOMS.length - 1];
+  }
+  return null;
 }
 
 export const V80_SOLO_ROOM_IDS: readonly string[] = V80_MEDITATION_ROOMS.filter(
@@ -297,7 +615,6 @@ export function getV80SoloRoomLockProxies(
   blockedRoomIds: readonly string[],
 ): CollisionProxy[] {
   if (blockedRoomIds.length === 0) return [];
-  const baseY = V80_MEDITATION_BOUNDS.plinthY;
   const blockedSet = new Set(blockedRoomIds);
   const out: CollisionProxy[] = [];
   for (const room of V80_MEDITATION_ROOMS) {
@@ -308,8 +625,9 @@ export function getV80SoloRoomLockProxies(
       label: "静修中，暂不可进入",
       kind: "box",
       category: "wall",
-      center: [room.doorCenterXZ[0], baseY + 1.4, room.doorCenterXZ[1]],
-      size: [room.doorWidth + 0.22, 2.8, 0.38],
+      center: [room.doorCenterXZ[0], room.floorY + 1.4, room.doorCenterXZ[1]],
+      size: [room.doorWidth + 0.25, 2.8, 0.42],
+      rotationYDeg: room.rotYDeg ?? 0,
       isTestProxy: false,
     });
   }
@@ -404,8 +722,30 @@ function createRoomPlaque(
   return g;
 }
 
+function makeSegmentPolygon(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  halfWidth: number,
+): [number, number][] {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const px = -uz * halfWidth;
+  const pz = ux * halfWidth;
+  return [
+    [Number((ax - ux * 0.75 + px).toFixed(3)), Number((az - uz * 0.75 + pz).toFixed(3))],
+    [Number((bx + ux * 0.75 + px).toFixed(3)), Number((bz + uz * 0.75 + pz).toFixed(3))],
+    [Number((bx + ux * 0.75 - px).toFixed(3)), Number((bz + uz * 0.75 - pz).toFixed(3))],
+    [Number((ax - ux * 0.75 - px).toFixed(3)), Number((az - uz * 0.75 - pz).toFixed(3))],
+  ];
+}
+
 /**
- * 导出 #28 静修院全套真实碰撞代理、可行走多边形与地面高程表（与三维门洞、墙体严格同步）
+ * 导出 #28 静修院及 10 座散落林间精舍全套真实碰撞代理、可行走多边形与地面高程表
  */
 export function buildV80MeditationCollisionData(): {
   proxies: CollisionProxy[];
@@ -432,17 +772,24 @@ export function buildV80MeditationCollisionData(): {
 
   // West perimeter walls flanking 2.6m entrance doorway Z in [10.7, 13.3]
   pushWall("m28-west-outer-n", "静修院西外墙北段", 40.0, 40.28, -7.8, 10.7);
-  pushWall("m28-west-outer-s", "静修院西外墙南段", 40.0, 40.28, 13.3, 32.3);
+  pushWall("m28-west-outer-s", "静修院西外墙南段", 40.0, 40.28, 13.3, 20.5);
   // Vestibule north/south walls + east wall leaving Z in [10.7, 13.3] clear
   pushWall("m28-vest-n", "迎静门厅北壁", 40.28, 44.0, 9.46, 9.74);
   pushWall("m28-vest-s", "迎静门厅南壁", 40.28, 44.0, 14.26, 14.54);
   pushWall("m28-vest-en", "迎静门厅东壁北段", 43.72, 44.0, 9.74, 10.7);
   pushWall("m28-vest-es", "迎静门厅东壁南段", 43.72, 44.0, 13.3, 14.26);
 
-  // Outer perimeter east/north/south compound walls
+  // North perimeter wall
   pushWall("m28-north-outer", "静修院北外墙", 40.0, 72.0, -7.8, -7.52);
-  pushWall("m28-south-outer", "静修院南外墙", 40.0, 72.0, 32.02, 32.3);
-  pushWall("m28-east-outer", "静修院东外墙", 71.72, 72.0, -7.8, 32.3);
+
+  // South courtyard wall (Z in [20.22, 20.5]) with two 2.8m forest gates at X=[48.2..51.0] & X=[63.2..66.0]
+  pushWall("m28-south-gate-w", "静修院南院墙西段", 40.0, 48.2, 20.22, 20.5);
+  pushWall("m28-south-gate-m", "静修院南院墙中段", 51.0, 63.2, 20.22, 20.5);
+  pushWall("m28-south-gate-e", "静修院南院墙东段", 66.0, 72.0, 20.22, 20.5);
+
+  // East courtyard wall (X in [71.72, 72.0]) with 2.8m East Forest Gate at Z in [1.0, 3.8]
+  pushWall("m28-east-outer-n", "静修院东外墙北段", 71.72, 72.0, -7.8, 1.0);
+  pushWall("m28-east-outer-s", "静修院东外墙南段", 71.72, 72.0, 3.8, 20.5);
 
   // Public Meditation Hall (#28-hall-public): X in [58,70], Z in [6,18], doorway W at Z in [10.5, 13.5]
   pushWall("m28-pub-wn", "大禅堂西壁北段", 58.0, 58.28, 6.0, 10.5);
@@ -451,7 +798,7 @@ export function buildV80MeditationCollisionData(): {
   pushWall("m28-pub-s", "大禅堂南墙", 58.0, 70.0, 17.76, 18.04);
   pushWall("m28-pub-e", "大禅堂东墙", 69.72, 70.0, 6.0, 18.0);
 
-  // Public hall Buddha throne & altar obstacle proxies (clear central walkway up to altar)
+  // Public hall Buddha throne & altar obstacle proxies
   proxies.push(
     {
       id: "m28-pub-buddha-throne",
@@ -498,61 +845,12 @@ export function buildV80MeditationCollisionData(): {
     });
   }
 
-  // South Wing North Row (5 solo rooms 01-05, doors 1.5m wide at Z=25.4, plus breezeway X in [52.0, 54.6])
-  const northSoloRanges: Array<[number, number, string]> = [
-    [42.0, 47.0, "01"],
-    [47.0, 52.0, "02"],
-    [54.6, 59.6, "03"],
-    [59.6, 64.6, "04"],
-    [64.6, 69.6, "05"],
-  ];
-  for (const [x0, x1, code] of northSoloRanges) {
-    const dcx = (x0 + x1) * 0.5;
-    pushWall(`m28-solo-${code}-w`, `静室${code}西壁`, x0 - t * 0.5, x0 + t * 0.5, 21.2, 25.4);
-    pushWall(`m28-solo-${code}-e`, `静室${code}东壁`, x1 - t * 0.5, x1 + t * 0.5, 21.2, 25.4);
-    pushWall(`m28-solo-${code}-n`, `静室${code}北壁`, x0, x1, 21.06, 21.34);
-    pushWall(`m28-solo-${code}-sl`, `静室${code}门墙左`, x0, dcx - 0.75, 25.26, 25.54);
-    pushWall(`m28-solo-${code}-sr`, `静室${code}门墙右`, dcx + 0.75, x1, 25.26, 25.54);
-    proxies.push({
-      id: `m28-solo-${code}-table`,
-      label: `静室${code}禅案`,
-      kind: "box",
-      category: "obstacle",
-      center: [dcx, baseY + 0.35, 21.85],
-      size: [1.1, 0.65, 0.5],
-      isTestProxy: false,
-    });
-  }
-
-  // South Wing South Row (5 solo rooms 06-10, X in [44..69], doors 1.5m wide at Z=28.0)
-  for (let i = 0; i < 5; i++) {
-    const x0 = 44.0 + i * 5.0;
-    const x1 = x0 + 5.0;
-    const dcx = (x0 + x1) * 0.5;
-    const code = String(i + 6).padStart(2, "0");
-    pushWall(`m28-solo-${code}-w`, `静室${code}西壁`, x0 - t * 0.5, x0 + t * 0.5, 28.0, 32.2);
-    if (i === 4) {
-      pushWall(`m28-solo-${code}-e`, `静室${code}东壁`, x1 - t * 0.5, x1 + t * 0.5, 28.0, 32.2);
-    }
-    pushWall(`m28-solo-${code}-nl`, `静室${code}门墙左`, x0, dcx - 0.75, 27.86, 28.14);
-    pushWall(`m28-solo-${code}-nr`, `静室${code}门墙右`, dcx + 0.75, x1, 27.86, 28.14);
-    proxies.push({
-      id: `m28-solo-${code}-table`,
-      label: `静室${code}禅案`,
-      kind: "box",
-      category: "obstacle",
-      center: [dcx, baseY + 0.35, 31.4],
-      size: [1.1, 0.65, 0.5],
-      isTestProxy: false,
-    });
-  }
-
-  // Courtyard landscaped zen rock/bamboo beds (positioned strictly outside 5m N-S & E-W main aisles)
+  // Courtyard landscaped zen rock/bamboo beds (clear of N-S & E-W gates and main aisles)
   const islandBoxes: Array<[string, number, number, number, number]> = [
-    ["m28-court-zen-nw", 47.0, 4.4, 2.2, 2.6],
-    ["m28-court-zen-sw", 47.0, 17.6, 2.2, 2.2],
-    ["m28-court-zen-ne", 54.5, 4.4, 2.2, 2.6],
-    ["m28-court-zen-se", 54.5, 17.6, 2.2, 2.2],
+    ["m28-court-zen-nw", 46.8, 4.4, 2.2, 2.4],
+    ["m28-court-zen-sw", 45.2, 17.6, 2.0, 2.0],
+    ["m28-court-zen-ne", 54.4, 4.4, 2.2, 2.4],
+    ["m28-court-zen-se", 54.4, 17.6, 2.0, 2.0],
   ];
   for (const [id, cx, cz, sx, sz] of islandBoxes) {
     proxies.push({
@@ -579,18 +877,119 @@ export function buildV80MeditationCollisionData(): {
     },
     {
       id: "walk-meditation-compound",
-      label: "#28 静修院全区（大禅堂·4共修室·10个人静修室）",
+      label: "#28 静修院中庭与大禅堂共修区",
       kind: "courtyard",
       shape: "rect",
       minX: 40.1,
-      maxX: 71.9,
+      maxX: 72.1,
       minZ: -7.9,
-      maxZ: 32.1,
+      maxZ: 21.4,
     },
   ];
 
+  // Add rotated walls, veranda posts, step cheeks, zen desks, and walkable polygons for all 10 forest cottages
   const groundSurfaces: GroundSurfaceZone[] = [];
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const floorY = Number((seed.padY + 0.45).toFixed(3));
+    const wallY = seed.padY + 1.5;
+
+    const pushLocalBox = (
+      id: string,
+      label: string,
+      category: CollisionProxy["category"],
+      lx: number,
+      ly: number,
+      lz: number,
+      size: [number, number, number],
+    ) => {
+      const [wx, wz] = localToWorldXZ(lx, lz, seed.centerXZ, seed.rotYDeg);
+      proxies.push({
+        id,
+        label,
+        kind: "box",
+        category,
+        center: [wx, ly, wz],
+        size,
+        rotationYDeg: seed.rotYDeg,
+        isTestProxy: false,
+      });
+    };
+
+    const pushLocalCol = (id: string, label: string, lx: number, lz: number, r: number) => {
+      const [wx, wz] = localToWorldXZ(lx, lz, seed.centerXZ, seed.rotYDeg);
+      proxies.push({
+        id,
+        label,
+        kind: "cylinder",
+        category: "pillar",
+        center: [wx, wz],
+        radius: r,
+        minY: seed.padY,
+        maxY: seed.padY + 3.2,
+        isTestProxy: false,
+      });
+    };
+
+    // Cabin perimeter walls (interior 5.6m x 4.8m, 1.6m front doorway at lx in [-0.8, +0.8], lz = +2.54)
+    pushLocalBox(`m28-cottage-${seed.code}-n`, `${seed.plaqueTitle}背墙`, "building", 0, wallY, -2.54, [5.88, 3.0, 0.28]);
+    pushLocalBox(`m28-cottage-${seed.code}-w`, `${seed.plaqueTitle}西墙`, "building", -2.8, wallY, 0, [0.28, 3.0, 5.08]);
+    pushLocalBox(`m28-cottage-${seed.code}-e`, `${seed.plaqueTitle}东墙`, "building", 2.8, wallY, 0, [0.28, 3.0, 5.08]);
+    pushLocalBox(`m28-cottage-${seed.code}-fl`, `${seed.plaqueTitle}前左墙`, "building", -1.87, wallY, 2.54, [2.14, 3.0, 0.28]);
+    pushLocalBox(`m28-cottage-${seed.code}-fr`, `${seed.plaqueTitle}前右墙`, "building", 1.87, wallY, 2.54, [2.14, 3.0, 0.28]);
+    // Veranda railings flanking 2.3m clear stair entry (lx in [-1.15, 1.15])
+    pushLocalBox(`m28-cottage-${seed.code}-rail-l`, `${seed.plaqueTitle}木廊左栏`, "wall", -1.92, seed.padY + 0.9, 3.86, [1.52, 0.9, 0.16]);
+    pushLocalBox(`m28-cottage-${seed.code}-rail-r`, `${seed.plaqueTitle}木廊右栏`, "wall", 1.92, seed.padY + 0.9, 3.86, [1.52, 0.9, 0.16]);
+    // Step cheeks flanking front granite steps
+    pushLocalBox(`m28-cottage-${seed.code}-chk-l`, `${seed.plaqueTitle}石阶左垂带`, "wall", -1.22, seed.padY + 0.3, 4.55, [0.2, 0.6, 1.25]);
+    pushLocalBox(`m28-cottage-${seed.code}-chk-r`, `${seed.plaqueTitle}石阶右垂带`, "wall", 1.22, seed.padY + 0.3, 4.55, [0.2, 0.6, 1.25]);
+    // Veranda corner posts & zen desk
+    pushLocalCol(`m28-cottage-${seed.code}-p1`, `${seed.plaqueTitle}廊柱`, -2.68, 3.86, 0.15);
+    pushLocalCol(`m28-cottage-${seed.code}-p2`, `${seed.plaqueTitle}廊柱`, 2.68, 3.86, 0.15);
+    pushLocalCol(`m28-cottage-${seed.code}-p3`, `${seed.plaqueTitle}廊柱`, -1.16, 3.86, 0.14);
+    pushLocalCol(`m28-cottage-${seed.code}-p4`, `${seed.plaqueTitle}廊柱`, 1.16, 3.86, 0.14);
+    pushLocalBox(`m28-cottage-${seed.code}-desk`, `${seed.plaqueTitle}禅案`, "obstacle", 0, floorY + 0.32, -1.85, [1.22, 0.64, 0.52]);
+
+    // Rotated walkable polygon covering interior + veranda + steps + approach apron
+    walkableRegions.push({
+      id: `walk-cottage-${seed.code}`,
+      label: seed.name,
+      kind: "courtyard",
+      shape: "polygon",
+      points: [
+        localToWorldXZ(-3.1, -2.7, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(3.1, -2.7, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(3.1, 5.8, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(-3.1, 5.8, seed.centerXZ, seed.rotYDeg),
+      ],
+    });
+
+    // Fallback ground surface for cottage interior & veranda
+    const roomAabb = rotatedRectAABB(-2.8, 2.8, -2.4, 4.0, seed.centerXZ, seed.rotYDeg);
+    groundSurfaces.push({
+      id: `fb-solo-cottage-${seed.code}`,
+      label: seed.name,
+      ...roomAabb,
+      elevationY: floorY,
+    });
+  }
+
+  // Walkable polygons for every winding forest footpath segment
+  V80_FOREST_FOOTPATH_POLYLINES.forEach((poly, pIdx) => {
+    for (let s = 0; s < poly.length - 1; s++) {
+      const a = poly[s];
+      const b = poly[s + 1];
+      walkableRegions.push({
+        id: `walk-forest-path-${pIdx}-${s}`,
+        label: "静修院林间青石小径",
+        kind: "stone-path",
+        shape: "polygon",
+        points: makeSegmentPolygon(a[0], a[2], b[0], b[2], 1.48),
+      });
+    }
+  });
+
   for (const room of V80_MEDITATION_ROOMS) {
+    if (room.kind === "solo-room") continue;
     if (room.floorY > V80_MEDITATION_BOUNDS.plinthY) {
       groundSurfaces.push({
         id: `fb-${room.id}`,
@@ -600,6 +999,7 @@ export function buildV80MeditationCollisionData(): {
       });
     }
   }
+
   // R23 4 granite approach steps rising X = 37.8 -> 39.8 (0.0 -> 0.60m)
   for (let s = 0; s < 4; s++) {
     groundSurfaces.push({
@@ -614,7 +1014,7 @@ export function buildV80MeditationCollisionData(): {
   }
   groundSurfaces.push({
     id: "fb-m28-plinth",
-    label: "静修院台基",
+    label: "静修院主庭台基",
     minX: V80_MEDITATION_BOUNDS.minX,
     maxX: V80_MEDITATION_BOUNDS.maxX,
     minZ: V80_MEDITATION_BOUNDS.minZ,
@@ -642,8 +1042,8 @@ export type BuiltV80MeditationCompound = {
 };
 
 /**
- * 构建独立东方传统木构禅院组团 #28 静修院（1,280 m²）：
- * 迎静门厅 + 静修枯山水雅园 + 大禅堂(144m²) + 4间共修静室(45.5m²/间) + 10间个人静修室(21m²/间)
+ * 构建独立东方传统木构禅院组团 #28 静修院：
+ * 迎静门厅 + 静修枯山水雅园 + 大禅堂(144m²) + 4间共修静室(45.5m²/间) + 散落东麓林间的 10 座独立木构精舍(26.9m²/座)
  */
 export function buildV80MeditationCompound(
   materials: V74MaterialPool,
@@ -657,6 +1057,7 @@ export function buildV80MeditationCompound(
   const lightAnchors: V80CompoundLightAnchor[] = [];
 
   const graniteGeos: THREE.BufferGeometry[] = [];
+  const bluestonePathGeos: THREE.BufferGeometry[] = [];
   const interiorFloorGeos: THREE.BufferGeometry[] = [];
   const wallGeos: THREE.BufferGeometry[] = [];
   const brickGeos: THREE.BufferGeometry[] = [];
@@ -672,14 +1073,12 @@ export function buildV80MeditationCompound(
   const baseY = V80_MEDITATION_BOUNDS.plinthY;
   const floorY = V80_MEDITATION_BOUNDS.interiorFloorY;
 
-  // 1. Plinth base (top at baseY = 0.600) & raised terracotta/timber interior floors (top at 0.625, bottom at 0.585 -> zero Z-fighting)
-  graniteGeos.push(boxGeo(32.4, 0.6, 41.1, 56.0, 0.3, 12.05));
+  // 1. Main Courtyard Plinth (X in [39.8..72.2], Z in [-8.5..20.8], top at baseY=0.600)
+  graniteGeos.push(boxGeo(32.4, 0.6, 29.3, 56.0, 0.3, 6.15));
   interiorFloorGeos.push(
     boxGeo(4.0, 0.04, 5.0, 42.0, baseY + 0.005, 12.0), // Vestibule
     boxGeo(12.0, 0.04, 12.0, 64.0, baseY + 0.005, 12.0), // Public Hall 144m²
     boxGeo(28.0, 0.04, 6.6, 56.0, baseY + 0.005, -4.25), // 4 Group Rooms
-    // Continuous unified South Wing floor covering solo 01-10, corridor & breezeway without gaps
-    boxGeo(31.6, 0.04, 11.1, 56.0, baseY + 0.005, 26.65),
   );
 
   const addWallSegment = (x0: number, x1: number, z0: number, z1: number, height = 3.2) => {
@@ -706,7 +1105,6 @@ export function buildV80MeditationCompound(
     const h = topH - doorH;
     wallGeos.push(boxGeo(w, h, d, cx, baseY + doorH + h * 0.5, cz));
     timberDarkGeos.push(boxGeo(w + 0.08, 0.14, d + 0.08, cx, baseY + doorH, cz));
-    // Clean timber door jambs & granite threshold sill sealing exposed brick cut edges
     if (w >= d) {
       timberDarkGeos.push(
         boxGeo(0.1, doorH - 0.02, d + 0.05, x0 + 0.05, baseY + (doorH - 0.02) * 0.5, cz),
@@ -722,11 +1120,11 @@ export function buildV80MeditationCompound(
     }
   };
 
-  // West Entrance Gatehouse & Compound Perimeter (butt N-S walls strictly between E-W outer walls)
+  // West Entrance Gatehouse & Compound Perimeter
   addWallSegment(40.0, 40.28, -7.52, 9.46, 3.0);
   addWallSegment(40.0, 40.28, 9.74, 10.7, 3.3);
   addWallSegment(40.0, 40.28, 13.3, 14.26, 3.3);
-  addWallSegment(40.0, 40.28, 14.54, 32.02, 3.0);
+  addWallSegment(40.0, 40.28, 14.54, 20.22, 3.0);
   addDoorLintel(40.0, 40.28, 10.7, 13.3, 3.3, 2.55);
   addWallSegment(40.28, 44.0, 9.46, 9.74, 3.3);
   addWallSegment(40.28, 44.0, 14.26, 14.54, 3.3);
@@ -734,10 +1132,17 @@ export function buildV80MeditationCompound(
   addWallSegment(43.72, 44.0, 13.3, 14.26, 3.3);
   addDoorLintel(43.72, 44.0, 10.7, 13.3, 3.3, 2.55);
 
-  // North, South (aligned to 3.0m solo room eave), & East outer perimeter walls
+  // North, South (2 forest gates), & East (1 forest gate) courtyard enclosure walls
   addWallSegment(40.0, 72.0, -7.8, -7.52, 3.2);
-  addWallSegment(40.0, 72.0, 32.02, 32.3, 3.0);
-  addWallSegment(71.72, 72.0, -7.52, 32.02, 3.0);
+  addWallSegment(40.0, 48.2, 20.22, 20.5, 2.8);
+  addDoorLintel(48.2, 51.0, 20.22, 20.5, 2.8, 2.38);
+  addWallSegment(51.0, 63.2, 20.22, 20.5, 2.8);
+  addDoorLintel(63.2, 66.0, 20.22, 20.5, 2.8, 2.38);
+  addWallSegment(66.0, 72.0, 20.22, 20.5, 2.8);
+
+  addWallSegment(71.72, 72.0, -7.52, 1.0, 2.8);
+  addDoorLintel(71.72, 72.0, 1.0, 3.8, 2.8, 2.38);
+  addWallSegment(71.72, 72.0, 3.8, 20.22, 2.8);
 
   // Roof over West Gatehouse Vestibule + interior ceiling slab
   timberDarkGeos.push(boxGeo(3.6, 0.08, 4.6, 42.0, baseY + 3.24, 12.0));
@@ -769,14 +1174,12 @@ export function buildV80MeditationCompound(
   addWallSegment(58.0, 70.0, 5.96, 6.24, 3.8);
   addWallSegment(58.0, 70.0, 17.76, 18.04, 3.8);
   addWallSegment(69.72, 70.0, 6.24, 17.76, 3.8);
-  // Interior coffered ceiling over 大禅堂
   timberDarkGeos.push(boxGeo(11.6, 0.08, 11.6, 64.0, baseY + 3.74, 12.0));
 
   for (const pz of [6.3, 9.6, 14.4, 17.7]) {
     timberCrimsonGeos.push(new THREE.CylinderGeometry(0.15, 0.17, 3.58, 10).toNonIndexed().translate(57.2, baseY + 1.79, pz));
     graniteGeos.push(boxGeo(0.42, 0.14, 0.42, 57.2, baseY + 0.07, pz));
   }
-  // Porch eaves lintel beam spanning columns at X=57.2 so "大禅堂" plaque is structurally anchored
   timberCrimsonGeos.push(
     boxGeo(0.24, 0.24, 11.8, 57.2, baseY + 3.68, 12.0),
     boxGeo(0.84, 0.22, 0.22, 57.6, baseY + 3.68, 6.3),
@@ -804,7 +1207,7 @@ export function buildV80MeditationCompound(
   if (pubRoof.gableGeo) wallGeos.push(pubRoof.gableGeo);
   group.add(createRoomPlaque("大禅堂", 2.0, 0.56, 57.04, baseY + 3.52, 12.0, -Math.PI * 0.5, materials, disposables));
 
-  // Public Hall Statue (dedicated meditation-courtyard-buddha) + Altar + Master Woodfish + 18 Cushions
+  // Public Hall Statue + Altar + Master Woodfish + 18 Cushions
   graniteGeos.push(boxGeo(1.4, 0.44, 1.7, 67.8, floorY + 0.22, 12.0));
   const hallBuddhaLod = buildV80StatueLOD({
     archetype: "meditation-courtyard-buddha",
@@ -821,13 +1224,12 @@ export function buildV80MeditationCompound(
 
   timberDarkGeos.push(
     boxGeo(0.72, 0.86, 2.2, 66.15, floorY + 0.43, 12.0),
-    boxGeo(0.55, 0.56, 0.65, 65.4, floorY + 0.28, 10.6), // Woodfish stand
+    boxGeo(0.55, 0.56, 0.65, 65.4, floorY + 0.28, 10.6),
   );
   bronzeGeos.push(
     new THREE.CylinderGeometry(0.16, 0.11, 0.24, 12).toNonIndexed().translate(66.15, floorY + 0.98, 12.0),
-    new THREE.SphereGeometry(0.16, 12, 10).toNonIndexed().scale(1.15, 0.85, 1.0).translate(65.4, floorY + 0.68, 10.6), // Great Wooden Fish
+    new THREE.SphereGeometry(0.16, 12, 10).toNonIndexed().scale(1.15, 0.85, 1.0).translate(65.4, floorY + 0.68, 10.6),
   );
-  // 18 meditation cushions (3 cols x 6 rows leaving central aisle Z in [10.8, 13.2] clear)
   for (const cx of [60.2, 62.0, 63.8]) {
     for (const cz of [7.6, 9.0, 10.2, 13.8, 15.0, 16.4]) {
       cushionGeos.push(new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed().translate(cx, floorY + 0.04, cz));
@@ -843,14 +1245,12 @@ export function buildV80MeditationCompound(
 
   // 3. North Wing: 4 Group Meditation Rooms (X in [42..70], Z in [-7.5..-1.0], 45.5m² each)
   const groupNames = ["清风共修室", "澄怀共修室", "竹韵共修室", "云水共修室"];
-  // Continuous interior ceiling over all 4 group rooms + front porch lintel beam
   timberDarkGeos.push(boxGeo(28.0, 0.08, 6.4, 56.0, baseY + 3.14, -4.3));
   timberCrimsonGeos.push(boxGeo(28.28, 0.22, 0.22, 56.0, baseY + 3.12, -0.05));
   for (let i = 0; i < 4; i++) {
     const x0 = 42.0 + i * 7.0;
     const x1 = x0 + 7.0;
     const cx = (x0 + x1) * 0.5;
-    // Partition & south doorway walls trimmed cleanly at Z=-1.14 / -7.52 (zero corner overlap!)
     addWallSegment(x0 - 0.14, x0 + 0.14, -7.52, -1.14, 3.2);
     addWallSegment(x0 + 0.14, cx - 1.0, -1.14, -0.86, 3.2);
     addWallSegment(cx + 1.0, x1 - 0.14, -1.14, -0.86, 3.2);
@@ -896,130 +1296,197 @@ export function buildV80MeditationCompound(
   goldGeos.push(northRoof.goldGeo);
   if (northRoof.gableGeo) wallGeos.push(northRoof.gableGeo);
 
-  // 4. South Wing: 10 Individual Meditation Rooms (each 5.0m x 4.2m = 21.0 m²)
-  // Full sealed interior ceiling across Solo 01-10, South Corridor, and Breezeway + clean end pocket closures
-  timberDarkGeos.push(
-    boxGeo(31.4, 0.08, 11.2, 56.0, baseY + 2.96, 26.6),
-    // Transverse ceiling beams between bays for architectural articulation
-    boxGeo(31.4, 0.14, 0.16, 56.0, baseY + 2.88, 25.4),
-    boxGeo(31.4, 0.14, 0.16, 56.0, baseY + 2.88, 28.0),
-  );
-  // Seal west/east corridor end pockets & south-breezeway end returns cleanly with timber-framed end screens
-  addWallSegment(40.28, 42.0, 21.06, 21.34, 3.0);
-  addWallSegment(41.86, 42.14, 25.4, 28.0, 3.0);
-  addWallSegment(43.86, 44.14, 28.0, 32.02, 3.0);
-  addWallSegment(69.6, 71.72, 21.06, 21.34, 3.0);
-  addWallSegment(69.46, 69.74, 25.4, 28.0, 3.0);
-  // Central south breezeway archway framing X in [52.0, 54.6] at Z=21.2
-  addDoorLintel(52.0, 54.6, 21.06, 21.34, 3.0, 2.45);
+  // 4. Scattered Woodland Solo Meditation Cottages (10 independent forest cabins >= 14m apart)
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const rotRad = (seed.rotYDeg * Math.PI) / 180;
+    const [cx, cz] = seed.centerXZ;
+    const py = seed.padY;
+    const cFloorY = py + 0.45;
+    const postBucket = seed.timberAccent === "crimson" ? timberCrimsonGeos : timberDarkGeos;
 
-  const soloNames = [
-    "止观 01",
-    "观息 02",
-    "听松 03",
-    "松月 04",
-    "澄心 05",
-    "青莲 06",
-    "竹露 07",
-    "云栖 08",
-    "寒山 09",
-    "归真 10",
-  ];
-  const northSoloDefs: Array<[number, number, number]> = [
-    [42.0, 47.0, 0],
-    [47.0, 52.0, 1],
-    [54.6, 59.6, 2],
-    [59.6, 64.6, 3],
-    [64.6, 69.6, 4],
-  ];
-  for (const [x0, x1, idx] of northSoloDefs) {
-    const cx = (x0 + x1) * 0.5;
-    // Side walls trimmed strictly inside N/S E-W walls [21.34 .. 25.26] -> zero corner coplanar overlap
-    addWallSegment(x0 - 0.14, x0 + 0.14, 21.34, 25.26, 3.0);
-    if (x1 === 52.0 || x1 === 69.6) {
-      addWallSegment(x1 - 0.14, x1 + 0.14, 21.34, 25.26, 3.0);
+    const placeLocal = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+      g.rotateY(rotRad);
+      g.translate(cx, 0, cz);
+      return g;
+    };
+
+    const addLocalWall = (lx0: number, lx1: number, lz0: number, lz1: number, h = 3.0) => {
+      const w = Math.max(0.18, lx1 - lx0);
+      const d = Math.max(0.18, lz1 - lz0);
+      const mx = (lx0 + lx1) * 0.5;
+      const mz = (lz0 + lz1) * 0.5;
+      brickGeos.push(placeLocal(boxGeo(w, 0.68, d, mx, py + 0.34, mz)));
+      wallGeos.push(placeLocal(boxGeo(w, h - 0.68, d, mx, py + 0.68 + (h - 0.68) * 0.5, mz)));
+    };
+
+    // Granite plinth under cabin & veranda (localZ in [-2.85..+4.15], localX in [-3.15..+3.15])
+    graniteGeos.push(placeLocal(boxGeo(6.4, 0.56, 7.0, 0, py + 0.16, 0.65)));
+    // Interior timber floor + front wooden veranda deck
+    interiorFloorGeos.push(
+      placeLocal(boxGeo(5.6, 0.04, 4.8, 0, cFloorY - 0.015, 0)),
+      placeLocal(boxGeo(5.6, 0.04, 1.5, 0, cFloorY - 0.015, 3.15)),
+    );
+    // 3 Granite approach steps at front (lz in [+3.95..+5.15], lx in [-1.12..+1.12])
+    for (let s = 0; s < 3; s++) {
+      const stepH = (s + 1) * 0.15;
+      const stepLz = 4.95 - s * 0.4;
+      graniteGeos.push(placeLocal(boxGeo(2.24, stepH, 0.42, 0, py + stepH * 0.5, stepLz)));
     }
-    addWallSegment(x0 - 0.14, x1 + 0.14, 21.06, 21.34, 3.0);
-    addWallSegment(x0 - 0.14, cx - 0.75, 25.26, 25.54, 3.0);
-    addWallSegment(cx + 0.75, x1 + 0.14, 25.26, 25.54, 3.0);
-    addDoorLintel(cx - 0.75, cx + 0.75, 25.26, 25.54, 3.0, 2.35);
+    // Step cheeks
+    graniteGeos.push(
+      placeLocal(boxGeo(0.18, 0.52, 1.24, -1.21, py + 0.26, 4.55)),
+      placeLocal(boxGeo(0.18, 0.52, 1.24, 1.21, py + 0.26, 4.55)),
+    );
 
-    // Interior wall-floor dark timber baseboard trim for crisp floor joint
-    timberDarkGeos.push(boxGeo(4.65, 0.08, 0.06, cx, floorY + 0.04, 21.37));
-    timberDarkGeos.push(boxGeo(1.05, 0.62, 0.48, cx, floorY + 0.31, 21.85));
-    bronzeGeos.push(new THREE.SphereGeometry(0.1, 8, 6).toNonIndexed().translate(cx + 0.28, floorY + 0.68, 21.85));
-    cushionGeos.push(new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed().translate(cx, floorY + 0.04, 23.3));
-    group.add(createRoomPlaque(soloNames[idx], 1.1, 0.34, cx, baseY + 2.66, 25.6, 0, materials, disposables));
+    // Cabin walls (trimmed cleanly at corners) + 1.6m front doorway
+    addLocalWall(-2.94, 2.94, -2.68, -2.4, 3.0);
+    addLocalWall(-2.94, -2.66, -2.4, 2.4, 3.0);
+    addLocalWall(2.66, 2.94, -2.4, 2.4, 3.0);
+    addLocalWall(-2.94, -0.8, 2.4, 2.68, 3.0);
+    addLocalWall(0.8, 2.94, 2.4, 2.68, 3.0);
+    // Doorway lintel & timber jambs
+    wallGeos.push(placeLocal(boxGeo(1.6, 0.62, 0.28, 0, py + 2.69, 2.54)));
+    timberDarkGeos.push(
+      placeLocal(boxGeo(1.76, 0.14, 0.34, 0, py + 2.38, 2.54)),
+      placeLocal(boxGeo(0.1, 2.36, 0.34, -0.78, py + 1.18, 2.54)),
+      placeLocal(boxGeo(0.1, 2.36, 0.34, 0.78, py + 1.18, 2.54)),
+    );
+    graniteGeos.push(placeLocal(boxGeo(1.52, 0.04, 0.32, 0, cFloorY + 0.012, 2.54)));
+
+    // Veranda columns, eaves lintel, & low timber balustrade
+    for (const px of [-2.68, -1.16, 1.16, 2.68]) {
+      postBucket.push(
+        placeLocal(new THREE.CylinderGeometry(0.1, 0.115, 2.52, 8).toNonIndexed().translate(px, cFloorY + 1.26, 3.86)),
+      );
+      graniteGeos.push(placeLocal(boxGeo(0.28, 0.08, 0.28, px, cFloorY + 0.04, 3.86)));
+    }
+    postBucket.push(
+      placeLocal(boxGeo(5.6, 0.18, 0.18, 0, py + 2.96, 3.86)),
+      placeLocal(boxGeo(0.16, 0.16, 1.32, -2.68, py + 2.96, 3.2)),
+      placeLocal(boxGeo(0.16, 0.16, 1.32, 2.68, py + 2.96, 3.2)),
+    );
+    timberDarkGeos.push(
+      placeLocal(boxGeo(1.44, 0.1, 0.1, -1.92, cFloorY + 0.72, 3.86)),
+      placeLocal(boxGeo(1.44, 0.1, 0.1, 1.92, cFloorY + 0.72, 3.86)),
+      placeLocal(boxGeo(1.44, 0.26, 0.06, -1.92, cFloorY + 0.22, 3.86)),
+      placeLocal(boxGeo(1.44, 0.26, 0.06, 1.92, cFloorY + 0.22, 3.86)),
+    );
+
+    // Sealed interior coffered ceiling + baseboard + zen desk + bronze bowl + cushion
+    timberDarkGeos.push(
+      placeLocal(boxGeo(5.52, 0.08, 4.72, 0, py + 2.94, 0)),
+      placeLocal(boxGeo(5.32, 0.12, 0.14, 0, py + 2.86, 0)),
+      placeLocal(boxGeo(5.2, 0.08, 0.06, 0, cFloorY + 0.04, -2.37)),
+      placeLocal(boxGeo(1.18, 0.62, 0.48, 0, cFloorY + 0.31, -1.85)),
+    );
+    bronzeGeos.push(
+      placeLocal(new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(0.28, cFloorY + 0.69, -1.85)),
+    );
+    cushionGeos.push(
+      placeLocal(new THREE.CylinderGeometry(0.34, 0.37, 0.08, 12).toNonIndexed().translate(0, cFloorY + 0.04, -0.35)),
+    );
+
+    // Overhanging curved cottage roof spanning both cabin & front veranda
+    const cRoof = createCurvedXieshanRoof({
+      style: seed.roofStyle,
+      spanWidth: 7.4,
+      spanDepth: 7.9,
+      eaveY: py + 3.04,
+      ridgeY: py + 4.46,
+      feiyanLift: 0.26,
+      juzheSag: 0.2,
+      withChiwen: true,
+      chiwenScale: 0.56,
+    });
+    for (const g of [cRoof.tileGeo, cRoof.soffitGeo, cRoof.ridgeGeo, cRoof.goldGeo, cRoof.gableGeo]) {
+      g?.translate(0, 0, 0.6);
+      g?.rotateY(rotRad);
+      g?.translate(cx, 0, cz);
+    }
+    tileGeos.push(cRoof.tileGeo);
+    timberDarkGeos.push(cRoof.soffitGeo);
+    ridgeGeos.push(cRoof.ridgeGeo);
+    goldGeos.push(cRoof.goldGeo);
+    if (cRoof.gableGeo) wallGeos.push(cRoof.gableGeo);
+
+    const [plx, plz] = localToWorldXZ(0, 3.96, seed.centerXZ, seed.rotYDeg);
+    group.add(
+      createRoomPlaque(
+        seed.plaqueTitle,
+        1.28,
+        0.38,
+        plx,
+        py + 2.74,
+        plz,
+        rotRad,
+        materials,
+        disposables,
+      ),
+    );
+    lightAnchors.push({
+      worldPos: [cx, cFloorY + 2.35, cz],
+      color: 0xffdfb4,
+      intensity: 1.35,
+      distance: 11,
+      decay: 1.45,
+    });
   }
 
-  for (let i = 0; i < 5; i++) {
-    const x0 = 44.0 + i * 5.0;
-    const x1 = x0 + 5.0;
-    const cx = (x0 + x1) * 0.5;
-    // Partition walls trimmed cleanly between corridor front wall (28.14) and outer south wall (32.02)
-    if (i > 0) {
-      addWallSegment(x0 - 0.14, x0 + 0.14, 28.14, 32.02, 3.0);
+  // 5. Winding Bluestone Forest Footpaths connecting courtyard gates to all 10 cottages
+  for (const poly of V80_FOREST_FOOTPATH_POLYLINES) {
+    for (let s = 0; s < poly.length - 1; s++) {
+      const a = poly[s];
+      const b = poly[s + 1];
+      const dx = b[0] - a[0];
+      const dz = b[2] - a[2];
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.05) continue;
+      const yaw = Math.atan2(dx, dz);
+      const subCount = Math.max(2, Math.ceil(segLen / 1.4));
+      const subLen = segLen / subCount;
+      for (let k = 0; k < subCount; k++) {
+        const t = (k + 0.5) / subCount;
+        const px = a[0] + dx * t;
+        const pz = a[2] + dz * t;
+        const py = a[1] + (b[1] - a[1]) * t;
+        // Walkable bluestone paver slab + subtle granite edging curbs
+        bluestonePathGeos.push(boxGeo(2.05, 0.14, subLen + 0.12, 0, 0, 0, yaw).translate(px, py - 0.04, pz));
+        graniteGeos.push(
+          boxGeo(0.16, 0.16, subLen + 0.08, -1.06, 0, 0)
+            .rotateY(yaw)
+            .translate(px, py - 0.03, pz),
+          boxGeo(0.16, 0.16, subLen + 0.08, 1.06, 0, 0)
+            .rotateY(yaw)
+            .translate(px, py - 0.03, pz),
+        );
+      }
     }
-    if (i === 4) {
-      addWallSegment(x1 - 0.14, x1 + 0.14, 28.14, 32.02, 3.0);
-    }
-    addWallSegment(x0 - 0.14, cx - 0.75, 27.86, 28.14, 3.0);
-    addWallSegment(cx + 0.75, x1 + 0.14, 27.86, 28.14, 3.0);
-    addDoorLintel(cx - 0.75, cx + 0.75, 27.86, 28.14, 3.0, 2.35);
-
-    timberDarkGeos.push(boxGeo(4.65, 0.08, 0.06, cx, floorY + 0.04, 31.99));
-    timberDarkGeos.push(boxGeo(1.05, 0.62, 0.48, cx, floorY + 0.31, 31.4));
-    bronzeGeos.push(new THREE.SphereGeometry(0.1, 8, 6).toNonIndexed().translate(cx - 0.28, floorY + 0.68, 31.4));
-    cushionGeos.push(new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed().translate(cx, floorY + 0.04, 29.8));
-    group.add(createRoomPlaque(soloNames[5 + i], 1.1, 0.34, cx, baseY + 2.66, 27.8, Math.PI, materials, disposables));
   }
 
-  const southWingRoof = createCurvedXieshanRoof({
-    style: "xuanshan",
-    spanWidth: 31.6,
-    spanDepth: 12.6,
-    eaveY: baseY + 3.05,
-    ridgeY: baseY + 4.8,
-    feiyanLift: 0.28,
-    juzheSag: 0.24,
-    withChiwen: true,
-    chiwenScale: 0.68,
-  });
-  for (const g of [southWingRoof.tileGeo, southWingRoof.soffitGeo, southWingRoof.ridgeGeo, southWingRoof.goldGeo, southWingRoof.gableGeo]) {
-    g?.translate(56.0, 0, 26.7);
-  }
-  tileGeos.push(southWingRoof.tileGeo);
-  timberDarkGeos.push(southWingRoof.soffitGeo);
-  ridgeGeos.push(southWingRoof.ridgeGeo);
-  goldGeos.push(southWingRoof.goldGeo);
-  if (southWingRoof.gableGeo) wallGeos.push(southWingRoof.gableGeo);
-
-  // 5. Courtyard Zen Rockery & Bamboo Planter Islands (realistic segmented bamboo stalks & rockery, zero sphere blobs)
+  // 6. Courtyard Zen Rockery & Bamboo Planter Islands
   for (const [ix, iz] of [
-    [47.0, 4.4],
-    [47.0, 17.6],
-    [54.5, 4.4],
-    [54.5, 17.6],
+    [46.8, 4.4],
+    [45.2, 17.6],
+    [54.4, 4.4],
+    [54.4, 17.6],
   ]) {
     graniteGeos.push(
-      boxGeo(2.2, 0.34, 2.2, ix, baseY + 0.17, iz),
-      // Layered Taihu zen stone inside planter bed
-      new THREE.DodecahedronGeometry(0.42, 0).toNonIndexed().scale(1.15, 0.85, 0.92).translate(ix - 0.32, baseY + 0.56, iz + 0.18),
-      new THREE.DodecahedronGeometry(0.28, 0).toNonIndexed().scale(0.95, 1.35, 0.88).translate(ix + 0.26, baseY + 0.62, iz - 0.22),
+      boxGeo(2.1, 0.34, 2.1, ix, baseY + 0.17, iz),
+      new THREE.DodecahedronGeometry(0.4, 0).toNonIndexed().scale(1.15, 0.85, 0.92).translate(ix - 0.3, baseY + 0.56, iz + 0.18),
+      new THREE.DodecahedronGeometry(0.28, 0).toNonIndexed().scale(0.95, 1.35, 0.88).translate(ix + 0.24, baseY + 0.62, iz - 0.2),
     );
     const stalkOffsets: Array<[number, number, number, number]> = [
-      [-0.45, -0.35, 2.55, 0.04],
-      [-0.15, 0.42, 2.95, -0.03],
-      [0.36, -0.24, 2.75, 0.05],
-      [0.48, 0.32, 2.35, -0.04],
-      [0.05, 0.04, 3.15, 0.02],
+      [-0.42, -0.32, 2.55, 0.04],
+      [-0.14, 0.38, 2.95, -0.03],
+      [0.34, -0.22, 2.75, 0.05],
+      [0.44, 0.3, 2.35, -0.04],
+      [0.04, 0.04, 3.15, 0.02],
     ];
     for (const [ox, oz, h, lean] of stalkOffsets) {
       const stalk = new THREE.CylinderGeometry(0.028, 0.04, h, 7).toNonIndexed();
       stalk.rotateZ(lean);
       stalk.translate(ix + ox, baseY + 0.32 + h * 0.5, iz + oz);
       greenGeos.push(stalk);
-      // Crisp foliage spray crown planes (crossed diamond sprigs)
       for (const lv of [0.68, 0.84, 0.97]) {
         const ly = baseY + 0.32 + h * lv;
         const leafSpray = boxGeo(0.55, 0.03, 0.26, 0, 0, 0, lv * 2.1);
@@ -1052,6 +1519,7 @@ export function buildV80MeditationCompound(
   };
 
   commit(graniteGeos, materials.base.granite, "m28-granite-plinth-and-curbs", true);
+  commit(bluestonePathGeos, materials.base.bluestone, "m28-forest-bluestone-paths", true);
   commit(interiorFloorGeos, materials.base.interiorFloor, "m28-interior-floors", true);
   commit(brickGeos, materials.base.brickBase, "m28-brick-bases");
   commit(wallGeos, materials.base.plasterOchre, "m28-ochre-walls");

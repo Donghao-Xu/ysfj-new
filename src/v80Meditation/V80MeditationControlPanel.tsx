@@ -35,7 +35,9 @@ export function V80MeditationControlPanel({
 }: Props) {
   const isCollective = room.audioMode === "collective";
   const availableCount = manifest?.availableCount ?? 0;
-  const totalSlots = manifest?.totalSlots ?? 4;
+  const totalSlots = manifest?.totalSlots ?? 18;
+  const meditationReady =
+    manifest?.tracks.filter((t) => t.category === "meditation" && t.available).length ?? 0;
   const freeSoloRooms = Math.max(0, 10 - occupiedSoloRoomsCount);
 
   return (
@@ -69,13 +71,13 @@ export function V80MeditationControlPanel({
 
       {/* Honest audio asset manifest status */}
       <div className="mt-2 border border-[#c9a86a]/20 bg-[#1b1611] px-2 py-1.5 text-[10px]">
-        {availableCount > 0 ? (
+        {meditationReady > 0 ? (
           <div className="text-[#bfe0ab]">
-            实录音频就绪 {availableCount}/{totalSlots}（目录：{manifest?.directory}）
+            实录禅音就绪（全寺 {availableCount}/{totalSlots} 槽位 · 目录：{manifest?.directory}）
           </div>
         ) : (
           <div className="text-[#dfbe86]">
-            未检测到外部实录音频文件（{manifest?.directory ?? "public/audio/v80"}），当前为实时声学预览（非实录）
+            未接入真实录音（{manifest?.directory ?? "public/audio/v80"} 暂无实录文件），已保持静默；可先接入外部实录 URL。
           </div>
         )}
       </div>
@@ -131,8 +133,8 @@ export function V80MeditationControlPanel({
                   id === "silent"
                     ? ""
                     : slot?.available
-                      ? "（实录就绪）"
-                      : "（实时声学预览）";
+                      ? "（已接入真实录音）"
+                      : "（需要用户提供录音 · 静默）";
                 return (
                   <option key={id} value={id}>
                     {V80_AUDIO_TRACK_LABELS[id]}
@@ -257,7 +259,9 @@ export function V80MeditationControlPanel({
                 ? "已挂载外部实录音轨地址，按房间独立音量播控。"
                 : audioState.activeSourceMode === "recorded"
                   ? "已解码本地实录音频文件（public/audio/v80）。"
-                  : "当前采用实时声学预览（非实录），可随时放入实录文件替换。"}
+                  : audioState.activeSourceMode === "silent"
+                    ? "当前设为静默调息模式。"
+                    : "当前未挂载对应真实录音文件，已保持静默（严格不使用合成音）。"}
             </p>
           )}
         </div>

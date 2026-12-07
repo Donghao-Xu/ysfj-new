@@ -5,6 +5,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocket, WebSocketServer } from "ws";
+import { V80_AUDIO_SLOT_REGISTRY } from "./src/v80Audio/v80AudioRegistry.ts";
+import {
+  V80_ALL_SEASONS,
+  V80_ALL_WEATHERS,
+  createDefaultV80EnvironmentState,
+  mapWmoWeatherCodeToV80,
+  type V80EnvironmentState,
+  type V80SeasonKind,
+  type V80WeatherKind,
+} from "./src/v80Environment/v80EnvironmentTypes.ts";
 
 export type ServerPosture = "idle" | "walk" | "bow" | "meditate";
 export type ServerAvatarPreset =
@@ -74,6 +84,7 @@ export interface V80ServerOptions {
   host?: string;
   useViteDev?: boolean;
   wishStorePath?: string;
+  envStorePath?: string;
 }
 
 interface StoredWishRecord {
@@ -243,38 +254,12 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
     return released;
   };
 
-  const AUDIO_SLOT_SPECS = [
-    {
-      id: "singing-bowl",
-      label: "云山颂钵 · 古寺禅音",
-      baseNames: ["singing-bowl", "meditation-bowl"],
-      spec: "44.1/48kHz Stereo MP3/OGG/WAV (循环淡入淡出)",
-    },
-    {
-      id: "mountain-breeze",
-      label: "松风山泉 · 止观自然",
-      baseNames: ["mountain-breeze", "forest-stream"],
-      spec: "44.1/48kHz Stereo MP3/OGG/WAV (环境声景循环)",
-    },
-    {
-      id: "night-chant-drone",
-      label: "暮钟梵唱 · 沉心禅韵",
-      baseNames: ["night-chant", "evening-bell"],
-      spec: "44.1/48kHz Stereo MP3/OGG/WAV (低频持续氛围)",
-    },
-    {
-      id: "woodfish-hit",
-      label: "实木木鱼 · 真实敲击单音",
-      baseNames: ["woodfish-strike", "woodfish"],
-      spec: "44.1/48kHz Mono/Stereo MP3/OGG/WAV (短促敲击采样)",
-    },
-  ] as const;
   const AUDIO_EXTS = [".mp3", ".ogg", ".wav", ".m4a"] as const;
 
   const inspectAudioManifest = () => {
     const audioDir = path.resolve(__dirname, "public", "audio", "v80");
     let availableCount = 0;
-    const tracks = AUDIO_SLOT_SPECS.map((slot) => {
+    const tracks = V80_AUDIO_SLOT_REGISTRY.map((slot) => {
       let resolvedFile: string | null = null;
       if (fs.existsSync(audioDir)) {
         for (const base of slot.baseNames) {
@@ -291,24 +276,156 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
       if (resolvedFile) availableCount += 1;
       return {
         id: slot.id,
+        category: slot.category,
         label: slot.label,
         expectedFiles: slot.baseNames.map((b) => `${b}.mp3/.ogg/.wav`),
         resolvedUrl: resolvedFile ? `/audio/v80/${resolvedFile}` : null,
         available: resolvedFile !== null,
+        loop: slot.loop,
         spec: slot.spec,
+        licenseRequirement: slot.licenseRequirement,
+        statusLabel: resolvedFile ? ("已接入真实录音" as const) : ("需要用户提供录音" as const),
       };
     });
     return {
       ok: true,
       directory: "public/audio/v80",
       availableCount,
-      totalSlots: AUDIO_SLOT_SPECS.length,
+      totalSlots: V80_AUDIO_SLOT_REGISTRY.length,
       tracks,
       timestamp: Date.now(),
     };
   };
 
   let broadcastAllRef: (payload: unknown) => void = () => {};
+
+  const envStoreFile = options.envStorePath
+    ? path.resolve(options.envStorePath)
+    : path.resolve(__dirname, ".v80-data", "environment.json");
+
+  const loadEnvironmentFromDisk = (): V80EnvironmentState => {
+    const fallback = createDefaultV80EnvironmentState();
+    try {
+      if (!fs.existsSync(envStoreFile)) return fallback;
+      const raw = fs.readFileSync(envStoreFile, "utf8");
+      const parsed = JSON.parse(raw) as Partial<V80EnvironmentState>;
+      if (!parsed || typeof parsed !== "object") return fallback;
+      const loc = parsed.location;
+      return {
+        ...fallback,
+        location:
+          loc && typeof loc === "object"
+            ? {
+                configured: Boolean(loc.configured),
+                locationName:
+                  typeof loc.locationName === "string" && loc.locationName.trim()
+                    ? loc.locationName.trim().slice(0, 80)
+                    : fallback.location.locationName,
+                latitude: clampFinite(loc.latitude, -66, 66, fallback.location.latitude),
+                longitude: clampFinite(loc.longitude, -180, 180, fallback.location.longitude),
+                timezone:
+                  typeof loc.timezone === "string" && loc.timezone.trim()
+                    ? loc.timezone.trim().slice(0, 64)
+                    : fallback.location.timezone,
+                weatherProvider:
+                  loc.weatherProvider === "open-meteo" ? "open-meteo" : "unconfigured",
+              }
+            : fallback.location,
+      };
+    } catch {
+      return fallback;
+    }
+  };
+
+  let envState: V80EnvironmentState = loadEnvironmentFromDisk();
+
+  const persistEnvironmentLocation = () => {
+    try {
+      fs.mkdirSync(path.dirname(envStoreFile), { recursive: true });
+      const tmp = `${envStoreFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ location: envState.location }, null, 2), "utf8");
+      fs.renameSync(tmp, envStoreFile);
+    } catch {
+      // ignore read-only disk failure
+    }
+  };
+
+  const getPublicEnvSnapshot = (): V80EnvironmentState => ({
+    ...envState,
+    serverNowMs: Date.now(),
+    location: { ...envState.location },
+  });
+
+  const syncWeatherFromProvider = async (): Promise<void> => {
+    if (!envState.location.configured || envState.location.weatherProvider !== "open-meteo") {
+      return;
+    }
+    try {
+      const url = new URL("https://api.open-meteo.com/v1/forecast");
+      url.searchParams.set("latitude", String(envState.location.latitude));
+      url.searchParams.set("longitude", String(envState.location.longitude));
+      url.searchParams.set("current", "weather_code,temperature_2m");
+      url.searchParams.set("timezone", envState.location.timezone || "Asia/Shanghai");
+      const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(5000) });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const data = (await resp.json()) as {
+        current?: { weather_code?: number; temperature_2m?: number };
+      };
+      const code = data?.current?.weather_code;
+      const temp = data?.current?.temperature_2m;
+      if (typeof code !== "number" || !Number.isFinite(code)) {
+        throw new Error("missing weather_code");
+      }
+      const now = Date.now();
+      envState = {
+        ...envState,
+        weatherMode:
+          envState.weatherSyncStatus === "manual-preview"
+            ? envState.weatherMode
+            : mapWmoWeatherCodeToV80(code),
+        weatherSyncStatus:
+          envState.weatherSyncStatus === "manual-preview" ? "manual-preview" : "live",
+        lastWeatherSyncAt: now,
+        cachedTemperatureC: typeof temp === "number" && Number.isFinite(temp) ? temp : envState.cachedTemperatureC,
+        weatherError: null,
+        updatedAt: now,
+      };
+      broadcastAllRef({ type: "env:state", environment: getPublicEnvSnapshot() });
+    } catch {
+      const now = Date.now();
+      envState = {
+        ...envState,
+        weatherSyncStatus:
+          envState.weatherSyncStatus === "manual-preview"
+            ? "manual-preview"
+            : envState.lastWeatherSyncAt !== null
+              ? "cached"
+              : "unconfigured",
+        weatherError:
+          envState.lastWeatherSyncAt !== null
+            ? "实况气象请求失败，已回退至上次缓存实况"
+            : "实况气象请求失败，当前无缓存实况",
+        updatedAt: now,
+      };
+    }
+  };
+
+  if (envState.location.configured && envState.location.weatherProvider === "open-meteo") {
+    void syncWeatherFromProvider();
+  }
+
+  const weatherSyncTimer = setInterval(() => {
+    if (
+      envState.location.configured &&
+      envState.location.weatherProvider === "open-meteo" &&
+      envState.weatherSyncStatus !== "manual-preview"
+    ) {
+      void syncWeatherFromProvider();
+    }
+  }, 10 * 60_000);
+  weatherSyncTimer.unref();
 
   app.get("/api/v80/health", (_req, res) => {
     res.json({
@@ -318,8 +435,137 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
       activeVisitors: visitors.size,
       occupiedSoloRooms: getOccupiedSoloRoomIds().length,
       wishCount: storedWishes.length,
+      weatherSyncStatus: envState.weatherSyncStatus,
       timestamp: Date.now(),
     });
+  });
+
+  app.get("/api/v80/environment", (_req, res) => {
+    res.json({
+      ok: true,
+      environment: getPublicEnvSnapshot(),
+    });
+  });
+
+  app.post("/api/v80/environment", async (req, res) => {
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== "object") {
+      res.status(400).json({ ok: false, error: "请求体无效" });
+      return;
+    }
+
+    const now = Date.now();
+    if (body.resetRealtime === true) {
+      envState = {
+        ...envState,
+        timeMode: "realtime",
+        seasonMode: "auto",
+        weatherMode: "clear",
+        weatherSyncStatus: envState.location.configured ? "cached" : "unconfigured",
+        weatherError: null,
+        updatedAt: now,
+      };
+      if (envState.location.configured && envState.location.weatherProvider === "open-meteo") {
+        await syncWeatherFromProvider();
+      }
+      const snap = getPublicEnvSnapshot();
+      broadcastAllRef({ type: "env:state", environment: snap });
+      res.json({ ok: true, environment: snap });
+      return;
+    }
+
+    let nextLocation = { ...envState.location };
+    let locationUpdated = false;
+    if (body.location && typeof body.location === "object") {
+      const locRaw = body.location as Record<string, unknown>;
+      const tzCandidate =
+        typeof locRaw.timezone === "string" && locRaw.timezone.trim()
+          ? locRaw.timezone.trim().slice(0, 64)
+          : nextLocation.timezone;
+      let validTz = nextLocation.timezone;
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: tzCandidate });
+        validTz = tzCandidate;
+      } catch {
+        res.status(400).json({ ok: false, error: "时区格式无效，例如 Asia/Shanghai" });
+        return;
+      }
+      const nameClean =
+        typeof locRaw.locationName === "string"
+          ? locRaw.locationName.replace(/[<>&"'/\\]/g, "").trim().slice(0, 60)
+          : "";
+      const configured = Boolean(locRaw.configured);
+      nextLocation = {
+        configured,
+        locationName:
+          nameClean ||
+          (configured ? "自定义寺院参考地点" : createDefaultV80EnvironmentState().location.locationName),
+        latitude: clampFinite(locRaw.latitude, -66, 66, nextLocation.latitude),
+        longitude: clampFinite(locRaw.longitude, -180, 180, nextLocation.longitude),
+        timezone: validTz,
+        weatherProvider:
+          configured && locRaw.weatherProvider === "open-meteo" ? "open-meteo" : "unconfigured",
+      };
+      locationUpdated = true;
+    }
+
+    let timeMode = envState.timeMode;
+    if (body.timeMode === "realtime" || body.timeMode === "manual") {
+      timeMode = body.timeMode;
+    }
+
+    const manualMinutesOfDay =
+      typeof body.manualMinutesOfDay === "number"
+        ? Math.round(clampFinite(body.manualMinutesOfDay, 0, 1439, envState.manualMinutesOfDay))
+        : envState.manualMinutesOfDay;
+
+    let seasonMode = envState.seasonMode;
+    if (body.seasonMode === "auto") {
+      seasonMode = "auto";
+    } else if (
+      typeof body.seasonMode === "string" &&
+      (V80_ALL_SEASONS as readonly string[]).includes(body.seasonMode)
+    ) {
+      seasonMode = body.seasonMode as V80SeasonKind;
+    }
+
+    let weatherMode = envState.weatherMode;
+    let weatherSyncStatus = envState.weatherSyncStatus;
+    if (
+      typeof body.weatherMode === "string" &&
+      (V80_ALL_WEATHERS as readonly string[]).includes(body.weatherMode)
+    ) {
+      weatherMode = body.weatherMode as V80WeatherKind;
+      weatherSyncStatus = "manual-preview";
+    } else if (locationUpdated && !nextLocation.configured) {
+      weatherSyncStatus = "unconfigured";
+    }
+
+    envState = {
+      ...envState,
+      location: nextLocation,
+      timeMode,
+      manualMinutesOfDay,
+      seasonMode,
+      weatherMode,
+      weatherSyncStatus,
+      updatedAt: now,
+    };
+
+    if (locationUpdated) {
+      persistEnvironmentLocation();
+      if (
+        envState.location.configured &&
+        envState.location.weatherProvider === "open-meteo" &&
+        envState.weatherSyncStatus !== "manual-preview"
+      ) {
+        await syncWeatherFromProvider();
+      }
+    }
+
+    const snap = getPublicEnvSnapshot();
+    broadcastAllRef({ type: "env:state", environment: snap });
+    res.json({ ok: true, environment: snap });
   });
 
   app.get("/api/v80/solo-rooms", (_req, res) => {
@@ -544,6 +790,7 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
         selfId: id,
         visitors: existingVisitors,
         occupiedRoomIds: getOccupiedSoloRoomIds(),
+        environment: getPublicEnvSnapshot(),
       }),
     );
     broadcastExcept(id, { type: "join", visitor: initialState });
@@ -575,6 +822,33 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
       if (msgType === "ping") {
         const cur = visitors.get(id);
         if (cur) cur.state.updatedAt = Date.now();
+        return;
+      }
+
+      if (msgType === "bell:strike") {
+        const tNow = Date.now();
+        const elapsed = tNow - envState.bellLastStruckAt;
+        if (elapsed < envState.bellCooldownMs) {
+          ws.send(
+            JSON.stringify({
+              type: "bell:rejected",
+              waitMs: envState.bellCooldownMs - elapsed,
+              message: "钟声余韵未歇，请稍候再撞",
+            }),
+          );
+          return;
+        }
+        envState = {
+          ...envState,
+          bellLastStruckAt: tNow,
+          updatedAt: tNow,
+        };
+        broadcastAll({
+          type: "bell:struck",
+          actorId: id,
+          bellPos: [9.2, 0.36, 36.5],
+          struckAt: tNow,
+        });
         return;
       }
 
@@ -677,7 +951,7 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
               message: "静修中，暂不可进入",
             }),
           );
-          requestedRoomId = "#28-south-corridor";
+          requestedRoomId = "#28-courtyard";
         }
       } else if (prev.roomId && SOLO_ROOM_IDS.has(prev.roomId)) {
         const prevLock = soloLocks.get(prev.roomId);
@@ -694,7 +968,7 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
       // Whitelist spatial pose fields strictly; any extra social/text fields are never retained
       const next: ServerVisitorState = {
         id,
-        x: clampFinite(parsed.x, -95, 95, prev.x),
+        x: clampFinite(parsed.x, -95, 140, prev.x),
         y: clampFinite(parsed.y, -4, 64, prev.y),
         z: clampFinite(parsed.z, -245, 96, prev.z),
         yawDeg: clampFinite(parsed.yawDeg, -3600, 3600, prev.yawDeg),
@@ -731,6 +1005,7 @@ export async function createV80PresenceServer(options: V80ServerOptions = {}): P
 
   const close = async () => {
     clearInterval(staleSweepTimer);
+    clearInterval(weatherSyncTimer);
     for (const client of wss.clients) {
       try {
         client.terminate();

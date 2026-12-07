@@ -13,6 +13,7 @@ export type V80CloudAtmosphereMode = "daylight" | "sunrise" | "sunset";
 export function buildV80CloudRetreatEnhancer(materials: V74MaterialPool): {
   group: THREE.Group;
   setAtmosphereMode: (mode: V80CloudAtmosphereMode) => void;
+  setTintHex: (tintHex: number) => void;
   setCloudSeaDense: (dense: boolean) => void;
   update: (elapsedSec: number) => void;
   dispose: () => void;
@@ -127,6 +128,9 @@ export function buildV80CloudRetreatEnhancer(materials: V74MaterialPool): {
       } else {
         wispMat.color.setHex(0xf4f7fb);
       }
+    },
+    setTintHex: (tintHex) => {
+      wispMat.color.setHex(tintHex);
     },
     setCloudSeaDense: (dense) => {
       denseMultiplier = dense ? 1.55 : 1.0;
