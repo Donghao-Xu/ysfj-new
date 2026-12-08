@@ -9,6 +9,7 @@ import {
   buildSlopedRampDeckAndCurbs,
   buildUnifiedStairFlight,
 } from "@/v74Temple/v74StairBuilder";
+import { injectV74SnowOnBeforeCompile } from "@/v74Temple/v74SnowShader";
 
 function applyPlanarUVs(geo: THREE.BufferGeometry, tileMeters = 1.6): THREE.BufferGeometry {
   const nonIdx = geo.index ? geo.toNonIndexed() : geo;
@@ -390,15 +391,22 @@ export function buildV74RoadNetwork(
 
     if (r.id === "R02") {
       imperialGeos.push(
-        buildContinuousRibbonGeometry(r.waypoints, r.width, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 74.0], [0, 0, 53.5]], r.width, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 53.5], [0, 0, 51.5]], 5.2, Y_TIER_IMPERIAL),
+      );
+      flagstoneGeos.push(
+        buildContinuousRibbonGeometry([[-7.4, 0, 51.5], [-7.4, 0, 56.5]], 3.0, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[7.4, 0, 51.5], [7.4, 0, 56.5]], 3.0, Y_TIER_FLAGSTONE),
       );
       continue;
     }
 
     if (r.id === "R04") {
-      // Exact abutting joints matching #01 south (Z=51.7) & north (Z=40.3) stairs -> zero Z-fighting
+      // Exact abutting joints matching #01 south (Z=51.5) & north (Z=40.5) stairs -> zero Z-fighting
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 40.3], [0, 0, 39.0]], r.width, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[0, 0, 40.5], [0, 0, 39.0]], 5.2, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-7.4, 0, 40.5], [-7.4, 0, 39.6]], 3.0, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[7.4, 0, 40.5], [7.4, 0, 39.6]], 3.0, Y_TIER_FLAGSTONE),
       );
       continue;
     }
@@ -460,7 +468,7 @@ export function buildV74RoadNetwork(
     if (r.id === "R06-LoopW") {
       bluestoneNSGeos.push(
         buildContinuousRibbonGeometry(
-          [[-5.5, 0, 37.6], [-5.5, 0, 40.6], [-12.9, 0, 40.6], [-12.9, 0, 37.6]],
+          [[-5.5, 0, 37.6], [-5.5, 0, 39.6], [-12.9, 0, 39.6], [-12.9, 0, 37.6]],
           r.width,
           Y_TIER_BLUESTONE_NS,
         ),
@@ -470,7 +478,7 @@ export function buildV74RoadNetwork(
     if (r.id === "R06-LoopE") {
       bluestoneNSGeos.push(
         buildContinuousRibbonGeometry(
-          [[5.5, 0, 37.6], [5.5, 0, 40.6], [12.9, 0, 40.6], [12.9, 0, 37.6]],
+          [[5.5, 0, 37.6], [5.5, 0, 39.6], [12.9, 0, 39.6], [12.9, 0, 37.6]],
           r.width,
           Y_TIER_BLUESTONE_NS,
         ),
@@ -576,12 +584,11 @@ export function buildV74RoadNetwork(
     if (r.id === "R23-MEDITATION") {
       flagstoneGeos.push(
         buildContinuousRibbonGeometry([[34.5, 0, 12.0], [37.8, 0, 12.0]], 2.8, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[39.8, 0.6, 12.0], [40.15, 0.6, 12.0]], 2.8, 0.0),
       );
       const r23Built = buildUnifiedStairFlight({
         id: "R23-MEDITATION-stairs",
         label: "东禅门至静修院石阶",
-        start: [37.8, 0.0, 12.0],
+        start: [37.8, Y_TIER_FLAGSTONE, 12.0],
         end: [39.8, 0.6, 12.0],
         width: 2.8,
         stepCount: 4,
@@ -646,19 +653,28 @@ export function buildV74RoadNetwork(
     );
   }
 
-  const makeRoadMat = (src: THREE.MeshStandardMaterial) => {
+  const makeRoadMat = (
+    src: THREE.MeshStandardMaterial,
+    snowTag: string,
+    maxCover = 0.9,
+  ) => {
     const m = src.clone();
     m.polygonOffset = true;
     m.polygonOffsetFactor = -1;
     m.polygonOffsetUnits = -1;
+    injectV74SnowOnBeforeCompile(m, {
+      tag: snowTag,
+      checkShelter: true,
+      maxCover,
+    });
     ownedMaterials.push(m);
     return m;
   };
 
-  const roadImperialMat = makeRoadMat(materials.base.walkwayStone);
-  const roadFlagstoneMat = makeRoadMat(materials.base.walkwayStone);
-  const roadBluestoneMat = makeRoadMat(materials.base.bluestone);
-  const roadEarthMat = makeRoadMat(materials.earthTrail);
+  const roadImperialMat = makeRoadMat(materials.base.walkwayStone, "road-imperial", 0.88);
+  const roadFlagstoneMat = makeRoadMat(materials.base.walkwayStone, "road-flagstone", 0.9);
+  const roadBluestoneMat = makeRoadMat(materials.base.bluestone, "road-bluestone", 0.9);
+  const roadEarthMat = makeRoadMat(materials.earthTrail, "road-earth", 0.92);
 
   const commitBucket = (
     geos: THREE.BufferGeometry[],

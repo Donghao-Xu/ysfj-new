@@ -14,10 +14,14 @@ import {
 import { buildV74RoadNetwork } from "@/v74Temple/v74RoadBuilder";
 import { buildV74TerrainAndNature } from "@/v74Temple/v74TerrainBuilder";
 import { V74_WIND_UNIFORMS } from "@/v74Temple/v74TreePrototypes";
+import { V74_SNOW_UNIFORMS } from "@/v74Temple/v74SnowShader";
 import { buildV80CloudRetreatEnhancer } from "@/v80CloudRetreat/v80CloudRetreatEnhancer";
 import {
   createDefaultV80EnvironmentState,
+  getWeatherRainIntensity,
+  getWeatherSnowIntensity,
   getWeatherWindStrength,
+  isSnowWeather,
   type V80EnvironmentState,
 } from "@/v80Environment/v80EnvironmentTypes";
 import {
@@ -435,16 +439,16 @@ export function buildV74TempleScene({
     const goldParts: THREE.BufferGeometry[] = [];
     const greenParts: THREE.BufferGeometry[] = [];
 
-    // Twin octagonal Sutra Pillars (石刻经幢) in forecourt at [±6.2, 0, 39.6] clear of enlarged #01 north stairs
-    for (const sx of [-6.2, 6.2] as const) {
+    // Twin octagonal Sutra Pillars (石刻经幢) outside forecourt walkways at [±14.6, 0, 42.6] clear of #01 side stairs & R06 loops
+    for (const sx of [-14.6, 14.6] as const) {
       stoneParts.push(
-        new THREE.BoxGeometry(0.95, 0.24, 0.95).toNonIndexed().translate(sx, 0.12, 39.6),
-        new THREE.CylinderGeometry(0.32, 0.38, 0.34, 8).toNonIndexed().translate(sx, 0.41, 39.6),
-        new THREE.CylinderGeometry(0.24, 0.27, 1.55, 8).toNonIndexed().translate(sx, 1.35, 39.6),
-        new THREE.ConeGeometry(0.46, 0.36, 8).toNonIndexed().translate(sx, 2.3, 39.6),
+        new THREE.BoxGeometry(0.95, 0.24, 0.95).toNonIndexed().translate(sx, 0.12, 42.6),
+        new THREE.CylinderGeometry(0.32, 0.38, 0.34, 8).toNonIndexed().translate(sx, 0.41, 42.6),
+        new THREE.CylinderGeometry(0.24, 0.27, 1.55, 8).toNonIndexed().translate(sx, 1.35, 42.6),
+        new THREE.ConeGeometry(0.46, 0.36, 8).toNonIndexed().translate(sx, 2.3, 42.6),
       );
       goldParts.push(
-        new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(sx, 2.55, 39.6),
+        new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(sx, 2.55, 42.6),
       );
     }
 
@@ -536,8 +540,8 @@ export function buildV74TempleScene({
     { mat: materials.earthTrail, baseColor: materials.earthTrail.color.clone(), baseRough: materials.earthTrail.roughness, baseEnv: materials.earthTrail.envMapIntensity ?? 0.65, snowMul: 0.52, wetDarken: 0.26 },
   ];
 
-  const applySurfaceWeatherTint = (wetness: number, snowCover: number) => {
-    const sig = `${wetness.toFixed(2)}|${snowCover.toFixed(2)}`;
+  const applySurfaceWeatherTint = (wetness: number) => {
+    const sig = wetness.toFixed(2);
     if (sig === lastSurfaceStateSig) return;
     lastSurfaceStateSig = sig;
     for (const s of surfaceBaselines) {
@@ -545,13 +549,10 @@ export function buildV74TempleScene({
       if (wetness > 0.01) {
         workColor.lerp(wetTintColor, wetness * s.wetDarken);
       }
-      if (snowCover > 0.01) {
-        workColor.lerp(snowTintColor, snowCover * s.snowMul);
-      }
       s.mat.color.copy(workColor);
       s.mat.roughness = Math.max(
         0.16,
-        s.baseRough * (1 - wetness * 0.56) + snowCover * 0.08,
+        s.baseRough * (1 - wetness * 0.56),
       );
       s.mat.envMapIntensity = s.baseEnv + wetness * 0.68;
     }
@@ -561,6 +562,8 @@ export function buildV74TempleScene({
   const dampedCloudColor = new THREE.Color(0xf6f8fb);
   let dampedWetness = 0;
   let dampedSnowCover = 0;
+  let accumulatedSnowDepth = lastVisualParams.snowCoverFactor;
+  V74_SNOW_UNIFORMS.uSnowDepth.value = accumulatedSnowDepth;
 
   const applyLightingAndSeason = (lightningBoost: number, dtSec = 0, instant = false) => {
     const effectiveNowMs = Date.now() + serverTimeOffsetMs;
@@ -654,7 +657,7 @@ export function buildV74TempleScene({
       lastSeasonKey = seasonKey;
       terrain.setSeasonState(solar.season, dampedSnowCover);
     }
-    applySurfaceWeatherTint(dampedWetness, dampedSnowCover);
+    applySurfaceWeatherTint(dampedWetness);
     cloudRetreatEnhancer.setTintHex(currentCloudTintHex);
   };
 
@@ -731,6 +734,27 @@ export function buildV74TempleScene({
       lastEnvApplyElapsed = elapsedSec;
       applyLightingAndSeason(weatherRes.lightningBoost, envDt, false);
     }
+
+    // Time-integrated directional snow accumulation (rapid visible buildup during snow, gentle melt when clear/rain)
+    const snowIntensity = getWeatherSnowIntensity(envState.weatherMode);
+    if (isSnowWeather(envState.weatherMode)) {
+      const targetSnow = snowIntensity >= 0.9 ? 1.0 : snowIntensity >= 0.6 ? 0.74 : 0.48;
+      const accumRate = snowIntensity >= 0.9 ? 0.075 : snowIntensity >= 0.6 ? 0.055 : 0.038;
+      if (accumulatedSnowDepth < targetSnow) {
+        accumulatedSnowDepth = Math.min(targetSnow, accumulatedSnowDepth + accumRate * dtSec);
+      } else {
+        accumulatedSnowDepth = Math.max(targetSnow, accumulatedSnowDepth - 0.015 * dtSec);
+      }
+    } else {
+      const targetSnow = lastSolarSnapshot.season === "winter" ? 0.16 : 0.0;
+      const meltRate = 0.025 + getWeatherRainIntensity(envState.weatherMode) * 0.08;
+      if (accumulatedSnowDepth > targetSnow) {
+        accumulatedSnowDepth = Math.max(targetSnow, accumulatedSnowDepth - meltRate * dtSec);
+      } else if (accumulatedSnowDepth < targetSnow) {
+        accumulatedSnowDepth = Math.min(targetSnow, accumulatedSnowDepth + 0.02 * dtSec);
+      }
+    }
+    V74_SNOW_UNIFORMS.uSnowDepth.value = accumulatedSnowDepth;
 
     terrain.updateCloudShaderTime(elapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.update(elapsedSec);

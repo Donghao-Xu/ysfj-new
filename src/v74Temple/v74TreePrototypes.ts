@@ -1208,15 +1208,8 @@ export function createV74TreeLodSpecies(
         } else if (season === "winter") {
           r *= 0.9;
           g *= 0.92;
-          b = Math.min(1, b * 1.06);
+          b = Math.min(1, b * 1.04);
         }
-      }
-
-      if (quantizedSnow > 0.01) {
-        const frostMix = quantizedSnow * (seasonKind === "deciduous" ? 0.55 : 0.44);
-        r = r + (0.88 - r) * frostMix;
-        g = g + (0.91 - g) * frostMix;
-        b = b + (0.95 - b) * frostMix;
       }
 
       packedColors[i * 3] = Math.max(0, Math.min(1, r));

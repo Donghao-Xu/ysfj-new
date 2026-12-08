@@ -90,7 +90,7 @@ export async function testConnection(): Promise<{
       error instanceof Error &&
       error.message.includes("the client is offline")
     ) {
-      console.error("Please check your Firebase configuration.");
+      console.warn("Firestore client is offline; falling back to local state.");
       return { online: false, quotaExceeded: false };
     }
     // Permission denied on /test/connection confirms server connectivity

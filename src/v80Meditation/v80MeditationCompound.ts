@@ -233,87 +233,156 @@ export const V80_SOLO_COTTAGE_SEEDS: readonly V80SoloCottageSeed[] = [
 const COTTAGE_HALF_W = 2.8; // 5.6m interior width
 const COTTAGE_HALF_D = 2.4; // 4.8m interior depth => 26.88 m²
 
-function cottageApproachPt(seed: V80SoloCottageSeed, lz = 5.25): [number, number, number] {
-  const [wx, wz] = localToWorldXZ(0, lz, seed.centerXZ, seed.rotYDeg);
-  return [wx, seed.padY, wz];
+function distToSegXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
-// Winding bluestone woodland footpaths connecting #28-courtyard exits to all 10 cottages
-// Each waypoint is [x, y, z]
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 东麓林间散落静修区连续缓坡地形高程（兼容 10 座林间精舍平缓台基与庭院出入口过渡）
+ */
+export function getV80EasternWoodlandTerrainY(x: number, z: number, fallbackY: number): number {
+  if (x < 35.0 || x > 118.0 || z < -18.0 || z > 58.0) {
+    return fallbackY;
+  }
+
+  // Gentle east/south rising woodland contour (0.38m .. 0.86m)
+  let targetY =
+    0.42 +
+    Math.max(0, (x - 44.0) / 68.0) * 0.36 +
+    Math.max(0, (z - 22.0) / 36.0) * 0.1 +
+    Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.14;
+
+  // Flatten smoothly around each scattered solo cottage plinth
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
+    const dx = Math.max(0, Math.abs(lx) - 3.9);
+    const dz = Math.max(0, Math.max(-3.4 - lz, lz - 5.2));
+    const d = Math.hypot(dx, dz);
+    if (d < 3.4) {
+      const w = 1 - smoothstep01(0.0, 3.4, d);
+      targetY = targetY + (seed.padY - targetY) * w;
+    }
+  }
+
+  // Blend smoothly with #28 central compound plinth (0.44m under core, 0.60m at gates)
+  if (x >= 38.0 && x <= 74.2 && z >= -9.8 && z <= 22.2) {
+    const padMask =
+      smoothstep01(38.0, 39.8, x) *
+      (1 - smoothstep01(72.0, 74.2, x)) *
+      smoothstep01(-9.8, -8.2, z) *
+      (1 - smoothstep01(20.4, 22.2, z));
+    targetY = targetY + (0.44 - targetY) * padMask;
+  }
+
+  // Blend smoothly along perimeter of eastern woodland into surrounding mountain terrain
+  const edgeFade =
+    smoothstep01(36.0, 41.5, x) *
+    (1 - smoothstep01(108.0, 117.5, x)) *
+    smoothstep01(-16.5, -9.5, z) *
+    (1 - smoothstep01(49.5, 57.5, z));
+
+  return fallbackY + (targetY - fallbackY) * edgeFade;
+}
+
+function cottageApproachPt(seed: V80SoloCottageSeed, lz = 5.95): [number, number, number] {
+  const [wx, wz] = localToWorldXZ(0, lz, seed.centerXZ, seed.rotYDeg);
+  return [wx, Number((seed.padY + 0.02).toFixed(3)), wz];
+}
+
+function woodlandWaypoint(x: number, z: number): [number, number, number] {
+  return [x, Number((getV80EasternWoodlandTerrainY(x, z, 0.52) + 0.045).toFixed(3)), z];
+}
+
+// Interconnected closed-loop bluestone woodland footpath network (zero dead-ends, shared exact junction vertices)
+// Links #28 South-West Gate [49.6, 20.4], South-East Gate [64.6, 20.4], East Gate [72.0, 2.4] and all 10 cottages
 export const V80_FOREST_FOOTPATH_POLYLINES: readonly (readonly [number, number, number][])[] = [
-  // South-West Courtyard Gate [49.6, 20.4] -> Cottage 01
+  // 1. South Courtyard Gates Loop (SW Gate -> Cottage 01 -> Cottage 03 -> SE Gate)
   [
     [49.6, 0.58, 19.6],
-    [49.6, 0.48, 21.4],
-    [48.9, 0.43, 22.8],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 4.95),
-  ],
-  // West woodland loop from South-West Gate around Cottage 01 down to Cottage 02
-  [
-    [49.1, 0.44, 22.4],
-    [43.8, 0.44, 25.4],
-    [42.2, 0.46, 30.8],
-    [42.8, 0.48, 36.4],
-    [44.4, 0.5, 38.4],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[1], 4.95),
-  ],
-  // South-East Courtyard Gate [64.6, 20.4] -> Cottage 03
-  [
+    [49.6, 0.54, 21.2],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 5.95),
+    woodlandWaypoint(55.0, 23.6),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[2], 5.95),
+    woodlandWaypoint(64.6, 23.6),
+    [64.6, 0.54, 21.2],
     [64.6, 0.58, 19.6],
-    [64.6, 0.5, 21.4],
-    [63.9, 0.46, 24.4],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[2], 4.95),
   ],
-  // Woodland trail branching around Cottage 03 down to Cottage 04
+  // 2. Outer Southern Woodland Loop (Cottage 01 -> 02 -> 04 -> 06 -> 10)
   [
-    [64.6, 0.48, 22.6],
-    [69.4, 0.48, 26.5],
-    [70.2, 0.52, 32.8],
-    [68.8, 0.55, 38.2],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[3], 4.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 5.95),
+    woodlandWaypoint(43.4, 25.6),
+    woodlandWaypoint(42.0, 31.4),
+    woodlandWaypoint(43.8, 36.8),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[1], 5.95),
+    woodlandWaypoint(57.0, 38.4),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[3], 5.95),
+    woodlandWaypoint(71.2, 38.2),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[5], 5.95),
+    woodlandWaypoint(84.2, 35.0),
+    woodlandWaypoint(88.8, 29.4),
+    woodlandWaypoint(91.6, 23.6),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
   ],
-  // Trail branching east to Cottage 05 and south-east to Cottage 06
+  // 3. Central Cross-Link (SE Gate Junction -> Cottage 05 -> Cottage 04/06 Ridge Junction)
   [
-    [69.4, 0.49, 26.5],
-    [73.2, 0.52, 24.8],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 4.95),
+    woodlandWaypoint(64.6, 23.6),
+    woodlandWaypoint(69.6, 24.4),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    woodlandWaypoint(71.4, 30.8),
+    woodlandWaypoint(71.2, 38.2),
   ],
+  // 4. Mid-East Woodland Connector (Cottage 05 -> Cottage 07 -> East Gate)
   [
-    [70.2, 0.52, 32.8],
-    [74.2, 0.58, 36.6],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[5], 4.95),
-  ],
-  // East Courtyard Gate [72.0, 2.4] -> Cottage 07 & north to Cottage 08
-  [
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    woodlandWaypoint(75.0, 17.0),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[6], 5.95),
+    woodlandWaypoint(76.2, 5.8),
+    woodlandWaypoint(74.4, 2.4),
+    [72.4, 0.56, 2.4],
     [71.2, 0.58, 2.4],
-    [73.4, 0.57, 2.8],
-    [76.4, 0.58, 6.2],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[6], 4.95),
   ],
+  // 5. Outer North-East Loop (East Gate -> Cottage 08 -> Cottage 09 -> Cottage 10)
   [
-    [73.4, 0.57, 2.8],
-    [76.8, 0.62, -1.6],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[7], 4.95),
+    woodlandWaypoint(74.4, 2.4),
+    woodlandWaypoint(76.8, -1.4),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[7], 5.95),
+    woodlandWaypoint(86.8, -1.8),
+    woodlandWaypoint(92.0, 0.2),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 5.95),
+    woodlandWaypoint(92.2, 7.6),
+    woodlandWaypoint(91.8, 13.4),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
   ],
-  // Deep eastern trail to Cottage 09 & Cottage 10
+  // 6. Inner East Glade Chord (East Gate Mid -> Cottage 09)
   [
-    [76.4, 0.58, 6.2],
-    [83.8, 0.68, 3.6],
-    [91.4, 0.74, 2.2],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 4.95),
+    woodlandWaypoint(76.2, 5.8),
+    woodlandWaypoint(83.2, 4.8),
+    woodlandWaypoint(89.6, 3.0),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 5.95),
   ],
+  // 7. South-East Glade Chord (Cottage 05 -> Cottage 10)
   [
-    [89.4, 0.72, 2.6],
-    [91.2, 0.72, 10.6],
-    [92.8, 0.72, 16.8],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 4.95),
-  ],
-  // Connecting woodland loop linking Cottage 07 area to Cottage 05 area
-  [
-    [76.4, 0.58, 6.2],
-    [75.4, 0.56, 15.2],
-    [74.2, 0.54, 21.8],
-    [73.2, 0.52, 24.8],
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    woodlandWaypoint(81.6, 20.4),
+    woodlandWaypoint(87.6, 19.4),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
   ],
 ];
 
@@ -448,73 +517,7 @@ function isPointInsideRotatedCottage(
   );
 }
 
-function distToSegXZ(
-  px: number,
-  pz: number,
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const lenSq = dx * dx + dz * dz;
-  if (lenSq < 1e-8) return Math.hypot(px - ax, pz - az);
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
-  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-}
 
-function smoothstep01(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
-  return t * t * (3 - 2 * t);
-}
-
-/**
- * 东麓林间散落静修区连续缓坡地形高程（兼容 10 座林间精舍平缓台基与庭院出入口过渡）
- */
-export function getV80EasternWoodlandTerrainY(x: number, z: number, fallbackY: number): number {
-  if (x < 35.0 || x > 118.0 || z < -18.0 || z > 58.0) {
-    return fallbackY;
-  }
-
-  // Gentle east/south rising woodland contour (0.38m .. 0.86m)
-  let targetY =
-    0.42 +
-    Math.max(0, (x - 44.0) / 68.0) * 0.36 +
-    Math.max(0, (z - 22.0) / 36.0) * 0.1 +
-    Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.14;
-
-  // Flatten smoothly around each scattered solo cottage plinth
-  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
-    const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
-    const dx = Math.max(0, Math.abs(lx) - 3.9);
-    const dz = Math.max(0, Math.max(-3.4 - lz, lz - 5.2));
-    const d = Math.hypot(dx, dz);
-    if (d < 3.4) {
-      const w = 1 - smoothstep01(0.0, 3.4, d);
-      targetY = targetY + (seed.padY - targetY) * w;
-    }
-  }
-
-  // Blend smoothly with #28 central compound plinth (0.44m under core, 0.60m at gates)
-  if (x >= 38.0 && x <= 74.2 && z >= -9.8 && z <= 22.2) {
-    const padMask =
-      smoothstep01(38.0, 39.8, x) *
-      (1 - smoothstep01(72.0, 74.2, x)) *
-      smoothstep01(-9.8, -8.2, z) *
-      (1 - smoothstep01(20.4, 22.2, z));
-    targetY = targetY + (0.44 - targetY) * padMask;
-  }
-
-  // Blend smoothly along perimeter of eastern woodland into surrounding mountain terrain
-  const edgeFade =
-    smoothstep01(36.0, 41.5, x) *
-    (1 - smoothstep01(108.0, 117.5, x)) *
-    smoothstep01(-16.5, -9.5, z) *
-    (1 - smoothstep01(49.5, 57.5, z));
-
-  return fallbackY + (targetY - fallbackY) * edgeFade;
-}
 
 /**
  * 供林木/竹林/山石生成器统一避让：覆盖 #28 主院、全部 10 座散落精舍台基与屋檐、以及所有林间青石步道
@@ -1000,7 +1003,7 @@ export function buildV80MeditationCollisionData(): {
     }
   }
 
-  // R23 4 granite approach steps rising X = 37.8 -> 39.8 (0.0 -> 0.60m)
+  // R23 4 granite approach steps rising X = 37.8 -> 39.8 (0.042 -> 0.600m matching r23Built)
   for (let s = 0; s < 4; s++) {
     groundSurfaces.push({
       id: `fb-r23-step-${s + 1}`,
@@ -1009,7 +1012,7 @@ export function buildV80MeditationCollisionData(): {
       maxX: 37.8 + (s + 1) * 0.5,
       minZ: 10.6,
       maxZ: 13.4,
-      elevationY: Number(((s + 1) * 0.15).toFixed(3)),
+      elevationY: Number((0.042 + ((s + 1) * (0.6 - 0.042)) / 4).toFixed(3)),
     });
   }
   groundSurfaces.push({
@@ -1057,6 +1060,7 @@ export function buildV80MeditationCompound(
   const lightAnchors: V80CompoundLightAnchor[] = [];
 
   const graniteGeos: THREE.BufferGeometry[] = [];
+  const interiorGraniteGeos: THREE.BufferGeometry[] = [];
   const bluestonePathGeos: THREE.BufferGeometry[] = [];
   const interiorFloorGeos: THREE.BufferGeometry[] = [];
   const wallGeos: THREE.BufferGeometry[] = [];
@@ -1110,13 +1114,13 @@ export function buildV80MeditationCompound(
         boxGeo(0.1, doorH - 0.02, d + 0.05, x0 + 0.05, baseY + (doorH - 0.02) * 0.5, cz),
         boxGeo(0.1, doorH - 0.02, d + 0.05, x1 - 0.05, baseY + (doorH - 0.02) * 0.5, cz),
       );
-      graniteGeos.push(boxGeo(Math.max(0.2, w - 0.12), 0.04, d + 0.04, cx, floorY + 0.012, cz));
+      interiorGraniteGeos.push(boxGeo(Math.max(0.2, w - 0.12), 0.04, d + 0.04, cx, floorY + 0.012, cz));
     } else {
       timberDarkGeos.push(
         boxGeo(w + 0.05, doorH - 0.02, 0.1, cx, baseY + (doorH - 0.02) * 0.5, z0 + 0.05),
         boxGeo(w + 0.05, doorH - 0.02, 0.1, cx, baseY + (doorH - 0.02) * 0.5, z1 - 0.05),
       );
-      graniteGeos.push(boxGeo(w + 0.04, 0.04, Math.max(0.2, d - 0.12), cx, floorY + 0.012, cz));
+      interiorGraniteGeos.push(boxGeo(w + 0.04, 0.04, Math.max(0.2, d - 0.12), cx, floorY + 0.012, cz));
     }
   };
 
@@ -1208,7 +1212,7 @@ export function buildV80MeditationCompound(
   group.add(createRoomPlaque("大禅堂", 2.0, 0.56, 57.04, baseY + 3.52, 12.0, -Math.PI * 0.5, materials, disposables));
 
   // Public Hall Statue + Altar + Master Woodfish + 18 Cushions
-  graniteGeos.push(boxGeo(1.4, 0.44, 1.7, 67.8, floorY + 0.22, 12.0));
+  interiorGraniteGeos.push(boxGeo(1.4, 0.44, 1.7, 67.8, floorY + 0.22, 12.0));
   const hallBuddhaLod = buildV80StatueLOD({
     archetype: "meditation-courtyard-buddha",
     pos: [67.8, floorY + 0.44, 12.0],
@@ -1351,7 +1355,7 @@ export function buildV80MeditationCompound(
       placeLocal(boxGeo(0.1, 2.36, 0.34, -0.78, py + 1.18, 2.54)),
       placeLocal(boxGeo(0.1, 2.36, 0.34, 0.78, py + 1.18, 2.54)),
     );
-    graniteGeos.push(placeLocal(boxGeo(1.52, 0.04, 0.32, 0, cFloorY + 0.012, 2.54)));
+    interiorGraniteGeos.push(placeLocal(boxGeo(1.52, 0.04, 0.32, 0, cFloorY + 0.012, 2.54)));
 
     // Veranda columns, eaves lintel, & low timber balustrade
     for (const px of [-2.68, -1.16, 1.16, 2.68]) {
@@ -1432,35 +1436,183 @@ export function buildV80MeditationCompound(
     });
   }
 
-  // 5. Winding Bluestone Forest Footpaths connecting courtyard gates to all 10 cottages
-  for (const poly of V80_FOREST_FOOTPATH_POLYLINES) {
-    for (let s = 0; s < poly.length - 1; s++) {
-      const a = poly[s];
-      const b = poly[s + 1];
-      const dx = b[0] - a[0];
-      const dz = b[2] - a[2];
-      const segLen = Math.hypot(dx, dz);
-      if (segLen < 0.05) continue;
-      const yaw = Math.atan2(dx, dz);
-      const subCount = Math.max(2, Math.ceil(segLen / 1.4));
-      const subLen = segLen / subCount;
-      for (let k = 0; k < subCount; k++) {
-        const t = (k + 0.5) / subCount;
-        const px = a[0] + dx * t;
-        const pz = a[2] + dz * t;
-        const py = a[1] + (b[1] - a[1]) * t;
-        // Walkable bluestone paver slab + subtle granite edging curbs
-        bluestonePathGeos.push(boxGeo(2.05, 0.14, subLen + 0.12, 0, 0, 0, yaw).translate(px, py - 0.04, pz));
-        graniteGeos.push(
-          boxGeo(0.16, 0.16, subLen + 0.08, -1.06, 0, 0)
-            .rotateY(yaw)
-            .translate(px, py - 0.03, pz),
-          boxGeo(0.16, 0.16, subLen + 0.08, 1.06, 0, 0)
-            .rotateY(yaw)
-            .translate(px, py - 0.03, pz),
-        );
+  // 5. Continuous Mitered Bluestone Forest Footpaths & Granite Curbs (zero corner gaps or Z-fighting)
+  const buildMiteredFootpathStrip = (
+    rawPts: ReadonlyArray<readonly [number, number, number]>,
+    halfW: number,
+    centerOffset: number,
+    topOffsetY: number,
+    thickness: number,
+    skipNearCottageSteps = false,
+  ): THREE.BufferGeometry | null => {
+    const pts: Array<[number, number, number]> = [];
+    for (let i = 0; i < rawPts.length - 1; i++) {
+      const a = rawPts[i];
+      const b = rawPts[i + 1];
+      const segLen = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const subCount = Math.max(1, Math.ceil(segLen / 1.8));
+      for (let s = 0; s < subCount; s++) {
+        const t = s / subCount;
+        const px = a[0] + (b[0] - a[0]) * t;
+        const pz = a[2] + (b[2] - a[2]) * t;
+        const lerpY = a[1] + (b[1] - a[1]) * t;
+        const terY = getV80EasternWoodlandTerrainY(px, pz, lerpY) + 0.035;
+        const blend = Math.sin(t * Math.PI);
+        const py = lerpY + (Math.max(lerpY, terY) - lerpY) * blend * 0.65;
+        pts.push([px, py, pz]);
       }
     }
+    const lastPt = rawPts[rawPts.length - 1];
+    if (lastPt) pts.push([lastPt[0], lastPt[1], lastPt[2]]);
+    if (pts.length < 2) return null;
+
+    const leftTop: THREE.Vector3[] = [];
+    const rightTop: THREE.Vector3[] = [];
+    const leftBot: THREE.Vector3[] = [];
+    const rightBot: THREE.Vector3[] = [];
+
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i];
+      let nx = 0;
+      let nz = 0;
+      let miterScale = 1.0;
+
+      if (i === 0) {
+        const dx = pts[1][0] - cur[0];
+        const dz = pts[1][2] - cur[2];
+        const l = Math.hypot(dx, dz) || 1;
+        nx = dz / l;
+        nz = -dx / l;
+      } else if (i === pts.length - 1) {
+        const dx = cur[0] - pts[i - 1][0];
+        const dz = cur[2] - pts[i - 1][2];
+        const l = Math.hypot(dx, dz) || 1;
+        nx = dz / l;
+        nz = -dx / l;
+      } else {
+        const dx0 = cur[0] - pts[i - 1][0];
+        const dz0 = cur[2] - pts[i - 1][2];
+        const l0 = Math.hypot(dx0, dz0) || 1;
+        const dx1 = pts[i + 1][0] - cur[0];
+        const dz1 = pts[i + 1][2] - cur[2];
+        const l1 = Math.hypot(dx1, dz1) || 1;
+        const nx0 = dz0 / l0;
+        const nz0 = -dx0 / l0;
+        const nx1 = dz1 / l1;
+        const nz1 = -dx1 / l1;
+        nx = nx0 + nx1;
+        nz = nz0 + nz1;
+        const mLen = Math.hypot(nx, nz);
+        if (mLen < 1e-4) {
+          nx = nx0;
+          nz = nz0;
+        } else {
+          nx /= mLen;
+          nz /= mLen;
+        }
+        const dot = nx * nx0 + nz * nz0;
+        miterScale = dot > 0.35 ? Math.min(1.75, 1 / dot) : 1.0;
+      }
+
+      const cLeft = (centerOffset + halfW) * miterScale;
+      const cRight = (centerOffset - halfW) * miterScale;
+      const topY = cur[1] + topOffsetY;
+      const botY = topY - thickness;
+      leftTop.push(new THREE.Vector3(cur[0] + nx * cLeft, topY, cur[2] + nz * cLeft));
+      rightTop.push(new THREE.Vector3(cur[0] + nx * cRight, topY, cur[2] + nz * cRight));
+      leftBot.push(new THREE.Vector3(cur[0] + nx * cLeft, botY, cur[2] + nz * cLeft));
+      rightBot.push(new THREE.Vector3(cur[0] + nx * cRight, botY, cur[2] + nz * cRight));
+    }
+
+    const positions: number[] = [];
+    const nUp = new THREE.Vector3(0, 1, 0);
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const pushQuad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, expN: THREE.Vector3) => {
+      ab.subVectors(b, a);
+      ac.subVectors(c, a);
+      if (ab.cross(ac).dot(expN) >= 0) {
+        positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+        positions.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+      } else {
+        positions.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
+        positions.push(a.x, a.y, a.z, d.x, d.y, d.z, c.x, c.y, c.z);
+      }
+    };
+
+    const blocksCottageEntrance = (mx: number, mz: number): boolean => {
+      if (mx >= 39.8 && mx <= 72.1 && mz >= -8.0 && mz <= 20.6) return true;
+      for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+        const [lx, lz] = worldToLocalXZ(mx, mz, seed.centerXZ, seed.rotYDeg);
+        if (Math.abs(lx) <= 1.48 && lz >= 3.7 && lz <= 5.65) return true;
+      }
+      return false;
+    };
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (skipNearCottageSteps) {
+        const mx = (leftTop[i].x + rightTop[i].x + leftTop[i + 1].x + rightTop[i + 1].x) * 0.25;
+        const mz = (leftTop[i].z + rightTop[i].z + leftTop[i + 1].z + rightTop[i + 1].z) * 0.25;
+        if (blocksCottageEntrance(mx, mz)) continue;
+      }
+      pushQuad(leftTop[i], rightTop[i], rightTop[i + 1], leftTop[i + 1], nUp);
+      const nLeft = new THREE.Vector3(leftTop[i].x - rightTop[i].x, 0, leftTop[i].z - rightTop[i].z).normalize();
+      const nRight = nLeft.clone().negate();
+      pushQuad(leftTop[i], leftBot[i], leftBot[i + 1], leftTop[i + 1], nLeft);
+      pushQuad(rightTop[i], rightTop[i + 1], rightBot[i + 1], rightBot[i], nRight);
+    }
+    if (!skipNearCottageSteps) {
+      const nStart = new THREE.Vector3(pts[0][0] - pts[1][0], 0, pts[0][2] - pts[1][2]).normalize();
+      pushQuad(leftTop[0], rightTop[0], rightBot[0], leftBot[0], nStart);
+      const last = pts.length - 1;
+      const nEnd = new THREE.Vector3(pts[last][0] - pts[last - 1][0], 0, pts[last][2] - pts[last - 1][2]).normalize();
+      pushQuad(rightTop[last], leftTop[last], leftBot[last], rightBot[last], nEnd);
+    }
+
+    if (positions.length === 0) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    const posAttr = g.attributes.position;
+    const normAttr = g.attributes.normal;
+    const uv = new Float32Array(posAttr.count * 2);
+    for (let i = 0; i < posAttr.count; i++) {
+      const ax = Math.abs(normAttr.getX(i));
+      const ay = Math.abs(normAttr.getY(i));
+      const az = Math.abs(normAttr.getZ(i));
+      if (ay >= ax && ay >= az) {
+        uv[i * 2] = posAttr.getX(i) * 0.65;
+        uv[i * 2 + 1] = posAttr.getZ(i) * 0.65;
+      } else if (ax >= ay && ax >= az) {
+        uv[i * 2] = posAttr.getZ(i) * 0.65;
+        uv[i * 2 + 1] = posAttr.getY(i) * 0.65;
+      } else {
+        uv[i * 2] = posAttr.getX(i) * 0.65;
+        uv[i * 2 + 1] = posAttr.getY(i) * 0.65;
+      }
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uv), 2));
+    return g;
+  };
+
+  V80_FOREST_FOOTPATH_POLYLINES.forEach((poly, pIdx) => {
+    const zFightLift = pIdx * 0.0012;
+    const pathGeo = buildMiteredFootpathStrip(poly, 1.025, 0.0, 0.014 + zFightLift, 0.13, false);
+    if (pathGeo) bluestonePathGeos.push(pathGeo);
+    const curbL = buildMiteredFootpathStrip(poly, 0.085, 1.11, 0.024 + zFightLift, 0.14, true);
+    const curbR = buildMiteredFootpathStrip(poly, 0.085, -1.11, 0.024 + zFightLift, 0.14, true);
+    if (curbL) graniteGeos.push(curbL);
+    if (curbR) graniteGeos.push(curbR);
+  });
+
+  // Flush welcome stone landing aprons bridging the main loop directly under every cottage's bottom step
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const rotRad = (seed.rotYDeg * Math.PI) / 180;
+    const apron = boxGeo(2.26, 0.12, 1.15, 0, seed.padY - 0.036, 5.42);
+    apron.rotateY(rotRad);
+    apron.translate(seed.centerXZ[0], 0, seed.centerXZ[1]);
+    bluestonePathGeos.push(apron);
   }
 
   // 6. Courtyard Zen Rockery & Bamboo Planter Islands
@@ -1519,6 +1671,7 @@ export function buildV80MeditationCompound(
   };
 
   commit(graniteGeos, materials.base.granite, "m28-granite-plinth-and-curbs", true);
+  commit(interiorGraniteGeos, materials.interiorGranite, "m28-interior-granite-thrones", false);
   commit(bluestonePathGeos, materials.base.bluestone, "m28-forest-bluestone-paths", true);
   commit(interiorFloorGeos, materials.base.interiorFloor, "m28-interior-floors", true);
   commit(brickGeos, materials.base.brickBase, "m28-brick-bases");
@@ -1541,4 +1694,97 @@ export function buildV80MeditationCompound(
       for (const d of disposables) d.dispose();
     },
   };
+}
+
+export type V80MeditationCushionSpec = {
+  id: string;
+  zoneLabel: string;
+  pos: [number, number, number];
+  yawDeg: number;
+};
+
+function buildMeditationCushionCatalog(): V80MeditationCushionSpec[] {
+  const list: V80MeditationCushionSpec[] = [];
+  const hallY = V80_MEDITATION_BOUNDS.interiorFloorY;
+
+  // #28 大禅堂 18 个蒲团（面向东侧佛坛 [67.8, 12.0]）
+  for (const cx of [60.2, 62.0, 63.8]) {
+    for (const cz of [7.6, 9.0, 10.2, 13.8, 15.0, 16.4]) {
+      list.push({
+        id: `cushion-hall-${cx.toFixed(1)}-${cz.toFixed(1)}`,
+        zoneLabel: "大禅堂",
+        pos: [cx, hallY, cz],
+        yawDeg: -90,
+      });
+    }
+  }
+
+  // #28 北厢四间共修室蒲团（面向北侧佛案）
+  for (let i = 0; i < 4; i++) {
+    const cx = 42.0 + i * 7.0 + 3.5;
+    for (const dx of [-1.7, 1.7]) {
+      for (const dz of [-5.2, -3.7, -2.2]) {
+        list.push({
+          id: `cushion-group-${i + 1}-${dx}-${dz}`,
+          zoneLabel: `共修室${i + 1}`,
+          pos: [cx + dx, hallY, dz],
+          yawDeg: 0,
+        });
+      }
+    }
+  }
+
+  // #28 东麓十座个人静修精舍蒲团（面向屋内木案）
+  for (const seed of V80_SOLO_COTTAGE_SEEDS) {
+    const [wx, wz] = localToWorldXZ(0, -0.35, seed.centerXZ, seed.rotYDeg);
+    list.push({
+      id: `cushion-${seed.id}`,
+      zoneLabel: seed.name,
+      pos: [wx, seed.padY + 0.45, wz],
+      yawDeg: seed.rotYDeg,
+    });
+  }
+
+  // PLAT-CLOUD-01 云海静修台六座观海蒲团（锚点 [-8.0, 38.0, -214.0]）
+  const cloudAnchorX = -8.0;
+  const cloudAnchorY = 38.0;
+  const cloudAnchorZ = -214.0;
+  const pavTargetX = cloudAnchorX;
+  const pavTargetZ = cloudAnchorZ - 4.2;
+  for (const deg of [52, 108, 148, -52, -108, -148]) {
+    const rad = (deg * Math.PI) / 180;
+    const wx = cloudAnchorX + Math.sin(rad) * 3.05;
+    const wz = cloudAnchorZ + 1.8 + Math.cos(rad) * 3.05;
+    const dx = pavTargetX - wx;
+    const dz = pavTargetZ - wz;
+    const yawDeg = Number(((Math.atan2(-dx, -dz) * 180) / Math.PI).toFixed(1));
+    list.push({
+      id: `cushion-cloud-${deg}`,
+      zoneLabel: "云海静修台",
+      pos: [wx, cloudAnchorY, wz],
+      yawDeg,
+    });
+  }
+
+  return list;
+}
+
+export const V80_MEDITATION_CUSHIONS: readonly V80MeditationCushionSpec[] =
+  buildMeditationCushionCatalog();
+
+export function findNearestMeditationCushion(
+  x: number,
+  feetY: number,
+  z: number,
+  maxRadiusMeters = 8.5,
+): (V80MeditationCushionSpec & { distance: number }) | null {
+  let best: (V80MeditationCushionSpec & { distance: number }) | null = null;
+  for (const c of V80_MEDITATION_CUSHIONS) {
+    if (Math.abs(feetY - c.pos[1]) > 2.2) continue;
+    const d = Math.hypot(x - c.pos[0], z - c.pos[2]);
+    if (d <= maxRadiusMeters && (!best || d < best.distance)) {
+      best = { ...c, distance: d };
+    }
+  }
+  return best;
 }

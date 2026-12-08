@@ -19,12 +19,14 @@ import {
   type CollisionStepReport,
 } from "@/spatial/spatialCollisionSystem";
 import {
+  normalizeYawDeg,
   smoothLookAngles,
   smoothMovementInput,
   stepSpatialNavigation,
   type SpatialCameraPose,
   type SpatialMovementInput,
 } from "@/spatial/spatialNavigation";
+import type { CollisionProxy } from "@/spatial/spatialCollisionConfig";
 import {
   collectSpatialDeviceSnapshot,
   computeFrameWindowStats,
@@ -52,12 +54,16 @@ import type { V80EnvironmentState } from "@/v80Environment/v80EnvironmentTypes";
 import type { V80SolarSnapshot } from "@/v80Environment/v80SolarAstronomy";
 import {
   V80_MEDITATION_ROOMS,
+  findNearestMeditationCushion,
   findV80MeditationRoomAt,
   getV80SoloRoomLockProxies,
 } from "@/v80Meditation/v80MeditationCompound";
 import { V80PresenceClient } from "@/v80Multiplayer/v80PresenceClient";
 import type { V80Posture } from "@/v80Multiplayer/v80PresenceTypes";
-import { V80VisitorAvatarManager } from "@/v80Multiplayer/v80VisitorAvatars";
+import {
+  V80LocalPlayerAvatar,
+  V80VisitorAvatarManager,
+} from "@/v80Multiplayer/v80VisitorAvatars";
 import type {
   V80NearbyOfferingStation,
   V80OfferingAction,
@@ -116,6 +122,8 @@ export type V74RenderMetrics = {
   wishSyncTick: number;
   solarSnapshot: V80SolarSnapshot;
   isUnderRoof: boolean;
+  cameraMode: "1p" | "3p";
+  meditationPhase: "none" | "sitting_down" | "meditating" | "standing_up";
 };
 
 export type V74LandmarkPreset = {
@@ -151,6 +159,7 @@ type Props = {
   invertVerticalDrag: boolean;
   cloudSeaDense: boolean;
   seatedMeditation: boolean;
+  cameraMode?: "1p" | "3p";
   spatialAudioEngine?: V80SpatialAudioEngine | null;
   onEnvironmentUpdate?: (env: V80EnvironmentState, offsetMs: number) => void;
   onStatusChange: (status: V74RendererStatus) => void;
@@ -162,6 +171,133 @@ type Props = {
 };
 
 const _euler = new THREE.Euler(0, 0, 0, "YXZ");
+const _sizeBuf = new THREE.Vector2();
+const _chaseDownRay = new THREE.Raycaster();
+const _chaseDownOrigin = new THREE.Vector3();
+const _chaseDownDir = new THREE.Vector3(0, -1, 0);
+const _chaseDownHits: THREE.Intersection[] = [];
+
+function intersectRayWithBoxProxy(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  hx: number,
+  hy: number,
+  hz: number,
+  rotYDeg: number,
+): number {
+  const rad = (rotYDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const rx = ox - cx;
+  const rz = oz - cz;
+  const lox = rx * cos - rz * sin;
+  const loy = oy - cy;
+  const loz = rx * sin + rz * cos;
+
+  const ldx = dx * cos - dz * sin;
+  const ldy = dy;
+  const ldz = dx * sin + dz * cos;
+
+  let tMin = 0;
+  let tMax = 1;
+
+  const checkAxis = (p: number, d: number, half: number): boolean => {
+    if (Math.abs(d) < 1e-6) {
+      return p >= -half && p <= half;
+    }
+    let t1 = (-half - p) / d;
+    let t2 = (half - p) / d;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    return tMin <= tMax;
+  };
+
+  if (!checkAxis(lox, ldx, hx)) return 1;
+  if (!checkAxis(loy, ldy, hy)) return 1;
+  if (!checkAxis(loz, ldz, hz)) return 1;
+  return tMin >= 0.05 && tMin < 1 ? tMin : 1;
+}
+
+function resolveSafeChaseCameraPosition(
+  anchorX: number,
+  anchorY: number,
+  anchorZ: number,
+  yawDeg: number,
+  pitchDeg: number,
+  proxies: readonly CollisionProxy[],
+  walkableMeshes: readonly THREE.Object3D[],
+  out: THREE.Vector3,
+): void {
+  const yawRad = (yawDeg * Math.PI) / 180;
+  const pitchRad = (pitchDeg * Math.PI) / 180;
+  const cosP = Math.cos(pitchRad);
+  const fwdX = -cosP * Math.sin(yawRad);
+  const fwdY = Math.sin(pitchRad);
+  const fwdZ = -cosP * Math.cos(yawRad);
+
+  const chaseDist = 3.05;
+  const rawX = anchorX - fwdX * chaseDist;
+  const rawY = anchorY - fwdY * chaseDist + 0.28;
+  const rawZ = anchorZ - fwdZ * chaseDist;
+
+  const dx = rawX - anchorX;
+  const dy = rawY - anchorY;
+  const dz = rawZ - anchorZ;
+
+  let bestT = 1;
+  for (let i = 0; i < proxies.length; i++) {
+    const p = proxies[i];
+    if (p.kind !== "box") continue;
+    if (p.category === "step") continue;
+    const t = intersectRayWithBoxProxy(
+      anchorX,
+      anchorY,
+      anchorZ,
+      dx,
+      dy,
+      dz,
+      p.center[0],
+      p.center[1],
+      p.center[2],
+      p.size[0] * 0.5 + 0.12,
+      p.size[1] * 0.5 + 0.12,
+      p.size[2] * 0.5 + 0.12,
+      p.rotationYDeg ?? 0,
+    );
+    if (t < bestT) bestT = t;
+  }
+
+  const clampedT = bestT < 1 ? Math.max(0.24, bestT - 0.08) : 1;
+  let camX = anchorX + dx * clampedT;
+  let camY = anchorY + dy * clampedT;
+  let camZ = anchorZ + dz * clampedT;
+
+  // Prevent camera from dipping below terrain, stairs, or pavilion decks
+  _chaseDownOrigin.set(camX, camY + 3.0, camZ);
+  _chaseDownRay.set(_chaseDownOrigin, _chaseDownDir);
+  _chaseDownRay.near = 0.05;
+  _chaseDownRay.far = 6.5;
+  _chaseDownHits.length = 0;
+  _chaseDownRay.intersectObjects(walkableMeshes as THREE.Object3D[], false, _chaseDownHits);
+  if (_chaseDownHits.length > 0) {
+    const minCamY = _chaseDownHits[0].point.y + 0.36;
+    if (camY < minCamY) camY = minCamY;
+  }
+  out.set(camX, camY, camZ);
+}
 
 export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
   function V74TempleRenderer(
@@ -176,6 +312,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       invertVerticalDrag,
       cloudSeaDense,
       seatedMeditation,
+      cameraMode = "1p",
       spatialAudioEngine = null,
       onEnvironmentUpdate,
       onStatusChange,
@@ -197,6 +334,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const invertHRef = useRef(invertHorizontalDrag);
     const invertVRef = useRef(invertVerticalDrag);
     const seatedRef = useRef(seatedMeditation);
+    const cameraModeRef = useRef<"1p" | "3p">(cameraMode);
     const spatialAudioRef = useRef<V80SpatialAudioEngine | null>(spatialAudioEngine);
     spatialAudioRef.current = spatialAudioEngine;
 
@@ -249,7 +387,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const jumpToPoseRef = useRef<
       (pos: [number, number, number], yawDeg?: number, pitchDeg?: number) => void
     >(() => {});
-    const bowUntilMsRef = useRef(0);
+    const ritualUntilMsRef = useRef(0);
+    const ritualPostureRef = useRef<V80Posture>("bow");
+    const medPhaseRef = useRef<"none" | "sitting_down" | "meditating" | "standing_up">("none");
+    const medPhaseElapsedRef = useRef(0);
+    const medSeatTargetRef = useRef<{ x: number; y: number; z: number; yawDeg: number } | null>(null);
+    const medStartPosRef = useRef<{ x: number; z: number; yawDeg: number }>({ x: 0, z: 0, yawDeg: 0 });
+    const standStartTrimRef = useRef(-0.58);
+    const prevSeatedPropRef = useRef(seatedMeditation);
 
     pausedRef.current = paused;
     speedRef.current = speedMetersPerSec;
@@ -260,6 +405,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     invertHRef.current = invertHorizontalDrag;
     invertVRef.current = invertVerticalDrag;
     seatedRef.current = seatedMeditation;
+    cameraModeRef.current = cameraMode;
 
     useEffect(() => {
       controllerRef.current?.setInvertHorizontalDrag(invertHorizontalDrag);
@@ -336,7 +482,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           if (!bs) return null;
           if (near) {
             spatialAudioRef.current?.unlockFromUserGesture();
-            bowUntilMsRef.current = performance.now() + 2600;
+            ritualPostureRef.current = "bow";
+            ritualUntilMsRef.current = performance.now() + 2500;
             if (near.id === "v74-bell-tower") {
               const ok = presenceClientRef.current?.triggerBellStrike() ?? false;
               if (!ok) return null;
@@ -362,7 +509,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           const offerRes = bs.triggerOfferingAction(p.x, feetY, p.z, "bow");
           if (offerRes.handled) {
             spatialAudioRef.current?.unlockFromUserGesture();
-            bowUntilMsRef.current = performance.now() + 2600;
+            ritualPostureRef.current = "bow";
+            ritualUntilMsRef.current = performance.now() + 2500;
             callbacksRef.current.onInteractionFeedback(offerRes.message);
             emitNowRef.current();
             return offerRes.message;
@@ -377,7 +525,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           const res = bs.triggerOfferingAction(p.x, feetY, p.z, action);
           if (!res.handled) return null;
           spatialAudioRef.current?.unlockFromUserGesture();
-          bowUntilMsRef.current = performance.now() + (action === "bow" ? 2600 : 1800);
+          ritualPostureRef.current = action;
+          ritualUntilMsRef.current = performance.now() + (action === "bow" ? 2500 : 2100);
           callbacksRef.current.onInteractionFeedback(res.message);
           emitNowRef.current();
           return res.message;
@@ -412,14 +561,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       if (!caps.webgl2Supported) {
         callbacksRef.current.onStatusChange({
           state: "error",
-          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.0 三维场景。",
+          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.1.1 三维场景。",
         });
         return;
       }
 
       callbacksRef.current.onStatusChange({
         state: "loading",
-        message: "正在构建云上梵境 V8.0 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
+        message: "正在构建云上梵境 V8.1.1 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
       });
 
       const buildStartMs = performance.now();
@@ -470,7 +619,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       const camera = new THREE.PerspectiveCamera(
         58,
         initW / initH,
-        0.32,
+        0.18,
         initialProfile === "mobile" ? 620 : 760,
       );
 
@@ -488,10 +637,11 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       const presenceClient = new V80PresenceClient();
       presenceClient.connect();
       presenceClientRef.current = presenceClient;
-      const avatarManager = new V80VisitorAvatarManager(
-        !caps.isSoftwareGl && shadowsRef.current,
-      );
+      const allowShadows = !caps.isSoftwareGl && shadowsRef.current;
+      const avatarManager = new V80VisitorAvatarManager(allowShadows);
       builtScene.scene.add(avatarManager.group);
+      const localAvatar = new V80LocalPlayerAvatar(allowShadows, "lay-robe");
+      builtScene.scene.add(localAvatar.group);
 
       const unsubEnv = presenceClient.subscribeEnvironment((env, offsetMs) => {
         builtScene.setEnvironmentState(env, offsetMs);
@@ -606,6 +756,9 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           callbacksRef.current.onInteractionFeedback("静修中，暂不可进入");
         }
         verticalTrimRef.current = 0;
+        medPhaseRef.current = "none";
+        medPhaseElapsedRef.current = 0;
+        medSeatTargetRef.current = null;
         smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
         const rep = collisionSystem.createInitialStateReport(
           targetPos[0],
@@ -662,7 +815,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             const near = findNearestV74Interaction(p.x, p.y, p.z);
             if (near) {
               spatialAudioRef.current?.unlockFromUserGesture();
-              bowUntilMsRef.current = performance.now() + 2600;
+              ritualPostureRef.current = "bow";
+              ritualUntilMsRef.current = performance.now() + 2500;
               if (near.id === "v74-bell-tower") {
                 const ok = presenceClient.triggerBellStrike();
                 if (!ok) return true;
@@ -688,7 +842,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             const offerRes = builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow");
             if (offerRes.handled) {
               spatialAudioRef.current?.unlockFromUserGesture();
-              bowUntilMsRef.current = performance.now() + 2600;
+              ritualPostureRef.current = "bow";
+              ritualUntilMsRef.current = performance.now() + 2500;
               callbacksRef.current.onInteractionFeedback(offerRes.message);
               emitNowRef.current();
               return true;
@@ -721,7 +876,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         if (res.handled) {
           e.preventDefault();
           spatialAudioRef.current?.unlockFromUserGesture();
-          bowUntilMsRef.current = performance.now() + 1800;
+          ritualPostureRef.current = action;
+          ritualUntilMsRef.current = performance.now() + 2100;
           callbacksRef.current.onInteractionFeedback(res.message);
           emitNowRef.current();
         }
@@ -771,8 +927,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           p.z <= V74_CLOUD_PLATFORM.bounds.maxZ + 1.5 &&
           feetY >= 35.5;
 
-        const sizeBuf = new THREE.Vector2();
-        renderer.getSize(sizeBuf);
+        renderer.getSize(_sizeBuf);
         const snap = presenceClient.getSnapshot();
         const zoneVisitorCount = snap.connected
           ? 1 + snap.remoteVisitors.filter((v) => v.zoneId === zone.id).length
@@ -801,8 +956,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           drawCalls: renderer.info.render.calls,
           geometriesCount: renderer.info.memory.geometries,
           texturesCount: renderer.info.memory.textures,
-          renderWidth: Math.round(sizeBuf.x),
-          renderHeight: Math.round(sizeBuf.y),
+          renderWidth: Math.round(_sizeBuf.x),
+          renderHeight: Math.round(_sizeBuf.y),
           renderPixelRatio: renderer.getPixelRatio(),
           isSoftwareGl: caps.isSoftwareGl,
           pose: { ...p },
@@ -830,6 +985,8 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           wishSyncTick: wishSyncTickRef.current,
           solarSnapshot: builtScene.getLastSolarSnapshot(),
           isUnderRoof: builtScene.isPointUnderRoof(p.x, p.z),
+          cameraMode: cameraModeRef.current,
+          meditationPhase: medPhaseRef.current,
         });
       };
       emitNowRef.current = emitMetrics;
@@ -914,52 +1071,169 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           cpuRenderAccumMs = 0;
         }
 
-        // Seated meditation smoothly lowers eye height -0.58m on summit platform
-        const targetMedTrim = seatedRef.current ? -0.56 : 0;
-        if (Math.abs(verticalTrimRef.current - targetMedTrim) > 0.005) {
-          verticalTrimRef.current +=
-            (targetMedTrim - verticalTrimRef.current) * Math.min(1, dtSec * 6);
+        // Seated meditation state machine: sitting_down (align cushion + bend knees) -> meditating -> standing_up -> none
+        if (seatedRef.current !== prevSeatedPropRef.current) {
+          prevSeatedPropRef.current = seatedRef.current;
+          const repCur = collisionReportRef.current ?? initReport;
+          if (seatedRef.current) {
+            const nearCushion = findNearestMeditationCushion(
+              repCur.feetPosition[0],
+              repCur.feetPosition[1],
+              repCur.feetPosition[2],
+              8.5,
+            );
+            medStartPosRef.current = {
+              x: repCur.feetPosition[0],
+              z: repCur.feetPosition[2],
+              yawDeg: poseRef.current.yawDeg,
+            };
+            medSeatTargetRef.current = nearCushion
+              ? {
+                  x: nearCushion.pos[0],
+                  y: nearCushion.pos[1],
+                  z: nearCushion.pos[2],
+                  yawDeg: nearCushion.yawDeg,
+                }
+              : null;
+            medPhaseRef.current = "sitting_down";
+            medPhaseElapsedRef.current = 0;
+            smoothedInputRef.current.forward = 0;
+            smoothedInputRef.current.right = 0;
+            smoothedInputRef.current.up = 0;
+          } else if (
+            medPhaseRef.current === "sitting_down" ||
+            medPhaseRef.current === "meditating"
+          ) {
+            standStartTrimRef.current = verticalTrimRef.current;
+            medPhaseRef.current = "standing_up";
+            medPhaseElapsedRef.current = 0;
+            smoothedInputRef.current.forward = 0;
+            smoothedInputRef.current.right = 0;
+            smoothedInputRef.current.up = 0;
+          }
+        }
+
+        const medPhase = medPhaseRef.current;
+        if (medPhase === "sitting_down") {
+          medPhaseElapsedRef.current += dtSec;
+          const u = Math.min(1, medPhaseElapsedRef.current / 0.95);
+          const s = u * u * (3 - 2 * u);
+          const posAlpha = Math.min(1, medPhaseElapsedRef.current / 0.45);
+          const ps = posAlpha * posAlpha * (3 - 2 * posAlpha);
+          verticalTrimRef.current = -0.58 * s;
+
+          const tgt = medSeatTargetRef.current;
+          const curFeet = (collisionReportRef.current ?? initReport).feetPosition;
+          if (tgt) {
+            const gx = medStartPosRef.current.x + (tgt.x - medStartPosRef.current.x) * ps;
+            const gz = medStartPosRef.current.z + (tgt.z - medStartPosRef.current.z) * ps;
+            const dYaw = normalizeYawDeg(tgt.yawDeg - medStartPosRef.current.yawDeg);
+            const gYaw = normalizeYawDeg(medStartPosRef.current.yawDeg + dYaw * ps);
+            if (u < 0.72) {
+              poseRef.current.yawDeg = gYaw;
+              targetLookRef.current.yawDeg = gYaw;
+            }
+            const gnd = collisionSystem.getGroundDetector().detectGround({
+              x: gx,
+              z: gz,
+              currentFeetY: tgt.y,
+              stepOffset: 0.45,
+              dtSec,
+              minY: -12,
+              maxY: 64,
+            });
+            const repSit = collisionReportRef.current ?? initReport;
+            repSit.feetPosition = [gx, gnd.groundY, gz];
+            repSit.eyePosition = [gx, gnd.groundY + 1.62 + verticalTrimRef.current, gz];
+            poseRef.current.x = gx;
+            poseRef.current.y = repSit.eyePosition[1];
+            poseRef.current.z = gz;
+          } else {
+            poseRef.current.y = curFeet[1] + 1.62 + verticalTrimRef.current;
+          }
+
+          if (u >= 1) {
+            medPhaseRef.current = "meditating";
+            verticalTrimRef.current = -0.58;
+          }
+        } else if (medPhase === "standing_up") {
+          medPhaseElapsedRef.current += dtSec;
+          const u = Math.min(1, medPhaseElapsedRef.current / 0.85);
+          const s = u * u * (3 - 2 * u);
+          verticalTrimRef.current = standStartTrimRef.current * (1 - s);
+          const curFeet = (collisionReportRef.current ?? initReport).feetPosition;
+          poseRef.current.y = curFeet[1] + 1.62 + verticalTrimRef.current;
+          if (u >= 1) {
+            verticalTrimRef.current = 0;
+            medPhaseRef.current = "none";
+            medSeatTargetRef.current = null;
+          }
+        } else if (medPhase === "meditating") {
+          verticalTrimRef.current = -0.58;
+          const curFeet = (collisionReportRef.current ?? initReport).feetPosition;
+          poseRef.current.y = curFeet[1] + 1.62 + verticalTrimRef.current;
         }
 
         let movingMag = 0;
         if (!pausedRef.current) {
-          const rawInput = controller.getMovementInput();
-          const moveInput = smoothMovementInput(
-            smoothedInputRef.current,
-            rawInput,
-            dtSec,
-            smoothedInputRef.current,
-          );
-          movingMag = Math.hypot(moveInput.forward, moveInput.right);
-          const hasMove =
-            Math.abs(moveInput.forward) > 0 ||
-            Math.abs(moveInput.right) > 0 ||
-            Math.abs(moveInput.up) > 0;
-
-          if (hasMove) {
-            const stepRes = stepSpatialNavigation({
-              current: poseRef.current,
-              input: moveInput,
+          const movementLocked = medPhaseRef.current !== "none";
+          if (!movementLocked) {
+            const rawInput = controller.getMovementInput();
+            const moveInput = smoothMovementInput(
+              smoothedInputRef.current,
+              rawInput,
               dtSec,
-              speedMetersPerSec: speedRef.current,
-              collisionSystem,
-              verticalTrimOffset: verticalTrimRef.current,
-            });
-            const look = smoothLookAngles(
-              stepRes.pose.yawDeg,
-              stepRes.pose.pitchDeg,
-              targetLookRef.current.yawDeg,
-              targetLookRef.current.pitchDeg,
-              dtSec,
+              smoothedInputRef.current,
             );
-            poseRef.current = {
-              ...stepRes.pose,
-              yawDeg: look.yawDeg,
-              pitchDeg: look.pitchDeg,
-            };
-            verticalTrimRef.current = stepRes.nextVerticalTrimOffset;
-            collisionReportRef.current = stepRes.collisionReport;
+            movingMag = Math.hypot(moveInput.forward, moveInput.right);
+            const hasMove =
+              Math.abs(moveInput.forward) > 0 ||
+              Math.abs(moveInput.right) > 0 ||
+              Math.abs(moveInput.up) > 0;
+
+            if (hasMove) {
+              const stepRes = stepSpatialNavigation({
+                current: poseRef.current,
+                input: moveInput,
+                dtSec,
+                speedMetersPerSec: speedRef.current,
+                collisionSystem,
+                verticalTrimOffset: verticalTrimRef.current,
+              });
+              const look = smoothLookAngles(
+                stepRes.pose.yawDeg,
+                stepRes.pose.pitchDeg,
+                targetLookRef.current.yawDeg,
+                targetLookRef.current.pitchDeg,
+                dtSec,
+              );
+              poseRef.current = {
+                ...stepRes.pose,
+                yawDeg: look.yawDeg,
+                pitchDeg: look.pitchDeg,
+              };
+              verticalTrimRef.current = stepRes.nextVerticalTrimOffset;
+              collisionReportRef.current = stepRes.collisionReport;
+            } else {
+              const cur = poseRef.current;
+              const tgt = targetLookRef.current;
+              if (cur.yawDeg !== tgt.yawDeg || cur.pitchDeg !== tgt.pitchDeg) {
+                const look = smoothLookAngles(
+                  cur.yawDeg,
+                  cur.pitchDeg,
+                  tgt.yawDeg,
+                  tgt.pitchDeg,
+                  dtSec,
+                );
+                poseRef.current = {
+                  ...cur,
+                  yawDeg: look.yawDeg,
+                  pitchDeg: look.pitchDeg,
+                };
+              }
+            }
           } else {
+            // Allow gentle look-around while seated or standing up
             const cur = poseRef.current;
             const tgt = targetLookRef.current;
             if (cur.yawDeg !== tgt.yawDeg || cur.pitchDeg !== tgt.pitchDeg) {
@@ -984,13 +1258,16 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         const feetYNow = repNow.feetPosition[1];
         const zoneNow = findV74ZoneForPoint(p.x, feetYNow, p.z);
         const medRoomNow = findV80MeditationRoomAt(p.x, feetYNow, p.z);
-        const posture: V80Posture = seatedRef.current
-          ? "meditate"
-          : now < bowUntilMsRef.current
-            ? "bow"
-            : movingMag > 0.05
-              ? "walk"
-              : "idle";
+        let posture: V80Posture = "idle";
+        if (medPhaseRef.current === "sitting_down") posture = "sitting_down";
+        else if (medPhaseRef.current === "meditating") posture = "meditate";
+        else if (medPhaseRef.current === "standing_up") posture = "standing_up";
+        else if (now < ritualUntilMsRef.current) posture = ritualPostureRef.current;
+        else if (movingMag > 0.05) posture = "walk";
+
+        const moveSpeedNow =
+          movingMag > 0.05 ? speedRef.current * Math.min(1.65, movingMag) : 0;
+
         presenceClient.sendPose({
           x: repNow.feetPosition[0],
           y: feetYNow,
@@ -999,7 +1276,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           posture,
           zoneId: zoneNow.id,
           roomId: medRoomNow?.id ?? null,
-          speed: movingMag > 0.05 ? speedRef.current * Math.min(1.65, movingMag) : 0,
+          speed: moveSpeedNow,
         });
         if (
           repNow.contacts.some((c) => c.id.startsWith("v80-solo-lock-")) &&
@@ -1008,20 +1285,46 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           lastSoloLockToastMs = now;
           callbacksRef.current.onInteractionFeedback("静修中，暂不可进入");
         }
+        const elapsedSec = (now - startMs) / 1000;
         const presenceSnap = presenceClient.getSnapshot();
         avatarManager.syncVisitors(presenceSnap.remoteVisitors);
         avatarManager.update(
           dtSec,
-          (now - startMs) / 1000,
+          elapsedSec,
           camera,
           repNow.feetPosition,
         );
+        localAvatar.update({
+          feetX: repNow.feetPosition[0],
+          feetY: feetYNow,
+          feetZ: repNow.feetPosition[2],
+          yawDeg: p.yawDeg,
+          posture,
+          speed: moveSpeedNow,
+          cameraMode: cameraModeRef.current,
+          dtSec,
+          elapsedSec,
+        });
 
         if (debugCollisionRef.current && collisionReportRef.current) {
           debugLayer.updateFromReport(collisionReportRef.current);
         }
 
-        camera.position.set(p.x, p.y, p.z);
+        if (cameraModeRef.current === "3p") {
+          const anchorY = feetYNow + 1.44 + verticalTrimRef.current * 0.55;
+          resolveSafeChaseCameraPosition(
+            repNow.feetPosition[0],
+            anchorY,
+            repNow.feetPosition[2],
+            p.yawDeg,
+            p.pitchDeg,
+            collisionConfig.proxies,
+            builtScene.walkableFloorMeshes,
+            camera.position,
+          );
+        } else {
+          camera.position.set(p.x, p.y, p.z);
+        }
         _euler.set(
           THREE.MathUtils.degToRad(p.pitchDeg),
           THREE.MathUtils.degToRad(p.yawDeg),
@@ -1030,7 +1333,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         );
         camera.quaternion.setFromEuler(_euler);
 
-        builtScene.updateFrame((now - startMs) / 1000, camera, lodRef.current);
+        builtScene.updateFrame(elapsedSec, camera, lodRef.current);
         const lightningEv = builtScene.consumeLightningEvent();
         if (lightningEv) {
           spatialAudioRef.current?.scheduleThunderAtDistance(lightningEv.distanceMeters);
@@ -1278,6 +1581,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         presenceClient.dispose();
         presenceClientRef.current = null;
         avatarManager.dispose();
+        localAvatar.dispose();
         debugLayer.dispose();
         builtScene.dispose();
         renderer.dispose();

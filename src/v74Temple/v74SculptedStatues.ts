@@ -684,7 +684,7 @@ export function upgradeFrozenMainHallSanctuary(
   ]);
   disposables.push(discipleStone);
 
-  const discPedMesh = new THREE.Mesh(discipleStone, materials.base.granite);
+  const discPedMesh = new THREE.Mesh(discipleStone, materials.interiorGranite);
   discPedMesh.name = "大雄宝殿胁侍石座";
   discPedMesh.castShadow = castShadow;
   discPedMesh.receiveShadow = true;

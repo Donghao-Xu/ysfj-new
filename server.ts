@@ -16,7 +16,16 @@ import {
   type V80WeatherKind,
 } from "./src/v80Environment/v80EnvironmentTypes.ts";
 
-export type ServerPosture = "idle" | "walk" | "bow" | "meditate";
+export type ServerPosture =
+  | "idle"
+  | "walk"
+  | "bow"
+  | "lamp"
+  | "incense"
+  | "flowers"
+  | "sitting_down"
+  | "meditate"
+  | "standing_up";
 export type ServerAvatarPreset =
   | "lay-robe"
   | "monastic-amber"
@@ -42,7 +51,17 @@ interface ActiveVisitorSession {
   state: ServerVisitorState;
 }
 
-const VALID_POSTURES = new Set<string>(["idle", "walk", "bow", "meditate"]);
+const VALID_POSTURES = new Set<string>([
+  "idle",
+  "walk",
+  "bow",
+  "lamp",
+  "incense",
+  "flowers",
+  "sitting_down",
+  "meditate",
+  "standing_up",
+]);
 const VALID_AVATAR_PRESETS = new Set<string>([
   "lay-robe",
   "monastic-amber",
@@ -1039,7 +1058,7 @@ if (isEntryMain) {
   const server = await createV80PresenceServer();
   server.httpServer.listen(port, host, () => {
     console.log(
-      `[V8.0] 云上梵境静默同游服务已启动: http://${host}:${port} (WS /ws/v80-presence)`,
+      `[V8.1.1] 云上梵境静默同游服务已启动: http://${host}:${port} (WS /ws/v80-presence)`,
     );
   });
 }

@@ -18,7 +18,9 @@ import {
   type V74TreeLodSpeciesHandle,
   type V74TreeSeasonKind,
 } from "@/v74Temple/v74TreePrototypes";
+import { injectV74SnowOnBeforeCompile } from "@/v74Temple/v74SnowShader";
 import {
+  V80_SOLO_COTTAGE_SEEDS,
   getV80EasternWoodlandTerrainY,
   isPointClearOfMeditationCottagesAndPaths,
 } from "@/v80Meditation/v80MeditationCompound";
@@ -573,8 +575,8 @@ export function buildV74TerrainAndNature(
     d: number;
     name: string;
   }> = [
-    { name: "monastery-wall-south-west", x: -22.29, y: 1.35, z: 46.0, w: 28.58, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-south-east", x: 22.1, y: 1.35, z: 46.0, w: 28.2, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-west", x: -23.59, y: 1.35, z: 46.0, w: 25.98, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-east", x: 23.4, y: 1.35, z: 46.0, w: 25.6, h: 2.7, d: 0.42 },
     { name: "monastery-wall-west-lower", x: -36.8, y: 1.35, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
     // Split east enclosure wall cleanly at Z in [10.4, 13.6] (3.2m East Zen Gate to #28 静修院)
     { name: "monastery-wall-east-lower-south", x: 36.2, y: 1.35, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
@@ -784,7 +786,14 @@ export function buildV74TerrainAndNature(
       alphaTest: 0.42,
       side: THREE.DoubleSide,
     });
-    injectWindSwayOnBeforeCompile(mat, windAmp, tag);
+    injectV74SnowOnBeforeCompile(mat, {
+      tag,
+      isFoliage: true,
+      windAmp,
+      normalMin: 0.25,
+      normalMax: 0.78,
+      maxCover: 0.9,
+    });
     injectWindSwayOnBeforeCompile(depthMat, windAmp, `${tag}-depth`);
     ownedMaterials.push(mat, depthMat);
     return { mat, depthMat };
@@ -801,12 +810,24 @@ export function buildV74TerrainAndNature(
     normalMap: materials.base.cypressBark.normalMap,
     roughness: 0.88,
   });
+  injectV74SnowOnBeforeCompile(ginkgoBarkMat, {
+    tag: "ginkgo-bark",
+    normalMin: 0.4,
+    normalMax: 0.88,
+    maxCover: 0.65,
+  });
   const bambooGreenMat = new THREE.MeshStandardMaterial({
     color: 0x4f7e42,
     roughness: 0.68,
     metalness: 0.04,
   });
-  injectWindSwayOnBeforeCompile(bambooGreenMat, 0.14, "east-bamboo-culm");
+  injectV74SnowOnBeforeCompile(bambooGreenMat, {
+    tag: "east-bamboo-culm",
+    windAmp: 0.14,
+    normalMin: 0.42,
+    normalMax: 0.88,
+    maxCover: 0.65,
+  });
   ownedMaterials.push(ginkgoBarkMat, bambooGreenMat);
 
   const mountCourtyardSpecies = (
@@ -920,13 +941,50 @@ export function buildV74TerrainAndNature(
       });
     }
   }
-  // Additional bamboo pockets nestled in eastern woodland glades around #28 solo cottages
+  // Additional bamboo pockets nestled in eastern woodland glades & privacy buffers between #28 solo cottages
+  const bambooPrivacyPairs: ReadonlyArray<readonly [number, number]> = [
+    [0, 1],
+    [0, 2],
+    [1, 3],
+    [2, 4],
+    [3, 5],
+    [4, 5],
+    [4, 6],
+    [6, 7],
+    [6, 9],
+    [7, 8],
+    [8, 9],
+  ];
+  bambooPrivacyPairs.forEach(([ia, ib], pairIdx) => {
+    const a = V80_SOLO_COTTAGE_SEEDS[ia];
+    const b = V80_SOLO_COTTAGE_SEEDS[ib];
+    if (!a || !b) return;
+    const mx = (a.centerXZ[0] + b.centerXZ[0]) * 0.5;
+    const mz = (a.centerXZ[1] + b.centerXZ[1]) * 0.5;
+    for (let k = 0; k < 4; k++) {
+      const ang = k * 1.57 + pairIdx * 0.55;
+      const rad = 1.1 + (k % 2) * 1.35;
+      const rx = mx + Math.cos(ang) * rad;
+      const rz = mz + Math.sin(ang) * rad;
+      if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.0, 1.45)) continue;
+      bambooPositions.push({
+        x: Number(rx.toFixed(2)),
+        y: getV74TerrainY(rx, rz),
+        z: Number(rz.toFixed(2)),
+        h: 0.84 + hashSeed(pairIdx * 17 + k, 41) * 0.48,
+        tilt: (hashSeed(pairIdx * 7 + k, 13) - 0.5) * 0.1,
+        rot: hashSeed(pairIdx * 11, k * 19) * Math.PI * 2,
+        tint: hashSeed(pairIdx * 23, k * 29),
+      });
+    }
+  });
+
   for (let bx = 42.0; bx <= 108.0; bx += 4.8) {
     for (let bz = -14.0; bz <= 50.0; bz += 4.8) {
       const rx = bx + (hashSeed(bx * 13 + 5, bz * 17) - 0.5) * 2.6;
       const rz = bz + (hashSeed(bz * 19, bx * 11 + 3) - 0.5) * 2.6;
       if (!isPointClearOfArchitectureAndRoads(rx, rz, 2.0, 1.45)) continue;
-      if (hashSeed(Math.round(rx * 11), Math.round(rz * 13)) > 0.36) continue;
+      if (hashSeed(Math.round(rx * 11), Math.round(rz * 13)) > 0.42) continue;
       bambooPositions.push({
         x: Number(rx.toFixed(2)),
         y: getV74TerrainY(rx, rz),
@@ -1029,6 +1087,11 @@ export function buildV74TerrainAndNature(
     roughness: 0.96,
     metalness: 0.0,
     side: THREE.BackSide,
+  });
+  injectV74SnowOnBeforeCompile(distantRingMat, {
+    tag: "distant-ring",
+    isDistantRing: true,
+    maxCover: 0.85,
   });
   ownedMaterials.push(distantRingMat);
   const distantRing = new THREE.Mesh(distantRingGeo, distantRingMat);

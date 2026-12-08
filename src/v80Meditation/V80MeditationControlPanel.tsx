@@ -13,6 +13,7 @@ type Props = {
   manifest: V80AudioManifest | null;
   occupiedSoloRoomsCount: number;
   seatedMeditation: boolean;
+  meditationPhase?: "none" | "sitting_down" | "meditating" | "standing_up";
   onToggleSeated: () => void;
   onUpdateAudio: (patch: Partial<Omit<V80RoomAudioState, "roomId">>) => void;
 };
@@ -30,6 +31,7 @@ export function V80MeditationControlPanel({
   manifest,
   occupiedSoloRoomsCount,
   seatedMeditation,
+  meditationPhase = "none",
   onToggleSeated,
   onUpdateAudio,
 }: Props) {
@@ -39,6 +41,14 @@ export function V80MeditationControlPanel({
   const meditationReady =
     manifest?.tracks.filter((t) => t.category === "meditation" && t.available).length ?? 0;
   const freeSoloRooms = Math.max(0, 10 - occupiedSoloRoomsCount);
+  const sitBtnLabel =
+    meditationPhase === "sitting_down"
+      ? "正在安坐…"
+      : meditationPhase === "standing_up"
+        ? "正在起身…"
+        : seatedMeditation
+          ? "起身站立"
+          : "蒲团静坐";
 
   return (
     <div className="pointer-events-auto w-[348px] max-w-[92vw] border border-[#d5b372]/45 bg-[#15110d]/95 p-3.5 text-xs text-[#efe3cd] shadow-2xl">
@@ -60,12 +70,12 @@ export function V80MeditationControlPanel({
           type="button"
           onClick={onToggleSeated}
           className={`shrink-0 px-2 py-1 text-[11px] ${
-            seatedMeditation
+            seatedMeditation || meditationPhase !== "none"
               ? "bg-[#c9a86a] font-medium text-[#17120c]"
               : "border border-[#c9a86a]/35 text-[#dfd0b3] hover:bg-[#231c15]"
           }`}
         >
-          {seatedMeditation ? "起身站立" : "蒲团静坐"}
+          {sitBtnLabel}
         </button>
       </div>
 

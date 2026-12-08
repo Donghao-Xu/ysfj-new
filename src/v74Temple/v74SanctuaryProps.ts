@@ -110,7 +110,7 @@ function addPedestalBackingAndAltar({
     box(1.5, 0.24, 1.16, 0, baseY + 0.28, statueZ),
     box(1.62, 0.12, 1.26, 0, baseY + 0.46, statueZ),
   ]);
-  addMesh(ped, materials.base.granite, `pedestal-${archetype}`);
+  addMesh(ped, materials.interiorGranite, `pedestal-${archetype}`);
 
   const pedTopY = baseY + 0.52;
   const statueLod = buildV80StatueLOD({
@@ -266,7 +266,7 @@ export function buildV74HallSanctuaryProps(
       group.add(kingLod);
       lodNodes.push(kingLod);
     }
-    addMesh(mergeSafe(kingStone), materials.base.granite, "tianwang-four-kings-pedestals");
+    addMesh(mergeSafe(kingStone), materials.interiorGranite, "tianwang-four-kings-pedestals");
 
     lightAnchors.push({
       localPos: [0, floorOffsetY + 3.0, 0.9],
@@ -358,7 +358,7 @@ export function buildV74HallSanctuaryProps(
       group.add(aLod);
       lodNodes.push(aLod);
     }
-    addMesh(mergeSafe(arhatPedestals), materials.base.granite, "arhat-pedestals");
+    addMesh(mergeSafe(arhatPedestals), materials.interiorGranite, "arhat-pedestals");
 
     lightAnchors.push({
       localPos: [0, floorOffsetY + 2.6, -0.4],

@@ -1415,6 +1415,91 @@ export function createCurvedXieshanRoof(options: {
 }
 
 /**
+ * 构建重檐下裙坡檐面（双曲瓦壳 + 筒瓦楞 + 瓦当 + 贴合望板木椽 + 四角角脊与风铃）
+ */
+export function createCurvedDoubleEaveSkirt(options: {
+  inRx: number;
+  inRz: number;
+  lowRx: number;
+  lowRz: number;
+  lowEaveY: number;
+  waistTopY: number;
+  juzheSag?: number;
+  lowerFeiyanLift?: number;
+  tilePitchMeters?: number;
+}): CurvedRoofPack {
+  const {
+    inRx,
+    inRz,
+    lowRx,
+    lowRz,
+    lowEaveY,
+    waistTopY,
+    juzheSag = 0.28,
+    lowerFeiyanLift = 0.42,
+    tilePitchMeters = 0.34,
+  } = options;
+
+  const evalLowY = (t: number, xAbsNorm: number, zAbsNorm: number) =>
+    waistTopY -
+    (waistTopY - lowEaveY) * evaluateJuzheDrop(t, juzheSag * 0.85) +
+    evaluateFeiyanLift(xAbsNorm, zAbsNorm, lowerFeiyanLift);
+
+  const tileGeos: THREE.BufferGeometry[] = [];
+  const soffitGeos: THREE.BufferGeometry[] = [];
+  const ridgeGeos: THREE.BufferGeometry[] = [];
+  const ribGeos: THREE.BufferGeometry[] = [];
+  const capGeos: THREE.BufferGeometry[] = [];
+  const rafterGeos: THREE.BufferGeometry[] = [];
+  const goldGeos: THREE.BufferGeometry[] = [];
+
+  for (const zSign of [-1, 1] as const) {
+    const sampleFB: SlopeSampler = (u, t, out) => {
+      const hx = THREE.MathUtils.lerp(inRx, lowRx, t);
+      const x = THREE.MathUtils.lerp(-hx, hx, u);
+      const z = zSign * THREE.MathUtils.lerp(inRz, lowRz, t);
+      out.set(x, evalLowY(t, Math.abs(x) / lowRx, THREE.MathUtils.lerp(0.45, 1, t)), z);
+    };
+    const sh = buildCurvedRoofShell(sampleFB, 18, 5, 0.075, 4.2, zSign < 0);
+    tileGeos.push(sh.topGeo);
+    soffitGeos.push(sh.soffitGeo);
+    addSlopeRibsAndRafters(sampleFB, lowRx * 2, tilePitchMeters, 0.04, 0.99, true, ribGeos, capGeos, rafterGeos);
+
+    for (const xSign of [-1, 1] as const) {
+      const hipPts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 5; k++) {
+        const p = new THREE.Vector3();
+        sampleFB(xSign > 0 ? 1 : 0, k / 5, p);
+        p.y += 0.055;
+        hipPts.push(p);
+      }
+      ridgeGeos.push(buildCurvedTube(hipPts, 0.068, 6));
+      goldGeos.push(createCornerWindBell(xSign * (lowRx - 0.06), evalLowY(1, 1, 1) - 0.05, zSign * (lowRz - 0.06)));
+    }
+  }
+
+  for (const xSign of [-1, 1] as const) {
+    const sampleSide: SlopeSampler = (u, t, out) => {
+      const hz = THREE.MathUtils.lerp(inRz, lowRz, t);
+      const z = THREE.MathUtils.lerp(-hz, hz, u);
+      const x = xSign * THREE.MathUtils.lerp(inRx, lowRx, t);
+      out.set(x, evalLowY(t, THREE.MathUtils.lerp(0.45, 1, t), Math.abs(z) / lowRz), z);
+    };
+    const sh = buildCurvedRoofShell(sampleSide, 12, 5, 0.075, 2.8, xSign > 0);
+    tileGeos.push(sh.topGeo);
+    soffitGeos.push(sh.soffitGeo);
+    addSlopeRibsAndRafters(sampleSide, lowRz * 2, tilePitchMeters, 0.04, 0.99, true, ribGeos, capGeos, rafterGeos);
+  }
+
+  return {
+    tileGeo: mergeSafe([...tileGeos, ...ribGeos]),
+    soffitGeo: mergeSafe([...soffitGeos, ...rafterGeos]),
+    ridgeGeo: mergeSafe([...ridgeGeos, ...capGeos]),
+    goldGeo: mergeSafe(goldGeos),
+  };
+}
+
+/**
  * 构建八角飞檐宝塔单层屋檐（8 坡双曲反宇屋壳 + 8 条反宇飞翘角脊 + 檐椽 + 风铃，彻底取代 ConeGeometry(8) 圆锥）
  */
 export function createOctagonalPagodaEaveTier(

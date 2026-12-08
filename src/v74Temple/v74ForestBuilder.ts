@@ -15,7 +15,11 @@ import {
   type V74TreeLodSpeciesHandle,
   type V74TreeLodTierGeos,
 } from "@/v74Temple/v74TreePrototypes";
-import { isPointClearOfMeditationCottagesAndPaths } from "@/v80Meditation/v80MeditationCompound";
+import { injectV74SnowOnBeforeCompile } from "@/v74Temple/v74SnowShader";
+import {
+  V80_SOLO_COTTAGE_SEEDS,
+  isPointClearOfMeditationCottagesAndPaths,
+} from "@/v80Meditation/v80MeditationCompound";
 
 export type V74MountainTreeSpecies =
   | "ancient-pine"
@@ -212,8 +216,9 @@ export function getV74MountainForestPlacements(
     seedA: number,
     seedB: number,
     forceNearCorridor: boolean,
+    minTreeSpacing = 4.2,
   ) => {
-    if (!isClearOfStructuresAndLanterns(x, z, 2.8)) return;
+    if (!isClearOfStructuresAndLanterns(x, z, 2.5)) return;
 
     const { distToEdge, nearR21 } = minDistanceToTrailNetworkXZ(x, z);
     // Strict trunk + canopy clearance from all stair curbs, handrails & landings
@@ -221,9 +226,9 @@ export function getV74MountainForestPlacements(
     if (distToEdge < minEdgeClearance) return;
 
     // Avoid overlapping already placed mountain trees
-    for (let k = placements.length - 1; k >= Math.max(0, placements.length - 45); k--) {
+    for (let k = placements.length - 1; k >= Math.max(0, placements.length - 65); k--) {
       const prev = placements[k];
-      if (Math.hypot(x - prev.x, z - prev.z) < 4.2) return;
+      if (Math.hypot(x - prev.x, z - prev.z) < minTreeSpacing) return;
     }
 
     const ty = getTerrainY(x, z);
@@ -337,7 +342,51 @@ export function getV74MountainForestPlacements(
     }
   }
 
-  // 2. Curated Eastern Woodland Forest glades framing the 10 scattered #28 solo cottages & footpaths
+  // 2a. Dedicated privacy pine/cypress clusters between neighboring #28 solo cottages
+  const privacyPairs: ReadonlyArray<readonly [number, number]> = [
+    [0, 1],
+    [0, 2],
+    [1, 3],
+    [2, 4],
+    [3, 5],
+    [4, 5],
+    [4, 6],
+    [6, 7],
+    [6, 9],
+    [7, 8],
+    [8, 9],
+  ];
+  const privacyOffsets: ReadonlyArray<readonly [number, number]> = [
+    [0, 0],
+    [-2.4, -1.6],
+    [2.4, 1.6],
+    [-1.8, 2.4],
+    [1.8, -2.4],
+  ];
+  for (let pIdx = 0; pIdx < privacyPairs.length; pIdx++) {
+    const [aIdx, bIdx] = privacyPairs[pIdx];
+    const seedA = V80_SOLO_COTTAGE_SEEDS[aIdx];
+    const seedB = V80_SOLO_COTTAGE_SEEDS[bIdx];
+    if (!seedA || !seedB) continue;
+    const midX = (seedA.centerXZ[0] + seedB.centerXZ[0]) * 0.5;
+    const midZ = (seedA.centerXZ[1] + seedB.centerXZ[1]) * 0.5;
+    for (let oIdx = 0; oIdx < privacyOffsets.length; oIdx++) {
+      const [ox, oz] = privacyOffsets[oIdx];
+      const sA = hashSeed(pIdx * 13 + oIdx * 7, oIdx * 19 + 5);
+      const sB = hashSeed(pIdx * 23 + oIdx * 11, oIdx * 29 + 13);
+      tryPlaceTree(
+        `cottage-privacy-${pIdx}-${oIdx}`,
+        midX + ox + (sA - 0.5) * 1.1,
+        midZ + oz + (sB - 0.5) * 1.1,
+        sA,
+        sB,
+        false,
+        3.25,
+      );
+    }
+  }
+
+  // 2b. Curated Eastern Woodland Forest glades framing the 10 scattered #28 solo cottages & footpaths
   for (let ex = 39.5; ex <= 116.5; ex += 5.4) {
     for (let ez = -15.5; ez <= 55.5; ez += 5.4) {
       const jx = (hashSeed(Math.round(ex * 3), Math.round(ez * 5)) - 0.5) * 3.4;
@@ -346,7 +395,7 @@ export function getV74MountainForestPlacements(
       const rz = ez + jz;
       const sA = hashSeed(Math.round(ex * 11 + 3), Math.round(ez * 13 + 9));
       const sB = hashSeed(Math.round(ex * 17 + 19), Math.round(ez * 19 + 37));
-      tryPlaceTree(`east-wood-${Math.round(ex)}-${Math.round(ez)}`, rx, rz, sA, sB, false);
+      tryPlaceTree(`east-wood-${Math.round(ex)}-${Math.round(ez)}`, rx, rz, sA, sB, false, 3.35);
     }
   }
 
@@ -441,6 +490,12 @@ export function populateV74MountainForest(
     roughness: 0.94,
     metalness: 0.02,
   });
+  injectV74SnowOnBeforeCompile(barkAncientMat, {
+    tag: "bark-ancient",
+    normalMin: 0.42,
+    normalMax: 0.88,
+    maxCover: 0.68,
+  });
 
   const makeFoliagePair = (
     tex: THREE.CanvasTexture,
@@ -462,7 +517,14 @@ export function populateV74MountainForest(
       alphaTest: 0.42,
       side: THREE.DoubleSide,
     });
-    injectWindSwayOnBeforeCompile(mat, windAmp, tag);
+    injectV74SnowOnBeforeCompile(mat, {
+      tag,
+      isFoliage: true,
+      windAmp,
+      normalMin: 0.25,
+      normalMax: 0.78,
+      maxCover: 0.92,
+    });
     injectWindSwayOnBeforeCompile(depthMat, windAmp, `${tag}-depth`);
     ownedMaterials.push(mat, depthMat);
     return { mat, depthMat };
@@ -579,7 +641,8 @@ export function populateV74MountainForest(
       tint: number;
     }> = [];
     for (const p of shrubPlacements) {
-      for (let cluster = 0; cluster < 2; cluster++) {
+      const clusterCount = p.id.startsWith("cottage-privacy-") ? 3 : 2;
+      for (let cluster = 0; cluster < clusterCount; cluster++) {
         const ang = p.rotY + cluster * 2.1;
         const ox = Math.cos(ang) * (1.15 + cluster * 0.75);
         const oz = Math.sin(ang) * (1.15 + cluster * 0.75);

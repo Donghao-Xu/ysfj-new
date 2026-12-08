@@ -1,6 +1,15 @@
 import type { V80EnvironmentState } from "@/v80Environment/v80EnvironmentTypes";
 
-export type V80Posture = "idle" | "walk" | "bow" | "meditate";
+export type V80Posture =
+  | "idle"
+  | "walk"
+  | "bow"
+  | "lamp"
+  | "incense"
+  | "flowers"
+  | "sitting_down"
+  | "meditate"
+  | "standing_up";
 
 export type V80AvatarPreset =
   | "lay-robe"

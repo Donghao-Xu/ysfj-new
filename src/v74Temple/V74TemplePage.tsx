@@ -82,7 +82,7 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "shanmen",
     label: "#01 大山门殿外",
-    subtitle: "Z02 · Y=0.60m 三门并立 · 16m恢弘山门",
+    subtitle: "Z02 · Y=0.72m 三门并立 · 21.2m重檐歇山大山门",
     position: [0.0, 1.62, 52.8],
     yawDeg: 0,
     pitchDeg: 3,
@@ -237,7 +237,7 @@ export function V74TemplePage() {
 
   const [status, setStatus] = useState<V74RendererStatus>({
     state: "loading",
-    message: "正在初始化云上梵境 V8.0 全寺三维空间…",
+    message: "正在初始化云上梵境 V8.1.1 全寺三维空间…",
   });
   const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
   const [medAudioState, setMedAudioState] = useState<V80RoomAudioState | null>(null);
@@ -274,6 +274,7 @@ export function V74TemplePage() {
 
   const [cloudSeaDense, setCloudSeaDense] = useState(false);
   const [seatedMeditation, setSeatedMeditation] = useState(false);
+  const [cameraMode, setCameraMode] = useState<"1p" | "3p">("1p");
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
   const handleInteractionFeedback = useCallback((msg: string) => {
@@ -319,6 +320,14 @@ export function V74TemplePage() {
         setZenHudHidden((v) => !v);
       } else if (e.code === "KeyM" && !e.repeat) {
         setShowLandmarkDrawer((v) => !v);
+      } else if (e.code === "KeyV" && !e.repeat) {
+        setCameraMode((prev) => {
+          const next = prev === "1p" ? "3p" : "1p";
+          handleInteractionFeedback(
+            next === "3p" ? "已切换至第三人称全身视角" : "已切换至第一人称沉浸视角",
+          );
+          return next;
+        });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -430,6 +439,7 @@ export function V74TemplePage() {
         invertVerticalDrag={invertVerticalDrag}
         cloudSeaDense={cloudSeaDense}
         seatedMeditation={seatedMeditation}
+        cameraMode={cameraMode}
         spatialAudioEngine={spatialAudioEngineRef.current}
         onEnvironmentUpdate={(env, offsetMs) => {
           setEnvironmentState(env);
@@ -451,7 +461,7 @@ export function V74TemplePage() {
               云上梵境 · 实景工程
             </p>
             <h1 className="mt-2 text-lg font-medium text-[#f4ead7]">
-              V8.0 全寺山林寺院三维空间
+              V8.1.1 全寺山林寺院三维空间
             </h1>
             <p className="mt-3 text-xs leading-relaxed text-[#bfb29b]">
               {status.message}
@@ -499,7 +509,7 @@ export function V74TemplePage() {
                 <div className="flex items-center gap-2">
                   <Mountain className="h-4 w-4 text-[#d5b372]" />
                   <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
-                    云上梵境 V8.0
+                    云上梵境 V8.1.1
                   </span>
                 </div>
                 <span className="text-[11px] text-[#cbb68d]">
@@ -581,6 +591,28 @@ export function V74TemplePage() {
             >
               <Volume2 className="h-3.5 w-3.5" />
               <span>声场</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCameraMode((prev) => {
+                  const next = prev === "1p" ? "3p" : "1p";
+                  handleInteractionFeedback(
+                    next === "3p" ? "已切换至第三人称全身视角" : "已切换至第一人称沉浸视角",
+                  );
+                  return next;
+                });
+              }}
+              className={`flex items-center gap-1.5 border border-[#c9a86a]/30 px-2.5 py-1.5 text-xs ${
+                cameraMode === "3p"
+                  ? "bg-[#b8924f] font-medium text-[#17120c]"
+                  : "bg-[#16120e]/92 text-[#ead8b8] hover:bg-[#251f18]"
+              }`}
+              title="切换第一人称/第三人称视角 [V]"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>视角 [V] · {cameraMode === "3p" ? "第三人称" : "第一人称"}</span>
             </button>
 
             <button
@@ -952,12 +984,18 @@ export function V74TemplePage() {
                   type="button"
                   onClick={() => setSeatedMeditation((v) => !v)}
                   className={`px-2 py-0.5 text-[11px] ${
-                    seatedMeditation
+                    seatedMeditation || metrics?.meditationPhase !== "none"
                       ? "bg-[#c9a86a] text-[#17120c] font-medium"
                       : "border border-[#c9a86a]/35 text-[#dfd0b3]"
                   }`}
                 >
-                  {seatedMeditation ? "起身站立" : "蒲团静坐"}
+                  {metrics?.meditationPhase === "sitting_down"
+                    ? "正在安坐…"
+                    : metrics?.meditationPhase === "standing_up"
+                      ? "正在起身…"
+                      : seatedMeditation
+                        ? "起身站立"
+                        : "蒲团静坐"}
                 </button>
                 <button
                   type="button"
@@ -1070,6 +1108,7 @@ export function V74TemplePage() {
                 manifest={medAudioManifest}
                 occupiedSoloRoomsCount={metrics?.occupiedSoloRoomsCount ?? 0}
                 seatedMeditation={seatedMeditation}
+                meditationPhase={metrics?.meditationPhase ?? "none"}
                 onToggleSeated={() => setSeatedMeditation((v) => !v)}
                 onUpdateAudio={(patch) =>
                   medAudioEngineRef.current?.updateActiveRoom(patch)
@@ -1080,7 +1119,7 @@ export function V74TemplePage() {
 
           {/* Bottom-left minimal key hint */}
           <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden border border-[#c9a86a]/20 bg-[#16120e]/85 px-3 py-1.5 text-[11px] text-[#bca989] sm:block">
-            WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · 1/2/3 点灯供香花 · E 礼敬/互动 · H 禅净模式
+            WASD/方向键 漫步 · Shift 加速 · 鼠标拖拽 环顾 · V 第一/三人称视角 · 1/2/3 点灯供香花 · E 礼敬/互动 · H 禅净模式
           </div>
 
           {/* Optional mobile virtual D-pad */}

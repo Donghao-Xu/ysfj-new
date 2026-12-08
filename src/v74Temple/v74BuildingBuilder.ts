@@ -28,6 +28,7 @@ import {
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
 import {
   createCurvedCuanshanRoof,
+  createCurvedDoubleEaveSkirt,
   createCurvedXieshanRoof,
   createOctagonalPagodaEaveTier,
   enhanceV74GroupRoof,
@@ -455,69 +456,195 @@ export function buildV74AllBuildings(
   // ============================================================================
   // B. #01 山门 + #02 天王殿 + #05 地藏殿 + #20 藏经阁 + 东西各配殿 (#06-#08, #13-#17, #21-#23)
   // ============================================================================
-  // #01 恢弘大山门（0.60m 须弥台基 + 南北三门对齐四级石阶 + 望柱栏杆 + 内殿金柱）
+  // #01 恢弘重檐歇山大山门（21.2m×6.4m×12.05m，0.72m 须弥台基 + 南北三组四级石阶 + 重檐腰阁 + 歇山大顶 + “云上梵境”匾额）
   {
     const rec = findV74BuildingById("#01");
-    mountSpecBuilding("#01", buildV74ShanmenSpec(), "云上梵境", false);
+    const smSpec = buildV74ShanmenSpec();
+    mountSpecBuilding("#01", smSpec, "云上梵境", false);
     const smGroup = buildingGroups.get("#01")!;
+
+    // Strip the single-eave assembler roof & gables so we can mount a monumental 重檐歇山 double-eave crown cleanly
+    for (const stripName of [`${smSpec.id}-curved-roof`, `${smSpec.id}-shanhua-gables`]) {
+      const target = smGroup.getObjectByName(stripName);
+      if (target) {
+        target.traverse((obj) => {
+          if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+            obj.geometry.dispose();
+          }
+        });
+        target.parent?.remove(target);
+      }
+    }
+    // Strip old single-eave attic purlins above lower dougong/eave frieze (local Y > 5.56) from timber-dark
+    const smDarkMesh = smGroup.getObjectByName(`${smSpec.id}-timber-dark`) as THREE.Mesh | undefined;
+    if (smDarkMesh && smDarkMesh.geometry) {
+      const src = smDarkMesh.geometry.index ? smDarkMesh.geometry.toNonIndexed() : smDarkMesh.geometry;
+      const pos = src.attributes.position as THREE.BufferAttribute;
+      const nrm = src.attributes.normal as THREE.BufferAttribute | undefined;
+      const uv = src.attributes.uv as THREE.BufferAttribute | undefined;
+      const uv1 = src.attributes.uv1 as THREE.BufferAttribute | undefined;
+      const col = src.attributes.color as THREE.BufferAttribute | undefined;
+      const outPos: number[] = [];
+      const outNrm: number[] = [];
+      const outUv: number[] = [];
+      const outUv1: number[] = [];
+      const outCol: number[] = [];
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+        if (cy > 5.56) continue;
+        for (let k = 0; k < 3; k++) {
+          const idx = i + k;
+          outPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+          if (nrm) outNrm.push(nrm.getX(idx), nrm.getY(idx), nrm.getZ(idx));
+          if (uv) outUv.push(uv.getX(idx), uv.getY(idx));
+          if (uv1) outUv1.push(uv1.getX(idx), uv1.getY(idx));
+          else if (uv) outUv1.push(uv.getX(idx), uv.getY(idx));
+          if (col) outCol.push(col.getX(idx), col.getY(idx), col.getZ(idx));
+        }
+      }
+      const nextDark = new THREE.BufferGeometry();
+      nextDark.setAttribute("position", new THREE.Float32BufferAttribute(outPos, 3));
+      if (outNrm.length > 0) nextDark.setAttribute("normal", new THREE.Float32BufferAttribute(outNrm, 3));
+      else nextDark.computeVertexNormals();
+      if (outUv.length > 0) nextDark.setAttribute("uv", new THREE.Float32BufferAttribute(outUv, 2));
+      if (outUv1.length > 0) nextDark.setAttribute("uv1", new THREE.Float32BufferAttribute(outUv1, 2));
+      if (outCol.length > 0) nextDark.setAttribute("color", new THREE.Float32BufferAttribute(outCol, 3));
+      rawDisposables.push(nextDark);
+      smDarkMesh.geometry.dispose();
+      smDarkMesh.geometry = nextDark;
+    }
+
+    // Mount Double-Eave Lower Hip-Skirt + Upper Waist Gallery + Monumental Upper Xieshan Roof onto smGroup (local Y=0 => world Y=0.72m)
+    const smDoubleEave = new THREE.Group();
+    smDoubleEave.name = "v74-01-shanmen-double-eave-crown";
+
+    const lowerSkirt = createCurvedDoubleEaveSkirt({
+      inRx: 8.4,
+      inRz: 2.4,
+      lowRx: 12.35,
+      lowRz: 4.95,
+      lowEaveY: 5.44,
+      waistTopY: 6.34,
+      juzheSag: 0.28,
+      lowerFeiyanLift: 0.42,
+      tilePitchMeters: 0.34,
+    });
+    registerCustomMesh(smDoubleEave, lowerSkirt.tileGeo, materials.base.roofTileGrey, "sm-lower-eave-tiles");
+    registerCustomMesh(smDoubleEave, lowerSkirt.soffitGeo, materials.base.timberDark, "sm-lower-eave-soffit");
+    registerCustomMesh(smDoubleEave, lowerSkirt.ridgeGeo, materials.base.ridgeTrim, "sm-lower-eave-ridges");
+    registerCustomMesh(smDoubleEave, lowerSkirt.goldGeo, materials.base.gildedGold, "sm-lower-eave-bells", false);
+
+    // Upper Waist Gallery (Y_local 5.56..7.58 -> world 6.28..8.30m)
+    registerCustomMesh(smDoubleEave, box(16.6, 2.02, 4.68, 0, 6.57, 0), materials.base.plasterOchre, "sm-waist-gallery-walls");
+    const waistTimber: THREE.BufferGeometry[] = [];
+    for (const wx of [-8.34, -4.18, 0, 4.18, 8.34]) {
+      for (const wz of [-2.36, 2.36]) {
+        waistTimber.push(new THREE.CylinderGeometry(0.15, 0.17, 1.96, 10).toNonIndexed().translate(wx, 6.55, wz));
+        waistTimber.push(createBracketSet(wx, 7.36, wz, 0.78));
+      }
+    }
+    for (const wx of [-8.34, 8.34]) {
+      waistTimber.push(new THREE.CylinderGeometry(0.15, 0.17, 1.96, 10).toNonIndexed().translate(wx, 6.55, 0));
+      waistTimber.push(createBracketSet(wx, 7.36, 0, 0.78));
+    }
+    waistTimber.push(
+      box(17.0, 0.24, 0.24, 0, 7.46, 2.36),
+      box(17.0, 0.24, 0.24, 0, 7.46, -2.36),
+      box(0.24, 0.24, 4.48, -8.34, 7.46, 0),
+      box(0.24, 0.24, 4.48, 8.34, 7.46, 0),
+    );
+    registerCustomMesh(smDoubleEave, mergeSafe(waistTimber), materials.base.timberCrimson, "sm-waist-gallery-timber");
+    const waistFrieze = mergeSafe([
+      box(17.0, 0.16, 0.22, 0, 7.64, 2.34),
+      box(17.0, 0.16, 0.22, 0, 7.64, -2.34),
+      box(0.22, 0.16, 4.46, -8.32, 7.64, 0),
+      box(0.22, 0.16, 4.46, 8.32, 7.64, 0),
+    ]);
+    registerCustomMesh(smDoubleEave, waistFrieze, materials.base.timberDark, "sm-waist-frieze");
+
+    // Grand Upper Xieshan Roof (eaveY 7.62 -> world 8.34m, ridgeY 11.30 -> world 12.02m)
+    const upperRoof = createCurvedXieshanRoof({
+      style: "xieshan",
+      spanWidth: 19.8,
+      spanDepth: 7.2,
+      eaveY: 7.62,
+      ridgeY: 11.3,
+      feiyanLift: 0.56,
+      juzheSag: 0.34,
+      tilePitchMeters: 0.34,
+      withChiwen: true,
+      chiwenScale: 1.28,
+    });
+    registerCustomMesh(smDoubleEave, upperRoof.tileGeo, materials.base.roofTileGrey, "sm-upper-roof-tiles");
+    registerCustomMesh(smDoubleEave, upperRoof.soffitGeo, materials.base.timberDark, "sm-upper-roof-soffit");
+    registerCustomMesh(smDoubleEave, upperRoof.ridgeGeo, materials.base.ridgeTrim, "sm-upper-roof-ridges");
+    if (upperRoof.gableGeo) {
+      registerCustomMesh(smDoubleEave, upperRoof.gableGeo, materials.base.plasterOchre, "sm-upper-roof-gables");
+    }
+    registerCustomMesh(smDoubleEave, upperRoof.goldGeo, materials.base.gildedGold, "sm-upper-roof-gold", false);
+
+    // Grand entrance signboard "云上梵境" mounted cleanly above central portal
+    smDoubleEave.add(createPlaqueBoard("云上梵境", 2.35, 0.68, 0, 4.66, 3.55, 0, materials, rawDisposables));
+    smGroup.add(smDoubleEave);
+
     const smStylo = new THREE.Group();
     smStylo.name = "building-#01-stylobate-and-stairs";
     smStylo.position.set(rec.anchor[0], 0, rec.anchor[2]);
-    registerCustomMesh(smStylo, box(18.2, 0.6, 8.2, 0, 0.3, 0), materials.base.granite, "sm-stylobate", castShadow, true);
-    registerCustomMesh(smStylo, box(15.6, 0.04, 5.0, 0, 0.6, 0), materials.base.interiorFloor, "sm-interior-floor", false, true);
+    registerCustomMesh(smStylo, box(23.4, 0.72, 8.0, 0, 0.36, 0), materials.base.granite, "sm-stylobate", castShadow, true);
+    registerCustomMesh(smStylo, box(20.8, 0.04, 6.0, 0, 0.72, 0), materials.base.interiorFloor, "sm-interior-floor", false, true);
 
     const flights: Array<{ tag: string; cx: number; width: number }> = [
-      { tag: "center", cx: 0, width: 4.6 },
-      { tag: "west", cx: -5.7, width: 2.4 },
-      { tag: "east", cx: 5.7, width: 2.4 },
+      { tag: "center", cx: 0, width: 5.2 },
+      { tag: "west", cx: -7.4, width: 3.0 },
+      { tag: "east", cx: 7.4, width: 3.0 },
     ];
     for (const dir of [1, -1] as const) {
       for (const fl of flights) {
         pushUnifiedBuildingStairs(smStylo, {
           id: `sm-stair-${dir > 0 ? "south" : "north"}-${fl.tag}`,
           label: `山门${dir > 0 ? "南" : "北"}阶-${fl.tag}`,
-          start: [fl.cx, 0.042, dir * 5.7],
-          end: [fl.cx, 0.6, dir * 4.1],
+          start: [fl.cx, 0.042, dir * 5.5],
+          end: [fl.cx, 0.72, dir * 4.0],
           width: fl.width,
           stepCount: 4,
           cheekWidth: 0.24,
           cheekAboveTread: 0.14,
-          skirtDepth: 0.34,
+          skirtDepth: 0.36,
         });
       }
     }
 
     const rails: THREE.BufferGeometry[] = [];
     const frontRailSpans: Array<[number, number]> = [
-      [-8.95, -7.24],
-      [-4.16, -2.64],
-      [2.64, 4.16],
-      [7.24, 8.95],
+      [-11.45, -9.29],
+      [-5.51, -2.99],
+      [2.99, 5.51],
+      [9.29, 11.45],
     ];
     const postProto = createWangzhuNewelPostGeometry(0.13, 0.72);
     for (const dir of [1, -1] as const) {
       for (const [x0, x1] of frontRailSpans) {
         const len = x1 - x0;
         const cx = (x0 + x1) * 0.5;
-        rails.push(box(len, 0.44, 0.18, cx, 0.87, dir * 3.98));
+        rails.push(box(len, 0.44, 0.18, cx, 0.99, dir * 3.88));
       }
-      for (const px of [-8.96, -7.14, -4.26, -2.54, 2.54, 4.26, 7.14, 8.96]) {
-        rails.push(postProto.clone().translate(px, 0.6, dir * 3.98));
+      for (const px of [-11.58, -9.16, -5.64, -2.86, 2.86, 5.64, 9.16, 11.58]) {
+        rails.push(postProto.clone().translate(px, 0.72, dir * 3.88));
       }
-      // Side stylobate rails trimmed cleanly around the Z=0 enclosure wall junction (Z in [-0.35, +0.35])
-      rails.push(box(0.18, 0.44, 3.45, dir * 8.98, 0.87, -2.14));
-      rails.push(box(0.18, 0.44, 3.45, dir * 8.98, 0.87, 2.14));
-      rails.push(postProto.clone().translate(dir * 8.98, 0.6, -0.45));
-      rails.push(postProto.clone().translate(dir * 8.98, 0.6, 0.45));
+      // Side stylobate rails trimmed cleanly around the Z=0 enclosure wall junction (Z in [-0.36, +0.36])
+      rails.push(box(0.18, 0.44, 3.17, dir * 11.58, 0.99, -2.165));
+      rails.push(box(0.18, 0.44, 3.17, dir * 11.58, 0.99, 2.165));
+      rails.push(postProto.clone().translate(dir * 11.58, 0.72, -0.45));
+      rails.push(postProto.clone().translate(dir * 11.58, 0.72, 0.45));
     }
     postProto.dispose();
     registerCustomMesh(smStylo, mergeSafe(rails), materials.base.granite, "sm-balustrades");
 
-    const plinth = createStoneZhuchuPlinthGeometry(0.2, 0.22);
-    const shaft = createEntasisColumnGeometry(0.2, 4.11, 0.89, 12);
-    for (const jx of [-3.4, 3.4]) {
-      registerCustomMesh(smStylo, plinth.clone().translate(jx, 0.6, 0), materials.base.granite, `sm-jinzhu-plinth-${jx}`);
-      registerCustomMesh(smStylo, shaft.clone().translate(jx, 0.82, 0), materials.base.timberCrimson, `sm-jinzhu-shaft-${jx}`);
+    const plinth = createStoneZhuchuPlinthGeometry(0.24, 0.22);
+    const shaft = createEntasisColumnGeometry(0.24, 4.72, 0.89, 12);
+    for (const jx of [-4.2, 4.2]) {
+      registerCustomMesh(smStylo, plinth.clone().translate(jx, 0.72, 0), materials.base.granite, `sm-jinzhu-plinth-${jx}`);
+      registerCustomMesh(smStylo, shaft.clone().translate(jx, 0.94, 0), materials.base.timberCrimson, `sm-jinzhu-shaft-${jx}`);
     }
     plinth.dispose();
     shaft.dispose();
@@ -699,8 +826,8 @@ export function buildV74AllBuildings(
       registerCustomMesh(
         tGroup,
         mergeSafe([
-          box(3.2, 0.22, 0.24, 0, 3.22, -0.1),
-          box(0.24, 0.24, 1.2, 1.18, 3.16, -0.1),
+          box(3.32, 0.22, 0.24, 0.02, 3.22, -0.1),
+          box(0.24, 0.24, 1.2, 1.34, 3.16, -0.1),
         ]),
         materials.base.timberDark,
         "bell-1f-yoke-beams",
@@ -771,22 +898,22 @@ export function buildV74AllBuildings(
       tGroup.add(bellPivot);
       bellPivotGroup = bellPivot;
 
-      // Swinging timber battering log (撞木) suspended on dual bronze chains at X_local = +1.18
+      // Swinging timber battering log (撞木) suspended on dual bronze chains at X_local = +1.34 (rest θ=+0.03rad => +0.232m gap clear of +0.530m medallion)
       const logPivot = new THREE.Group();
       logPivot.name = "v74-bell-striker-log-pivot";
-      logPivot.position.set(1.18, 3.14, -0.1);
-      logPivot.rotation.z = -0.09;
+      logPivot.position.set(1.34, 3.14, -0.1);
+      logPivot.rotation.z = 0.03;
       const logWoodGeos: THREE.BufferGeometry[] = [
-        new THREE.CylinderGeometry(0.105, 0.12, 1.32, 12)
+        new THREE.CylinderGeometry(0.105, 0.118, 1.24, 12)
           .toNonIndexed()
           .rotateZ(Math.PI * 0.5)
-          .translate(0.05, -1.4, 0),
+          .translate(0, -1.4, 0),
       ];
       const chainGeos: THREE.BufferGeometry[] = [
         new THREE.CylinderGeometry(0.016, 0.016, 1.36, 6).toNonIndexed().translate(-0.34, -0.7, 0),
-        new THREE.CylinderGeometry(0.016, 0.016, 1.36, 6).toNonIndexed().translate(0.42, -0.7, 0),
-        new THREE.CylinderGeometry(0.128, 0.128, 0.08, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(-0.56, -1.4, 0),
-        new THREE.CylinderGeometry(0.128, 0.128, 0.08, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(0.66, -1.4, 0),
+        new THREE.CylinderGeometry(0.016, 0.016, 1.36, 6).toNonIndexed().translate(0.34, -0.7, 0),
+        new THREE.CylinderGeometry(0.125, 0.125, 0.075, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(-0.58, -1.4, 0),
+        new THREE.CylinderGeometry(0.125, 0.125, 0.075, 12).toNonIndexed().rotateZ(Math.PI * 0.5).translate(0.58, -1.4, 0),
       ];
       registerCustomMesh(logPivot, mergeSafe(logWoodGeos), materials.base.timberDark, "bell-striker-log");
       registerCustomMesh(logPivot, mergeSafe(chainGeos), materials.bronzeBell, "bell-striker-chains");
@@ -1401,8 +1528,8 @@ export function buildV74AllBuildings(
     const lanternPositions: Array<[number, number, number]> = [
       [-2.4, 0, 71.0],
       [2.4, 0, 71.0],
-      [-3.4, 0, 39.6],
-      [3.4, 0, 39.6],
+      [-3.8, 0, 39.2],
+      [3.8, 0, 39.2],
       [-2.8, 0, 12.0],
       [2.8, 0, 12.0],
       [-2.8, 0, -9.5],
@@ -1495,30 +1622,31 @@ export function buildV74AllBuildings(
       refreshPrayerPlaques: prayerPavilion.refreshPlaques as (wishes: readonly V80PrayerWishItem[]) => void,
       updatePrayerPavilion: prayerPavilion.update,
       triggerBellStrike: (struckAtMs: number) => {
+        if (struckAtMs - bellLastStruckAtMs < 450) return;
         bellLastStruckAtMs = struckAtMs;
       },
       updateBellAndLanterns: (nowMs: number, lanternGlow: number) => {
         updateLanternMaterial(lanternGlow);
         const dt = (nowMs - bellLastStruckAtMs) / 1000;
         if (dt >= 0 && dt < 6.5) {
-          // 0..0.14 pull back, 0.14..0.28 swing strike (+X->-X), then damped pendulum
-          let logAngle = -0.09;
+          // rotZ > 0 pulls tip (-0.62,-1.40) toward +X away from bell; rotZ < 0 swings tip toward -X to kiss medallion (+0.530m)
+          let logAngle = 0.03;
           let bellAngle = 0;
-          if (dt < 0.14) {
-            const p = dt / 0.14;
-            logAngle = -0.09 - 0.18 * Math.sin(p * Math.PI * 0.5);
+          if (dt < 0.16) {
+            const p = dt / 0.16;
+            logAngle = 0.03 + 0.17 * Math.sin(p * Math.PI * 0.5);
           } else if (dt < 0.28) {
-            const p = (dt - 0.14) / 0.14;
-            logAngle = -0.27 + 0.34 * p;
+            const p = (dt - 0.16) / 0.12;
+            logAngle = 0.20 - 0.345 * p;
           } else {
             const post = dt - 0.28;
-            logAngle = -0.09 + 0.16 * Math.exp(-post * 1.4) * Math.cos(post * 5.2);
-            bellAngle = 0.042 * Math.exp(-post * 0.72) * Math.sin(post * 4.1);
+            logAngle = 0.03 - 0.175 * Math.exp(-post * 2.2) * Math.cos(post * 4.6);
+            bellAngle = -0.045 * Math.exp(-post * 0.72) * Math.sin(post * 4.1);
           }
           if (logPivotGroup) logPivotGroup.rotation.z = logAngle;
           if (bellPivotGroup) bellPivotGroup.rotation.z = bellAngle;
         } else {
-          if (logPivotGroup) logPivotGroup.rotation.z = -0.09;
+          if (logPivotGroup) logPivotGroup.rotation.z = 0.03;
           if (bellPivotGroup) bellPivotGroup.rotation.z = 0;
         }
       },

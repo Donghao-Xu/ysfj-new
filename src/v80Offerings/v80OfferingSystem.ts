@@ -66,7 +66,8 @@ type StationConfig = {
 };
 
 type FlameAnimNode = {
-  flame: THREE.Mesh;
+  outerFlame: THREE.Mesh;
+  innerFlame: THREE.Mesh;
   halo: THREE.Mesh;
   baseY: number;
   phase: number;
@@ -282,116 +283,270 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   },
 ];
 
+function createLatheProfile(
+  pts: ReadonlyArray<readonly [number, number]>,
+  segments = 18,
+): THREE.LatheGeometry {
+  const vecs = pts.map(([r, y]) => new THREE.Vector2(r, y));
+  return new THREE.LatheGeometry(vecs, segments);
+}
+
 export class V80OfferingSystem {
   public readonly group = new THREE.Group();
   private readonly stations = new Map<string, StationRuntime>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
 
-  private readonly flameMat: THREE.MeshBasicMaterial;
+  private readonly outerFlameMat: THREE.MeshBasicMaterial;
+  private readonly innerFlameMat: THREE.MeshBasicMaterial;
   private readonly haloMat: THREE.MeshBasicMaterial;
   private readonly oilMat: THREE.MeshStandardMaterial;
+  private readonly wickMat: THREE.MeshStandardMaterial;
   private readonly stickMat: THREE.MeshStandardMaterial;
+  private readonly ashMat: THREE.MeshStandardMaterial;
   private readonly emberMat: THREE.MeshBasicMaterial;
   private readonly smokeMat: THREE.MeshBasicMaterial;
   private readonly celadonMat: THREE.MeshStandardMaterial;
   private readonly stemMat: THREE.MeshStandardMaterial;
-  private readonly petalMat: THREE.MeshStandardMaterial;
+  private readonly leafMat: THREE.MeshStandardMaterial;
+  private readonly outerPetalMat: THREE.MeshStandardMaterial;
+  private readonly innerPetalMat: THREE.MeshStandardMaterial;
+  private readonly seedpodMat: THREE.MeshStandardMaterial;
 
   constructor(materials: V74MaterialPool, castShadow: boolean) {
     this.group.name = "v80-interactive-offerings";
 
-    this.flameMat = new THREE.MeshBasicMaterial({
-      color: 0xffd27a,
+    this.outerFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xffb347,
+    });
+    this.innerFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3c9,
     });
     this.haloMat = new THREE.MeshBasicMaterial({
-      color: 0xffa842,
+      color: 0xffa642,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.34,
       depthWrite: false,
     });
     this.oilMat = new THREE.MeshStandardMaterial({
-      color: 0xe8a538,
-      roughness: 0.22,
+      color: 0xe6a132,
+      roughness: 0.16,
       metalness: 0.08,
-      emissive: 0x452406,
-      emissiveIntensity: 0.25,
+      emissive: 0x562c06,
+      emissiveIntensity: 0.35,
+    });
+    this.wickMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2a1c,
+      roughness: 0.85,
+      metalness: 0.08,
     });
     this.stickMat = new THREE.MeshStandardMaterial({
-      color: 0x8b4628,
-      roughness: 0.78,
-      metalness: 0.05,
+      color: 0x8e4222,
+      roughness: 0.72,
+      metalness: 0.06,
+    });
+    this.ashMat = new THREE.MeshStandardMaterial({
+      color: 0xbdb7aa,
+      roughness: 0.94,
+      metalness: 0.02,
     });
     this.emberMat = new THREE.MeshBasicMaterial({
-      color: 0xff6b2c,
+      color: 0xff6e2b,
     });
     this.smokeMat = new THREE.MeshBasicMaterial({
-      color: 0xe6ecee,
+      color: 0xe8eff2,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.24,
       depthWrite: false,
     });
     this.celadonMat = new THREE.MeshStandardMaterial({
-      color: 0x6f9486,
-      roughness: 0.34,
+      color: 0x6f9688,
+      roughness: 0.26,
       metalness: 0.14,
     });
     this.stemMat = new THREE.MeshStandardMaterial({
-      color: 0x3f6b3c,
-      roughness: 0.72,
+      color: 0x386636,
+      roughness: 0.68,
       metalness: 0.04,
     });
-    this.petalMat = new THREE.MeshStandardMaterial({
-      color: 0xf4cdd6,
-      roughness: 0.46,
-      metalness: 0.06,
-      emissive: 0x3b1a22,
+    this.leafMat = new THREE.MeshStandardMaterial({
+      color: 0x3f743b,
+      roughness: 0.56,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    this.outerPetalMat = new THREE.MeshStandardMaterial({
+      color: 0xf4c2ce,
+      roughness: 0.42,
+      metalness: 0.04,
+      emissive: 0x3f1b24,
       emissiveIntensity: 0.18,
+    });
+    this.innerPetalMat = new THREE.MeshStandardMaterial({
+      color: 0xfbe0e7,
+      roughness: 0.38,
+      metalness: 0.04,
+      emissive: 0x451f28,
+      emissiveIntensity: 0.22,
+    });
+    this.seedpodMat = new THREE.MeshStandardMaterial({
+      color: 0xe0b95a,
+      roughness: 0.48,
+      metalness: 0.14,
     });
 
     this.disposables.push(
-      this.flameMat,
+      this.outerFlameMat,
+      this.innerFlameMat,
       this.haloMat,
       this.oilMat,
+      this.wickMat,
       this.stickMat,
+      this.ashMat,
       this.emberMat,
       this.smokeMat,
       this.celadonMat,
       this.stemMat,
-      this.petalMat,
+      this.leafMat,
+      this.outerPetalMat,
+      this.innerPetalMat,
+      this.seedpodMat,
     );
 
-    // Shared geometries across all 8 halls
-    const dishGeo = new THREE.CylinderGeometry(0.088, 0.058, 0.072, 12);
-    const pedestalGeo = new THREE.CylinderGeometry(0.045, 0.065, 0.05, 10);
-    const oilGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.014, 12);
-    const flameGeo = new THREE.ConeGeometry(0.022, 0.068, 8);
-    const haloGeo = new THREE.SphereGeometry(0.055, 8, 6);
+    // High-craft shared geometries across all 8 halls
+    const lampPedestalGeo = createLatheProfile(
+      [
+        [0.0, 0.0],
+        [0.088, 0.0],
+        [0.084, 0.016],
+        [0.052, 0.032],
+        [0.028, 0.054],
+        [0.034, 0.072],
+        [0.068, 0.086],
+        [0.0, 0.086],
+      ],
+      18,
+    );
+    const lampCupGeo = createLatheProfile(
+      [
+        [0.0, 0.0],
+        [0.056, 0.0],
+        [0.074, 0.022],
+        [0.096, 0.056],
+        [0.104, 0.072],
+        [0.092, 0.072],
+        [0.078, 0.046],
+        [0.0, 0.044],
+      ],
+      18,
+    );
+    const lampPetalGeo = new THREE.SphereGeometry(0.032, 8, 7);
+    lampPetalGeo.scale(0.82, 1.35, 0.34);
+    const oilGeo = new THREE.CylinderGeometry(0.078, 0.072, 0.014, 16);
+    const wickGeo = new THREE.CylinderGeometry(0.0055, 0.007, 0.028, 8);
+    const outerFlameGeo = createLatheProfile(
+      [
+        [0.0, 0.0],
+        [0.014, 0.008],
+        [0.022, 0.024],
+        [0.016, 0.046],
+        [0.006, 0.068],
+        [0.0, 0.082],
+      ],
+      12,
+    );
+    const innerFlameGeo = createLatheProfile(
+      [
+        [0.0, 0.0],
+        [0.009, 0.008],
+        [0.013, 0.022],
+        [0.007, 0.042],
+        [0.0, 0.056],
+      ],
+      10,
+    );
+    const haloGeo = new THREE.SphereGeometry(0.068, 10, 8);
 
-    const censerBowlGeo = new THREE.CylinderGeometry(0.14, 0.105, 0.16, 12);
-    const stickGeo = new THREE.CylinderGeometry(0.0055, 0.006, 0.24, 6);
-    const emberGeo = new THREE.SphereGeometry(0.009, 6, 5);
-    const smokeGeo = new THREE.SphereGeometry(0.028, 7, 6);
+    // Sculpted bronze tripod Ding censer + ash mound + sandalwood sticks + wisps
+    const censerBodyGeo = createLatheProfile(
+      [
+        [0.0, 0.04],
+        [0.085, 0.042],
+        [0.145, 0.088],
+        [0.155, 0.132],
+        [0.125, 0.168],
+        [0.142, 0.188],
+        [0.148, 0.196],
+        [0.126, 0.196],
+        [0.118, 0.166],
+        [0.0, 0.162],
+      ],
+      20,
+    );
+    const censerLegGeo = new THREE.CylinderGeometry(0.022, 0.015, 0.065, 8);
+    const censerHandleGeo = new THREE.TorusGeometry(0.032, 0.009, 8, 14, Math.PI * 1.15);
+    const ashMoundGeo = new THREE.SphereGeometry(0.116, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45);
+    ashMoundGeo.scale(1, 0.28, 1);
+    const stickGeo = new THREE.CylinderGeometry(0.0052, 0.0058, 0.25, 7);
+    const stickCollarGeo = new THREE.CylinderGeometry(0.0066, 0.0066, 0.032, 7);
+    const emberGeo = new THREE.SphereGeometry(0.0085, 7, 6);
+    const smokeGeo = new THREE.SphereGeometry(0.028, 8, 6);
+    smokeGeo.scale(0.85, 1.35, 0.85);
 
-    const vaseGeo = new THREE.CylinderGeometry(0.042, 0.062, 0.21, 12);
-    const stemGeo = new THREE.CylinderGeometry(0.007, 0.009, 0.22, 6);
-    const petalGeo = new THREE.SphereGeometry(0.032, 7, 6);
-    petalGeo.scale(0.65, 1.35, 0.45);
-    const budGeo = new THREE.SphereGeometry(0.022, 7, 6);
-    budGeo.scale(0.75, 1.3, 0.75);
+    // Turned celadon Guanyin vase + gilded rim + lotus leaves + cupped multi-petal lotus blooms
+    const vaseBodyGeo = createLatheProfile(
+      [
+        [0.0, 0.0],
+        [0.052, 0.0],
+        [0.056, 0.018],
+        [0.076, 0.065],
+        [0.082, 0.115],
+        [0.058, 0.162],
+        [0.034, 0.205],
+        [0.036, 0.236],
+        [0.054, 0.258],
+        [0.044, 0.258],
+        [0.028, 0.228],
+        [0.0, 0.215],
+      ],
+      20,
+    );
+    const vaseGoldRimGeo = new THREE.TorusGeometry(0.051, 0.0055, 8, 20);
+    vaseGoldRimGeo.rotateX(Math.PI * 0.5);
+    const lotusLeafGeo = new THREE.CircleGeometry(0.068, 14);
+    lotusLeafGeo.rotateX(-Math.PI * 0.44);
+    const stemGeo = new THREE.CylinderGeometry(0.006, 0.008, 0.23, 7);
+    const flowerPetalGeo = new THREE.SphereGeometry(0.032, 8, 7);
+    flowerPetalGeo.scale(0.62, 1.48, 0.32);
+    const flowerInnerPetalGeo = new THREE.SphereGeometry(0.025, 8, 7);
+    flowerInnerPetalGeo.scale(0.58, 1.4, 0.34);
+    const seedpodGeo = new THREE.CylinderGeometry(0.018, 0.011, 0.018, 10);
+    const budGeo = new THREE.SphereGeometry(0.021, 8, 7);
+    budGeo.scale(0.68, 1.45, 0.68);
 
     this.disposables.push(
-      dishGeo,
-      pedestalGeo,
+      lampPedestalGeo,
+      lampCupGeo,
+      lampPetalGeo,
       oilGeo,
-      flameGeo,
+      wickGeo,
+      outerFlameGeo,
+      innerFlameGeo,
       haloGeo,
-      censerBowlGeo,
+      censerBodyGeo,
+      censerLegGeo,
+      censerHandleGeo,
+      ashMoundGeo,
       stickGeo,
+      stickCollarGeo,
       emberGeo,
       smokeGeo,
-      vaseGeo,
+      vaseBodyGeo,
+      vaseGoldRimGeo,
+      lotusLeafGeo,
       stemGeo,
-      petalGeo,
+      flowerPetalGeo,
+      flowerInnerPetalGeo,
+      seedpodGeo,
       budGeo,
     );
 
@@ -401,7 +556,6 @@ export class V80OfferingSystem {
       stationGroup.name = `offering-station-${cfg.hallId}`;
       this.group.add(stationGroup);
 
-      // Dedicated offering table (e.g. #02 天王殿 in front of Maitreya)
       if (cfg.dedicatedStandTable) {
         const dt = cfg.dedicatedStandTable;
         const [tx, ty, tz] = dt.pos;
@@ -425,6 +579,7 @@ export class V80OfferingSystem {
         }
       }
 
+      // 1. Lotus Oil Lamps
       const lampVisualGroup = new THREE.Group();
       lampVisualGroup.name = `offering-lamps-${cfg.hallId}`;
       lampVisualGroup.visible = false;
@@ -434,32 +589,59 @@ export class V80OfferingSystem {
       for (let lIdx = 0; lIdx < cfg.lamps.length; lIdx++) {
         const lSpec = cfg.lamps[lIdx];
         const [lx, ly, lz] = lSpec.pos;
-        const dishY = lSpec.hasBuiltInStand ? ly + 0.036 : ly + 0.082;
+        const cupBaseY = lSpec.hasBuiltInStand ? ly : ly + 0.086;
+
         if (!lSpec.hasBuiltInStand) {
-          const ped = new THREE.Mesh(pedestalGeo, materials.base.bronze);
-          ped.position.set(lx, ly + 0.025, lz);
+          const ped = new THREE.Mesh(lampPedestalGeo, materials.base.bronze);
+          ped.position.set(lx, ly, lz);
+          ped.castShadow = castShadow;
           lampVisualGroup.add(ped);
         }
-        const dish = new THREE.Mesh(dishGeo, materials.base.gildedGold);
-        dish.position.set(lx, dishY, lz);
-        dish.castShadow = castShadow;
-        const oil = new THREE.Mesh(oilGeo, this.oilMat);
-        oil.position.set(lx, dishY + 0.031, lz);
 
-        const flameBaseY = dishY + 0.072;
-        const flame = new THREE.Mesh(flameGeo, this.flameMat);
-        flame.position.set(lx, flameBaseY, lz);
+        const cup = new THREE.Mesh(lampCupGeo, materials.base.gildedGold);
+        cup.position.set(lx, cupBaseY, lz);
+        cup.castShadow = castShadow;
+        lampVisualGroup.add(cup);
+
+        // 8 sculpted lotus petals encircling the gilded lamp cup
+        for (let p = 0; p < 8; p++) {
+          const ang = (p / 8) * Math.PI * 2;
+          const petal = new THREE.Mesh(lampPetalGeo, materials.base.gildedGold);
+          petal.position.set(
+            lx + Math.cos(ang) * 0.092,
+            cupBaseY + 0.048,
+            lz + Math.sin(ang) * 0.092,
+          );
+          petal.rotation.order = "YXZ";
+          petal.rotation.y = -ang + Math.PI * 0.5;
+          petal.rotation.x = 0.62;
+          lampVisualGroup.add(petal);
+        }
+
+        const oil = new THREE.Mesh(oilGeo, this.oilMat);
+        oil.position.set(lx, cupBaseY + 0.052, lz);
+        const wick = new THREE.Mesh(wickGeo, this.wickMat);
+        wick.position.set(lx, cupBaseY + 0.064, lz);
+
+        const flameBaseY = cupBaseY + 0.072;
+        const outerFlame = new THREE.Mesh(outerFlameGeo, this.outerFlameMat);
+        outerFlame.position.set(lx, flameBaseY, lz);
+        const innerFlame = new THREE.Mesh(innerFlameGeo, this.innerFlameMat);
+        innerFlame.position.set(lx, flameBaseY + 0.004, lz);
         const halo = new THREE.Mesh(haloGeo, this.haloMat);
-        halo.position.set(lx, flameBaseY + 0.01, lz);
-        lampVisualGroup.add(dish, oil, flame, halo);
+        halo.position.set(lx, flameBaseY + 0.036, lz);
+        lampVisualGroup.add(oil, wick, outerFlame, innerFlame, halo);
+
         flames.push({
-          flame,
+          outerFlame,
+          innerFlame,
           halo,
           baseY: flameBaseY,
           phase: sIdx * 1.7 + lIdx * 2.3,
         });
       }
 
+      // 2. Bronze Tripod Ding Censer + Ash Bed + Three Sandalwood Sticks
       const incenseVisualGroup = new THREE.Group();
       incenseVisualGroup.name = `offering-incense-${cfg.hallId}`;
       incenseVisualGroup.visible = false;
@@ -468,45 +650,73 @@ export class V80OfferingSystem {
       const [ix, iy, iz] = cfg.incense.pos;
       let stickBaseY = iy;
       if (!cfg.incense.hasBuiltInCenser) {
-        const bowl = new THREE.Mesh(censerBowlGeo, materials.base.bronze);
-        bowl.position.set(ix, iy + 0.08, iz);
+        const bowl = new THREE.Mesh(censerBodyGeo, materials.base.bronze);
+        bowl.position.set(ix, iy, iz);
         bowl.castShadow = castShadow;
         incenseVisualGroup.add(bowl);
-        stickBaseY = iy + 0.14;
+
+        for (let legIdx = 0; legIdx < 3; legIdx++) {
+          const ang = (legIdx / 3) * Math.PI * 2 + Math.PI / 6;
+          const leg = new THREE.Mesh(censerLegGeo, materials.base.bronze);
+          leg.position.set(ix + Math.cos(ang) * 0.078, iy + 0.032, iz + Math.sin(ang) * 0.078);
+          leg.rotation.z = -Math.cos(ang) * 0.16;
+          leg.rotation.x = Math.sin(ang) * 0.16;
+          incenseVisualGroup.add(leg);
+        }
+
+        for (const side of [-1, 1] as const) {
+          const ear = new THREE.Mesh(censerHandleGeo, materials.base.gildedGold);
+          ear.position.set(ix + side * 0.148, iy + 0.162, iz);
+          ear.rotation.z = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+          incenseVisualGroup.add(ear);
+        }
+
+        const ash = new THREE.Mesh(ashMoundGeo, this.ashMat);
+        ash.position.set(ix, iy + 0.162, iz);
+        incenseVisualGroup.add(ash);
+        stickBaseY = iy + 0.164;
       }
 
       const smokes: SmokeAnimNode[] = [];
-      const stickOffsets: Array<[number, number, number]> = [
-        [0, 0, 0],
-        [-0.038, 0.015, 0.08],
-        [0.038, -0.015, -0.08],
+      const stickOffsets: Array<[number, number, number, number]> = [
+        [0, 0, 0, 0],
+        [-0.036, 0.014, 0.09, -0.03],
+        [0.036, -0.014, -0.09, 0.03],
       ];
       for (let k = 0; k < stickOffsets.length; k++) {
-        const [ox, oz, tiltZ] = stickOffsets[k];
-        const stick = new THREE.Mesh(stickGeo, this.stickMat);
-        stick.position.set(ix + ox, stickBaseY + 0.11, iz + oz);
-        stick.rotation.z = tiltZ;
-        const ember = new THREE.Mesh(emberGeo, this.emberMat);
-        const tipX = ix + ox - Math.sin(tiltZ) * 0.12;
-        const tipY = stickBaseY + 0.23;
-        const tipZ = iz + oz;
-        ember.position.set(tipX, tipY, tipZ);
-        incenseVisualGroup.add(stick, ember);
+        const [ox, oz, tiltZ, tiltX] = stickOffsets[k];
+        const collar = new THREE.Mesh(stickCollarGeo, materials.base.gildedGold);
+        collar.position.set(ix + ox, stickBaseY + 0.016, iz + oz);
+        collar.rotation.z = tiltZ;
+        collar.rotation.x = tiltX;
 
-        for (let w = 0; w < 3; w++) {
+        const stick = new THREE.Mesh(stickGeo, this.stickMat);
+        stick.position.set(ix + ox, stickBaseY + 0.125, iz + oz);
+        stick.rotation.z = tiltZ;
+        stick.rotation.x = tiltX;
+
+        const tipX = ix + ox - Math.sin(tiltZ) * 0.125;
+        const tipY = stickBaseY + 0.25;
+        const tipZ = iz + oz + Math.sin(tiltX) * 0.125;
+        const ember = new THREE.Mesh(emberGeo, this.emberMat);
+        ember.position.set(tipX, tipY, tipZ);
+        incenseVisualGroup.add(collar, stick, ember);
+
+        for (let w = 0; w < 4; w++) {
           const smoke = new THREE.Mesh(smokeGeo, this.smokeMat);
-          smoke.position.set(tipX, tipY + 0.08 + w * 0.14, tipZ);
+          smoke.position.set(tipX, tipY + 0.06 + w * 0.12, tipZ);
           incenseVisualGroup.add(smoke);
           smokes.push({
             mesh: smoke,
-            basePos: [tipX, tipY + 0.03, tipZ],
-            phase: sIdx * 1.1 + k * 0.85 + w * 0.33,
-            heightSpan: 0.44,
+            basePos: [tipX, tipY + 0.025, tipZ],
+            phase: sIdx * 1.1 + k * 0.72 + w * 0.25,
+            heightSpan: 0.48,
             driftSign: k % 2 === 0 ? 1 : -1,
           });
         }
       }
 
+      // 3. Celadon Guanyin Lotus Vase & Layered Multi-Petal Lotus Blooms
       const flowersVisualGroup = new THREE.Group();
       flowersVisualGroup.name = `offering-flowers-${cfg.hallId}`;
       flowersVisualGroup.visible = false;
@@ -514,46 +724,86 @@ export class V80OfferingSystem {
 
       for (const fSpec of cfg.flowers) {
         const [fx, fy, fz] = fSpec.pos;
-        const flowerBaseY = fSpec.hasBuiltInVase ? fy - 0.02 : fy + 0.18;
+        const flowerBaseY = fSpec.hasBuiltInVase ? fy - 0.01 : fy + 0.22;
         if (!fSpec.hasBuiltInVase) {
-          const vase = new THREE.Mesh(vaseGeo, this.celadonMat);
-          vase.position.set(fx, fy + 0.105, fz);
+          const vase = new THREE.Mesh(vaseBodyGeo, this.celadonMat);
+          vase.position.set(fx, fy, fz);
           vase.castShadow = castShadow;
-          flowersVisualGroup.add(vase);
+          const rim = new THREE.Mesh(vaseGoldRimGeo, materials.base.gildedGold);
+          rim.position.set(fx, fy + 0.256, fz);
+          flowersVisualGroup.add(vase, rim);
         }
 
-        const bloomOffsets: Array<[number, number, number, number]> = [
-          [0, 0.14, 0, 1.0],
-          [-0.045, 0.1, 0.032, 0.82],
-          [0.045, 0.11, -0.028, 0.85],
+        // Broad emerald lotus leaves framing vase neck
+        for (const [lxOff, lyOff, lzOff, tiltY] of [
+          [-0.048, 0.06, -0.028, 0.35],
+          [0.05, 0.055, -0.024, -0.4],
+        ] as const) {
+          const leaf = new THREE.Mesh(lotusLeafGeo, this.leafMat);
+          leaf.position.set(fx + lxOff, flowerBaseY + lyOff, fz + lzOff);
+          leaf.rotation.y = tiltY;
+          flowersVisualGroup.add(leaf);
+        }
+
+        const bloomOffsets: Array<[number, number, number, number, boolean]> = [
+          [0, 0.17, 0, 1.04, true],
+          [-0.048, 0.125, 0.032, 0.82, true],
+          [0.046, 0.135, -0.026, 0.76, false],
         ];
-        for (const [bx, byOff, bz, scale] of bloomOffsets) {
+        for (const [bx, byOff, bz, scale, openBloom] of bloomOffsets) {
           const stem = new THREE.Mesh(stemGeo, this.stemMat);
           stem.position.set(fx + bx * 0.55, flowerBaseY + byOff * 0.45, fz + bz * 0.55);
-          stem.rotation.z = -bx * 2.2;
-          stem.rotation.x = bz * 2.2;
+          stem.rotation.z = -bx * 2.1;
+          stem.rotation.x = bz * 2.1;
           flowersVisualGroup.add(stem);
 
           const cx = fx + bx;
           const cy = flowerBaseY + byOff;
           const cz = fz + bz;
-          const core = new THREE.Mesh(budGeo, this.petalMat);
-          core.position.set(cx, cy, cz);
-          core.scale.setScalar(scale);
-          flowersVisualGroup.add(core);
 
-          for (let p = 0; p < 5; p++) {
-            const ang = (p / 5) * Math.PI * 2;
-            const petal = new THREE.Mesh(petalGeo, this.petalMat);
-            petal.position.set(
-              cx + Math.cos(ang) * 0.024 * scale,
-              cy - 0.004,
-              cz + Math.sin(ang) * 0.024 * scale,
+          if (!openBloom) {
+            const bud = new THREE.Mesh(budGeo, this.innerPetalMat);
+            bud.position.set(cx, cy, cz);
+            bud.scale.setScalar(scale);
+            flowersVisualGroup.add(bud);
+            continue;
+          }
+
+          const pod = new THREE.Mesh(seedpodGeo, this.seedpodMat);
+          pod.position.set(cx, cy + 0.008 * scale, cz);
+          pod.scale.setScalar(scale);
+          flowersVisualGroup.add(pod);
+
+          // 6 inner cupped upright petals
+          for (let p = 0; p < 6; p++) {
+            const ang = (p / 6) * Math.PI * 2 + 0.25;
+            const ip = new THREE.Mesh(flowerInnerPetalGeo, this.innerPetalMat);
+            ip.position.set(
+              cx + Math.cos(ang) * 0.017 * scale,
+              cy + 0.008 * scale,
+              cz + Math.sin(ang) * 0.017 * scale,
             );
-            petal.rotation.y = -ang + Math.PI * 0.5;
-            petal.rotation.x = 0.45;
-            petal.scale.setScalar(scale);
-            flowersVisualGroup.add(petal);
+            ip.rotation.order = "YXZ";
+            ip.rotation.y = -ang + Math.PI * 0.5;
+            ip.rotation.x = 0.42;
+            ip.scale.setScalar(scale);
+            flowersVisualGroup.add(ip);
+          }
+
+          // 8 outer open lotus petals
+          for (let p = 0; p < 8; p++) {
+            const ang = (p / 8) * Math.PI * 2;
+            const op = new THREE.Mesh(flowerPetalGeo, this.outerPetalMat);
+            op.position.set(
+              cx + Math.cos(ang) * 0.028 * scale,
+              cy - 0.002 * scale,
+              cz + Math.sin(ang) * 0.028 * scale,
+            );
+            op.rotation.order = "YXZ";
+            op.rotation.y = -ang + Math.PI * 0.5;
+            op.rotation.x = 0.82;
+            op.scale.setScalar(scale);
+            flowersVisualGroup.add(op);
           }
         }
       }
@@ -621,8 +871,8 @@ export class V80OfferingSystem {
       st.lampLit = true;
       st.lampVisualGroup.visible = true;
       message = already
-        ? `${st.config.hallName}案前长明灯火光长明，添油祈福。`
-        : `已于${st.config.hallName}敬点长明灯，愿智慧光亮照破昏沉。`;
+        ? `${st.config.hallName}案前莲花长明灯火光长明，添油祈福。`
+        : `已于${st.config.hallName}敬点莲花长明灯，愿智慧光亮照破昏沉。`;
     } else if (action === "incense") {
       st.incenseCount += 1;
       st.incenseVisualGroup.visible = true;
@@ -630,10 +880,10 @@ export class V80OfferingSystem {
     } else if (action === "flowers") {
       st.flowersCount += 1;
       st.flowersVisualGroup.visible = true;
-      message = `已于${st.config.hallName}供案敬献净瓶莲花，愿诸事清净圆满。`;
+      message = `已于${st.config.hallName}供案敬献青瓷莲花，愿诸事清净圆满。`;
     } else {
       st.bowCount += 1;
-      message = `已于${st.config.hallName}圣像前合十礼敬，身心平和安详。`;
+      message = `已于${st.config.hallName}圣像前合十躬身礼敬，身心平和安详。`;
     }
 
     return {
@@ -657,23 +907,27 @@ export class V80OfferingSystem {
         for (const f of st.flames) {
           const pulse =
             1.0 +
-            Math.sin(elapsedSec * 7.2 + f.phase) * 0.09 +
-            Math.sin(elapsedSec * 12.7 + f.phase * 1.4) * 0.05;
-          f.flame.scale.set(0.95 + (pulse - 1) * 0.5, pulse, 0.95 + (pulse - 1) * 0.5);
-          f.flame.position.y = f.baseY + (pulse - 1) * 0.025;
-          f.halo.scale.setScalar(0.96 + (pulse - 1) * 0.9);
+            Math.sin(elapsedSec * 7.2 + f.phase) * 0.08 +
+            Math.sin(elapsedSec * 12.7 + f.phase * 1.4) * 0.045;
+          const sway = Math.sin(elapsedSec * 4.8 + f.phase) * 0.04;
+          f.outerFlame.scale.set(0.96 + (pulse - 1) * 0.45, pulse, 0.96 + (pulse - 1) * 0.45);
+          f.outerFlame.rotation.z = sway;
+          f.innerFlame.scale.set(0.98, 0.96 + (pulse - 1) * 0.65, 0.98);
+          f.innerFlame.rotation.z = sway * 0.7;
+          f.halo.scale.setScalar(0.95 + (pulse - 1) * 0.95);
+          f.halo.position.y = f.baseY + 0.036 + (pulse - 1) * 0.015;
         }
       }
 
       if (st.incenseCount > 0) {
         for (const s of st.smokes) {
-          const cycle = (elapsedSec * 0.36 + s.phase) % 1;
+          const cycle = (elapsedSec * 0.34 + s.phase) % 1;
           const y = s.basePos[1] + cycle * s.heightSpan;
-          const swayX = Math.sin(elapsedSec * 2.1 + s.phase * 5.2) * 0.032 * cycle * s.driftSign;
-          const swayZ = Math.cos(elapsedSec * 1.7 + s.phase * 4.1) * 0.026 * cycle;
+          const swayX = Math.sin(elapsedSec * 2.0 + s.phase * 5.2) * 0.035 * cycle * s.driftSign;
+          const swayZ = Math.cos(elapsedSec * 1.6 + s.phase * 4.1) * 0.028 * cycle;
           s.mesh.position.set(s.basePos[0] + swayX, y, s.basePos[2] + swayZ);
-          const grow = 0.55 + cycle * 1.25;
-          s.mesh.scale.set(grow, grow * 1.15, grow);
+          const grow = 0.48 + cycle * 1.3;
+          s.mesh.scale.set(grow, grow * 1.2, grow);
         }
       }
     }

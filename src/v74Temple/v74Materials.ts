@@ -8,10 +8,12 @@ import {
   createV80StatueMaterialPool,
   type V80StatueMaterialPool,
 } from "@/v80Statues/v80StatueMaterials";
+import { injectV74SnowOnBeforeCompile } from "@/v74Temple/v74SnowShader";
 
 export type V74MaterialPool = {
   base: AiTempleMaterialPool;
   statues: V80StatueMaterialPool;
+  interiorGranite: THREE.MeshStandardMaterial;
   mountainRock: THREE.MeshStandardMaterial;
   mountainForestGround: THREE.MeshStandardMaterial;
   lotusWater: THREE.MeshStandardMaterial;
@@ -323,6 +325,11 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   const ownedMaterials: THREE.Material[] = [];
   const plaqueByText = new Map<string, THREE.MeshStandardMaterial>();
 
+  // Snow-free indoor granite clone for statue thrones & sanctuary pedestals
+  const interiorGranite = base.granite.clone();
+  interiorGranite.name = "v74_mat_interior_granite";
+  ownedMaterials.push(interiorGranite);
+
   const { stairTread, stairRiser, stairCheek } = createCleanGraniteStairMaterials(
     maxAnisotropy,
     ownedTextures,
@@ -435,6 +442,23 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   });
   earthTrail.envMapIntensity = 0.65;
 
+  // Directional world-normal snow accumulation on OUTDOOR surfaces only (indoors/altars/statues/plaques/water excluded)
+  injectV74SnowOnBeforeCompile(base.bluestone, { tag: "bluestone", checkShelter: true, maxCover: 0.9 });
+  injectV74SnowOnBeforeCompile(base.walkwayStone, { tag: "walkway", checkShelter: true, maxCover: 0.9 });
+  injectV74SnowOnBeforeCompile(base.granite, { tag: "granite", checkShelter: true, maxCover: 0.88 });
+  injectV74SnowOnBeforeCompile(base.stairStone, { tag: "stairstone", checkShelter: true, maxCover: 0.88 });
+  injectV74SnowOnBeforeCompile(base.roofTileGrey, { tag: "rooftile", normalMin: 0.24, normalMax: 0.78, maxCover: 0.95 });
+  injectV74SnowOnBeforeCompile(base.ridgeTrim, { tag: "ridgetrim", normalMin: 0.24, normalMax: 0.78, maxCover: 0.92 });
+  injectV74SnowOnBeforeCompile(base.outerGround, { tag: "outerground", maxCover: 0.94 });
+  injectV74SnowOnBeforeCompile(base.cypressBark, { tag: "cypressbark", normalMin: 0.42, normalMax: 0.88, maxCover: 0.65 });
+  injectV74SnowOnBeforeCompile(stairTread, { tag: "stairtread", checkShelter: true, maxCover: 0.88 });
+  injectV74SnowOnBeforeCompile(stairRiser, { tag: "stairriser", checkShelter: true, normalMin: 0.45, normalMax: 0.9, maxCover: 0.42 });
+  injectV74SnowOnBeforeCompile(stairCheek, { tag: "staircheek", checkShelter: true, maxCover: 0.88 });
+  injectV74SnowOnBeforeCompile(stoneParapet, { tag: "parapet", checkShelter: true, maxCover: 0.88 });
+  injectV74SnowOnBeforeCompile(mountainRock, { tag: "mtnrock", normalMin: 0.28, normalMax: 0.8, maxCover: 0.94 });
+  injectV74SnowOnBeforeCompile(mountainForestGround, { tag: "mtnground", normalMin: 0.28, normalMax: 0.82, maxCover: 0.95 });
+  injectV74SnowOnBeforeCompile(earthTrail, { tag: "earthtrail", maxCover: 0.9 });
+
   ownedMaterials.push(
     mountainRock,
     mountainForestGround,
@@ -478,6 +502,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   return {
     base,
     statues,
+    interiorGranite,
     mountainRock,
     mountainForestGround,
     lotusWater,
