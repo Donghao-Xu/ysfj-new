@@ -231,6 +231,52 @@ function intersectRayWithBoxProxy(
   return tMin >= 0.05 && tMin < 1 ? tMin : 1;
 }
 
+function clampCameraOutOfWalls(
+  camX: number,
+  camY: number,
+  camZ: number,
+  proxies: readonly CollisionProxy[],
+  clearance: number,
+  out: THREE.Vector3,
+): void {
+  let x = camX;
+  let z = camZ;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < proxies.length; i++) {
+      const p = proxies[i];
+      if (p.kind !== "box") continue;
+      if (p.category !== "building" && p.category !== "wall") continue;
+      const halfY = p.size[1] * 0.5;
+      if (camY < p.center[1] - halfY || camY > p.center[1] + halfY) continue;
+
+      const rotRad = ((p.rotationYDeg ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(rotRad);
+      const sin = Math.sin(rotRad);
+      const dx = x - p.center[0];
+      const dz = z - p.center[2];
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+
+      const hx = p.size[0] * 0.5 + clearance;
+      const hz = p.size[2] * 0.5 + clearance;
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        const penX = hx - Math.abs(lx);
+        const penZ = hz - Math.abs(lz);
+        let pushLx = lx;
+        let pushLz = lz;
+        if (penX < penZ) {
+          pushLx = lx >= 0 ? hx : -hx;
+        } else {
+          pushLz = lz >= 0 ? hz : -hz;
+        }
+        x = p.center[0] + pushLx * cos + pushLz * sin;
+        z = p.center[2] - pushLx * sin + pushLz * cos;
+      }
+    }
+  }
+  out.set(x, camY, z);
+}
+
 function resolveSafeChaseCameraPosition(
   anchorX: number,
   anchorY: number,
@@ -272,18 +318,22 @@ function resolveSafeChaseCameraPosition(
       p.center[0],
       p.center[1],
       p.center[2],
-      p.size[0] * 0.5 + 0.12,
-      p.size[1] * 0.5 + 0.12,
-      p.size[2] * 0.5 + 0.12,
+      p.size[0] * 0.5 + 0.16,
+      p.size[1] * 0.5 + 0.16,
+      p.size[2] * 0.5 + 0.16,
       p.rotationYDeg ?? 0,
     );
     if (t < bestT) bestT = t;
   }
 
-  const clampedT = bestT < 1 ? Math.max(0.24, bestT - 0.08) : 1;
+  const clampedT = bestT < 1 ? Math.max(0.02, bestT - 0.08) : 1;
   let camX = anchorX + dx * clampedT;
   let camY = anchorY + dy * clampedT;
   let camZ = anchorZ + dz * clampedT;
+
+  clampCameraOutOfWalls(camX, camY, camZ, proxies, 0.24, out);
+  camX = out.x;
+  camZ = out.z;
 
   // Prevent camera from dipping below terrain, stairs, or pavilion decks
   _chaseDownOrigin.set(camX, camY + 3.0, camZ);
@@ -619,7 +669,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       const camera = new THREE.PerspectiveCamera(
         58,
         initW / initH,
-        0.18,
+        0.06,
         initialProfile === "mobile" ? 620 : 760,
       );
 
@@ -1318,12 +1368,19 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             repNow.feetPosition[2],
             p.yawDeg,
             p.pitchDeg,
-            collisionConfig.proxies,
+            collisionSystem.getActiveProxies(),
             builtScene.walkableFloorMeshes,
             camera.position,
           );
         } else {
-          camera.position.set(p.x, p.y, p.z);
+          clampCameraOutOfWalls(
+            p.x,
+            p.y,
+            p.z,
+            collisionSystem.getActiveProxies(),
+            0.32,
+            camera.position,
+          );
         }
         _euler.set(
           THREE.MathUtils.degToRad(p.pitchDeg),
@@ -1501,7 +1558,27 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             maxFeetY = Math.max(maxFeetY, lastRep.feetPosition[1]);
           }
           if (renderFrame) {
-            camera.position.set(poseRef.current.x, poseRef.current.y, poseRef.current.z);
+            if (cameraModeRef.current === "3p") {
+              resolveSafeChaseCameraPosition(
+                lastRep.feetPosition[0],
+                lastRep.feetPosition[1] + 1.44,
+                lastRep.feetPosition[2],
+                poseRef.current.yawDeg,
+                poseRef.current.pitchDeg,
+                collisionSystem.getActiveProxies(),
+                builtScene.walkableFloorMeshes,
+                camera.position,
+              );
+            } else {
+              clampCameraOutOfWalls(
+                poseRef.current.x,
+                poseRef.current.y,
+                poseRef.current.z,
+                collisionSystem.getActiveProxies(),
+                0.32,
+                camera.position,
+              );
+            }
             _euler.set(
               THREE.MathUtils.degToRad(poseRef.current.pitchDeg),
               THREE.MathUtils.degToRad(poseRef.current.yawDeg),
@@ -1528,7 +1605,28 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         placeAt: (pos, yawDeg = 0, pitchDeg = -2, renderFrame = false) => {
           applyJump(pos, yawDeg, pitchDeg);
           if (renderFrame) {
-            camera.position.set(poseRef.current.x, poseRef.current.y, poseRef.current.z);
+            const repP = collisionReportRef.current ?? initReport;
+            if (cameraModeRef.current === "3p") {
+              resolveSafeChaseCameraPosition(
+                repP.feetPosition[0],
+                repP.feetPosition[1] + 1.44,
+                repP.feetPosition[2],
+                poseRef.current.yawDeg,
+                poseRef.current.pitchDeg,
+                collisionSystem.getActiveProxies(),
+                builtScene.walkableFloorMeshes,
+                camera.position,
+              );
+            } else {
+              clampCameraOutOfWalls(
+                poseRef.current.x,
+                poseRef.current.y,
+                poseRef.current.z,
+                collisionSystem.getActiveProxies(),
+                0.32,
+                camera.position,
+              );
+            }
             _euler.set(
               THREE.MathUtils.degToRad(poseRef.current.pitchDeg),
               THREE.MathUtils.degToRad(poseRef.current.yawDeg),

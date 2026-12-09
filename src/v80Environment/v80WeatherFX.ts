@@ -530,6 +530,26 @@ export class V80WeatherFXManager {
     };
   }
 
+  public setWarmupMode(active: boolean): void {
+    const meshes = [
+      this.rainMesh,
+      this.splashMesh,
+      this.eavesMesh,
+      this.snowMesh,
+      this.leafMesh,
+      this.mistMesh,
+    ];
+    for (const m of meshes) {
+      if (active) {
+        m.userData._prevCount = m.count;
+        if (m.count === 0) m.count = 1;
+      } else if (typeof m.userData._prevCount === "number") {
+        m.count = m.userData._prevCount;
+        delete m.userData._prevCount;
+      }
+    }
+  }
+
   public dispose(): void {
     this.rainGeo.dispose();
     this.rainMat.dispose();

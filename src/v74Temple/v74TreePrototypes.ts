@@ -48,6 +48,9 @@ export type V74TreeLodTierGeos = {
   crown1: THREE.BufferGeometry;
   trunk2: THREE.BufferGeometry;
   crown2: THREE.BufferGeometry;
+  winterCrown0?: THREE.BufferGeometry;
+  winterCrown1?: THREE.BufferGeometry;
+  winterCrown2?: THREE.BufferGeometry;
 };
 
 export type V74TreeInstanceSpec = {
@@ -67,8 +70,9 @@ export type V74TreeSeasonKind = "evergreen" | "deciduous" | "bamboo" | "shrub";
 
 export type V74TreeLodSpeciesHandle = {
   group: THREE.Group;
-  update: (camX: number, camY: number, camZ: number, lodEnabled: boolean) => void;
+  update: (camX: number, camY: number, camZ: number, lodEnabled: boolean) => boolean;
   setSeasonState: (season: "spring" | "summer" | "autumn" | "winter", snowCover: number) => void;
+  setWarmupMode: (active: boolean) => void;
   getCounts: () => { lod0: number; lod1: number; lod2: number };
 };
 
@@ -116,18 +120,21 @@ function makeArchedSprigQuad(
   w: number,
   h: number,
   droop: number,
+  segs = 2,
 ): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(w, h, 2, 2);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const px = pos.getX(i);
-    const py = pos.getY(i);
-    const nx = px / (w * 0.5 || 1);
-    const ny = py / (h * 0.5 || 1);
-    const radial = Math.min(1, nx * nx * 0.65 + ny * ny * 0.65);
-    pos.setZ(i, -radial * droop);
+  const g = new THREE.PlaneGeometry(w, h, segs, segs);
+  if (segs > 1 && droop > 0.001) {
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const nx = px / (w * 0.5 || 1);
+      const ny = py / (h * 0.5 || 1);
+      const radial = Math.min(1, nx * nx * 0.65 + ny * ny * 0.65);
+      pos.setZ(i, -radial * droop);
+    }
+    g.computeVertexNormals();
   }
-  g.computeVertexNormals();
   return g;
 }
 
@@ -146,9 +153,10 @@ function makeSprigCluster(
   dense = true,
 ): THREE.BufferGeometry[] {
   const cards: THREE.BufferGeometry[] = [];
+  const segs = dense ? 2 : 1;
 
   // 1. Horizontal/slightly tilted bough plane
-  const flat = makeArchedSprigQuad(radiusXZ * 2.05, radiusXZ * 1.95, radiusXZ * droop);
+  const flat = makeArchedSprigQuad(radiusXZ * 2.05, radiusXZ * 1.95, radiusXZ * droop, segs);
   flat.rotateX(-Math.PI * 0.5 + 0.08);
   flat.rotateY(yaw);
   flat.translate(cx, cy + heightY * 0.08, cz);
@@ -157,7 +165,7 @@ function makeSprigCluster(
   // 2. Crossed vertical/oblique planes for full 3D silhouette
   const tilts = dense ? [0, Math.PI / 3, (Math.PI * 2) / 3] : [0, Math.PI * 0.5];
   for (let i = 0; i < tilts.length; i++) {
-    const c = makeArchedSprigQuad(radiusXZ * 1.85, heightY * 1.65, radiusXZ * droop * 0.7);
+    const c = makeArchedSprigQuad(radiusXZ * 1.85, heightY * 1.65, radiusXZ * droop * 0.7, segs);
     c.rotateX((i % 2 === 0 ? 1 : -1) * 0.18);
     c.rotateY(yaw + tilts[i]);
     c.translate(cx, cy, cz);
@@ -165,6 +173,43 @@ function makeSprigCluster(
   }
 
   return cards;
+}
+
+/**
+ * Builds a realistic multi-tier bare winter branch skeleton for deciduous trees
+ * so winter silhouettes show natural spreading limbs and fine twigs instead of green foliage cards.
+ */
+function makeBareBranchCrown(
+  limbs: ReadonlyArray<readonly [number, number, number, number, number]>,
+  twigRings: number,
+  baseThick: number,
+  radialSegs: number,
+): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  limbs.forEach(([px, py, pz, r, h], idx) => {
+    const mainLen = Math.max(0.65, Math.hypot(px, pz) * 0.52 + h * 0.45);
+    const tiltYaw = Math.atan2(px, pz);
+    const branch = new THREE.CylinderGeometry(baseThick * 0.34, baseThick * 0.78, mainLen, radialSegs);
+    branch.rotateX(0.62);
+    branch.rotateY(tiltYaw);
+    branch.translate(px * 0.55, py - h * 0.14, pz * 0.55);
+    parts.push(branch);
+
+    for (let t = 0; t < twigRings; t++) {
+      const subAng = tiltYaw + (t - (twigRings - 1) * 0.5) * 0.85 + idx * 0.35;
+      const subLen = Math.max(0.42, r * 0.52);
+      const twig = new THREE.CylinderGeometry(baseThick * 0.14, baseThick * 0.36, subLen, Math.max(4, radialSegs - 1));
+      twig.rotateX(0.84 + (t % 2) * 0.18);
+      twig.rotateY(subAng);
+      twig.translate(
+        px * 0.8 + Math.sin(subAng) * subLen * 0.35,
+        py + (t % 2) * 0.18,
+        pz * 0.8 + Math.cos(subAng) * subLen * 0.35,
+      );
+      parts.push(twig);
+    }
+  });
+  return mergeTreeGeometries(parts);
 }
 
 /**
@@ -790,6 +835,9 @@ export function buildAllTreeLodGeometries(): {
       if (idx < 3) c1.push(...makeSprigCluster(px, py, pz, r * 1.15, h * 1.15, idx * 1.1, 0.12, false));
     });
     const c2 = [...makeSprigCluster(0, 3.7, 0, 2.0, 2.2, 0.5, 0.06, false)];
+    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.085, 5);
+    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 3), 2, 0.075, 4);
+    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 2), 1, 0.07, 4);
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),
@@ -797,6 +845,9 @@ export function buildAllTreeLodGeometries(): {
       crown1: mergeTreeGeometries(c1),
       trunk2,
       crown2: mergeTreeGeometries(c2),
+      winterCrown0,
+      winterCrown1,
+      winterCrown2,
     };
   })();
 
@@ -901,6 +952,140 @@ export function buildAllTreeLodGeometries(): {
       }
     });
     const c2 = [...makeSprigCluster(0, 12.2, 0, 5.8, 5.2, 0.3, 0.08, false)];
+    const winterCrown0 = makeBareBranchCrown(canopyPuffs, 3, 0.24, 5);
+    const winterCrown1 = makeBareBranchCrown(canopyPuffs.slice(0, 5), 2, 0.21, 4);
+    const winterCrown2 = makeBareBranchCrown(canopyPuffs.slice(0, 3), 1, 0.18, 4);
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+      winterCrown0,
+      winterCrown1,
+      winterCrown2,
+    };
+  })();
+
+  // 11. Landmark Millennia Ginkgo (千年古银杏, ~17.5m base height, gnarled buttresses, massive limbs, winter bare skeleton)
+  const millenniaGinkgo = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.46, 0.88, 5.2, 10).rotateZ(0.04).translate(0.04, 2.2, 0),
+      new THREE.CylinderGeometry(0.32, 0.48, 4.8, 9).rotateZ(-0.07).translate(-0.06, 6.8, 0.04),
+      new THREE.CylinderGeometry(0.18, 0.42, 3.1, 7).rotateZ(0.54).translate(-0.66, 0.55, 0.22),
+      new THREE.CylinderGeometry(0.18, 0.42, 3.1, 7).rotateZ(-0.5).translate(0.66, 0.55, -0.2),
+      new THREE.CylinderGeometry(0.17, 0.38, 2.9, 7).rotateX(0.52).translate(0.2, 0.5, 0.62),
+      new THREE.CylinderGeometry(0.17, 0.38, 2.9, 7).rotateX(-0.5).translate(-0.2, 0.5, -0.6),
+      new THREE.CylinderGeometry(0.14, 0.28, 5.8, 7).rotateZ(0.76).translate(-2.2, 9.2, 0.42),
+      new THREE.CylinderGeometry(0.14, 0.28, 5.8, 7).rotateZ(-0.74).translate(2.3, 9.5, -0.36),
+      new THREE.CylinderGeometry(0.12, 0.24, 5.2, 7).rotateX(0.7).translate(0.32, 9.8, 2.05),
+      new THREE.CylinderGeometry(0.12, 0.24, 5.0, 7).rotateX(-0.72).translate(-0.34, 10.0, -1.95),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.34, 0.82, 9.2, 6).translate(0, 4.1, 0),
+      new THREE.CylinderGeometry(0.14, 0.26, 4.8, 5).rotateZ(0.76).translate(-1.9, 9.0, 0.24),
+      new THREE.CylinderGeometry(0.14, 0.26, 4.8, 5).rotateZ(-0.74).translate(2.0, 9.2, -0.24),
+    ]);
+    const trunk2 = new THREE.CylinderGeometry(0.3, 0.75, 9.6, 5).translate(0, 4.3, 0);
+
+    const lobes: Array<[number, number, number, number, number]> = [
+      [-3.9, 11.0, 0.65, 3.4, 2.2],
+      [4.0, 11.4, -0.55, 3.5, 2.25],
+      [0.55, 11.8, 3.6, 3.2, 2.1],
+      [-0.55, 12.0, -3.5, 3.1, 2.05],
+      [-1.9, 13.6, 1.5, 3.3, 2.3],
+      [2.0, 13.9, -1.4, 3.25, 2.25],
+      [0.0, 15.2, 0.0, 3.9, 2.55],
+      [-1.1, 16.0, -0.8, 2.8, 1.95],
+      [0.95, 16.2, 0.75, 2.7, 1.9],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    lobes.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 0.82, 0.18, true));
+      if (idx < 7) c1.push(...makeSprigCluster(px, py, pz, r * 1.1, h * 1.1, idx * 0.85, 0.14, false));
+    });
+    const c2 = [...makeSprigCluster(0, 13.0, 0, 6.1, 5.6, 0.35, 0.08, false)];
+    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.26, 5);
+    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 5), 2, 0.22, 4);
+    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 3), 1, 0.19, 4);
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+      winterCrown0,
+      winterCrown1,
+      winterCrown2,
+    };
+  })();
+
+  // 12. Landmark Millennia Twisted Pine (千年古松, ~16.2m gnarled asymmetrical cliff pine)
+  const millenniaPine = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.4, 0.78, 5.4, 9).rotateZ(0.14).translate(-0.28, 2.3, 0),
+      new THREE.CylinderGeometry(0.26, 0.42, 5.8, 8).rotateZ(-0.2).translate(0.18, 7.2, 0.12),
+      new THREE.CylinderGeometry(0.16, 0.36, 2.8, 6).rotateZ(0.52).translate(-0.74, 0.46, 0.18),
+      new THREE.CylinderGeometry(0.16, 0.36, 2.8, 6).rotateZ(-0.48).translate(0.44, 0.46, -0.2),
+      new THREE.CylinderGeometry(0.13, 0.25, 6.2, 7).rotateZ(0.96).translate(-2.4, 8.2, 0.4),
+      new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7).rotateZ(-0.88).translate(2.2, 9.6, -0.4),
+      new THREE.CylinderGeometry(0.11, 0.2, 4.4, 6).rotateX(0.84).translate(0.4, 10.6, 1.8),
+    ]);
+    const trunk1 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.28, 0.72, 10.2, 6).translate(0, 4.6, 0),
+      new THREE.CylinderGeometry(0.12, 0.22, 5.2, 5).rotateZ(0.92).translate(-2.1, 8.2, 0.3),
+    ]);
+    const trunk2 = new THREE.CylinderGeometry(0.24, 0.66, 10.4, 5).translate(0, 4.7, 0);
+    const pads: Array<[number, number, number, number, number]> = [
+      [-4.2, 8.8, 0.55, 3.1, 1.45],
+      [3.9, 10.4, -0.55, 2.95, 1.4],
+      [0.65, 11.4, 3.0, 2.8, 1.35],
+      [-1.4, 12.6, -1.6, 3.2, 1.55],
+      [1.2, 13.8, 0.9, 2.95, 1.45],
+      [-0.2, 15.0, -0.1, 3.1, 1.55],
+    ];
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    pads.forEach(([px, py, pz, r, h], idx) => {
+      c0.push(...makeSprigCluster(px, py, pz, r, h, idx * 0.95, 0.16, true));
+      if (idx < 4) c1.push(...makeSprigCluster(px, py, pz, r * 1.12, h * 1.12, idx * 0.95, 0.12, false));
+    });
+    const c2 = [...makeSprigCluster(0, 12.2, 0, 5.6, 4.8, 0.4, 0.08, false)];
+    return {
+      trunk0,
+      crown0: mergeTreeGeometries(c0),
+      trunk1,
+      crown1: mergeTreeGeometries(c1),
+      trunk2,
+      crown2: mergeTreeGeometries(c2),
+    };
+  })();
+
+  // 13. Landmark Millennia Temple Cypress (千年古柏, ~17.8m columnar fluted trunk & layered cloud crown)
+  const millenniaCypress = (() => {
+    const trunk0 = mergeTreeGeometries([
+      new THREE.CylinderGeometry(0.36, 0.82, 8.4, 10).translate(0, 3.8, 0),
+      new THREE.CylinderGeometry(0.18, 0.36, 7.6, 8).rotateZ(0.08).translate(-0.22, 10.8, 0.1),
+      new THREE.CylinderGeometry(0.16, 0.36, 2.7, 6).rotateZ(0.46).translate(-0.62, 0.45, 0.2),
+      new THREE.CylinderGeometry(0.16, 0.36, 2.7, 6).rotateZ(-0.46).translate(0.62, 0.45, -0.2),
+      new THREE.CylinderGeometry(0.11, 0.2, 3.8, 6).rotateZ(0.62).translate(-1.35, 7.8, 0.2),
+      new THREE.CylinderGeometry(0.11, 0.2, 3.8, 6).rotateZ(-0.62).translate(1.35, 8.6, -0.2),
+    ]);
+    const trunk1 = new THREE.CylinderGeometry(0.24, 0.76, 14.5, 6).translate(0, 6.8, 0);
+    const trunk2 = new THREE.CylinderGeometry(0.2, 0.68, 14.2, 5).translate(0, 6.7, 0);
+    const c0: THREE.BufferGeometry[] = [];
+    const c1: THREE.BufferGeometry[] = [];
+    for (let tier = 0; tier < 7; tier++) {
+      const r = 3.1 - tier * 0.28;
+      const py = 6.8 + tier * 1.55;
+      const ox = tier % 2 === 0 ? -0.3 : 0.32;
+      c0.push(...makeSprigCluster(ox, py, 0, r, 1.9, tier * 0.85, 0.18, true));
+      if (tier % 2 === 0) c1.push(...makeSprigCluster(ox, py, 0, r * 1.1, 2.25, tier * 0.85, 0.14, false));
+    }
+    const c2 = [...makeSprigCluster(0, 11.8, 0, 3.3, 9.6, 0.4, 0.08, false)];
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),
@@ -922,6 +1107,9 @@ export function buildAllTreeLodGeometries(): {
     courtyardGinkgo,
     bambooClump,
     understoryShrub,
+    millenniaGinkgo,
+    millenniaPine,
+    millenniaCypress,
   };
 }
 
@@ -950,6 +1138,9 @@ export function createV74TreeLodSpecies(
     geos.trunk2,
     geos.crown2,
   );
+  if (geos.winterCrown0) disposables.push(geos.winterCrown0);
+  if (geos.winterCrown1) disposables.push(geos.winterCrown1);
+  if (geos.winterCrown2) disposables.push(geos.winterCrown2);
 
   const group = new THREE.Group();
   group.name = `${namePrefix}-lod-group`;
@@ -957,8 +1148,9 @@ export function createV74TreeLodSpecies(
   if (count === 0) {
     return {
       group,
-      update: () => {},
+      update: () => false,
       setSeasonState: () => {},
+      setWarmupMode: () => {},
       getCounts: () => ({ lod0: 0, lod1: 0, lod2: 0 }),
     };
   }
@@ -1020,7 +1212,23 @@ export function createV74TreeLodSpecies(
   const b1 = makeTierPair(geos.trunk1, geos.crown1, 1, castShadow);
   const b2 = makeTierPair(geos.trunk2, geos.crown2, 2, false);
 
+  b0.tInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  b0.cInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  b1.tInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  b1.cInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  b2.tInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  b2.cInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  // Stagger rebuild thresholds per species so LOD buckets never rebuild all at once on the same frame
+  let nameHash = 0;
+  for (let i = 0; i < namePrefix.length; i++) {
+    nameHash = (nameHash * 31 + namePrefix.charCodeAt(i)) | 0;
+  }
+  const staggerBucket = Math.abs(nameHash) % 7;
+  const moveThresholdSq = 20.0 + staggerBucket * 2.5;
+
   let initialized = false;
+  let colorsDirty = true;
   let lastLodEnabled = true;
   let lastCamX = Infinity;
   let lastCamY = Infinity;
@@ -1029,17 +1237,24 @@ export function createV74TreeLodSpecies(
   let c1 = 0;
   let c2 = 0;
 
-  const update = (camX: number, camY: number, camZ: number, lodEnabled: boolean) => {
+  const update = (camX: number, camY: number, camZ: number, lodEnabled: boolean): boolean => {
     const dxCam = camX - lastCamX;
     const dyCam = camY - lastCamY;
     const dzCam = camZ - lastCamZ;
     const camMovedSq = dxCam * dxCam + dyCam * dyCam + dzCam * dzCam;
 
-    if (initialized && lodEnabled === lastLodEnabled && (!lodEnabled || camMovedSq < 12.25)) {
-      return;
+    if (
+      initialized &&
+      !colorsDirty &&
+      lodEnabled === lastLodEnabled &&
+      (!lodEnabled || camMovedSq < moveThresholdSq)
+    ) {
+      return false;
     }
 
+    const needColorUpload = colorsDirty || !initialized;
     initialized = true;
+    colorsDirty = false;
     lastLodEnabled = lodEnabled;
     lastCamX = camX;
     lastCamY = camY;
@@ -1061,8 +1276,8 @@ export function createV74TreeLodSpecies(
     c1 = 0;
     c2 = 0;
 
-    const nearSq = 48 * 48;
-    const midSq = 125 * 125;
+    const nearSq = 40 * 40;
+    const midSq = 105 * 105;
 
     for (let i = 0; i < count; i++) {
       let tier = 0;
@@ -1121,7 +1336,7 @@ export function createV74TreeLodSpecies(
     if (c0 > 0) {
       b0.tInst.instanceMatrix.needsUpdate = true;
       b0.cInst.instanceMatrix.needsUpdate = true;
-      b0.cInst.instanceColor!.needsUpdate = true;
+      if (needColorUpload) b0.cInst.instanceColor!.needsUpdate = true;
     }
 
     b1.tInst.count = c1;
@@ -1129,7 +1344,7 @@ export function createV74TreeLodSpecies(
     if (c1 > 0) {
       b1.tInst.instanceMatrix.needsUpdate = true;
       b1.cInst.instanceMatrix.needsUpdate = true;
-      b1.cInst.instanceColor!.needsUpdate = true;
+      if (needColorUpload) b1.cInst.instanceColor!.needsUpdate = true;
     }
 
     b2.tInst.count = c2;
@@ -1137,7 +1352,34 @@ export function createV74TreeLodSpecies(
     if (c2 > 0) {
       b2.tInst.instanceMatrix.needsUpdate = true;
       b2.cInst.instanceMatrix.needsUpdate = true;
-      b2.cInst.instanceColor!.needsUpdate = true;
+      if (needColorUpload) b2.cInst.instanceColor!.needsUpdate = true;
+    }
+    return true;
+  };
+
+  let winterBareActive = false;
+  const applyCrownVisualMode = (useWinterBare: boolean) => {
+    winterBareActive = useWinterBare && Boolean(geos.winterCrown0);
+    if (winterBareActive) {
+      b0.cInst.geometry = geos.winterCrown0!;
+      b1.cInst.geometry = geos.winterCrown1 ?? geos.winterCrown0!;
+      b2.cInst.geometry = geos.winterCrown2 ?? geos.winterCrown1 ?? geos.winterCrown0!;
+      b0.cInst.material = trunkMat;
+      b1.cInst.material = trunkMat;
+      b2.cInst.material = trunkMat;
+      b0.cInst.customDepthMaterial = undefined as unknown as THREE.Material;
+      b1.cInst.customDepthMaterial = undefined as unknown as THREE.Material;
+      b2.cInst.customDepthMaterial = undefined as unknown as THREE.Material;
+    } else {
+      b0.cInst.geometry = geos.crown0;
+      b1.cInst.geometry = geos.crown1;
+      b2.cInst.geometry = geos.crown2;
+      b0.cInst.material = crownMat;
+      b1.cInst.material = crownMat;
+      b2.cInst.material = crownMat;
+      b0.cInst.customDepthMaterial = crownDepthMat;
+      b1.cInst.customDepthMaterial = crownDepthMat;
+      b2.cInst.customDepthMaterial = crownDepthMat;
     }
   };
 
@@ -1151,64 +1393,102 @@ export function createV74TreeLodSpecies(
     if (key === currentSeasonKey) return;
     currentSeasonKey = key;
 
+    const useBareBranches = seasonKind === "deciduous" && season === "winter" && Boolean(geos.winterCrown0);
+    applyCrownVisualMode(useBareBranches);
+
     for (let i = 0; i < count; i++) {
       let r = baseColors[i * 3];
       let g = baseColors[i * 3 + 1];
       let b = baseColors[i * 3 + 2];
 
       if (seasonKind === "deciduous") {
-        if (season === "spring") {
-          r = r * 0.78 + 0.08;
-          g = Math.min(1, g * 1.12 + 0.05);
-          b = b * 0.95;
+        const isGinkgoLike = r > 0.5;
+        if (useBareBranches) {
+          const v = 0.84 + hashSeed(i, 79) * 0.22;
+          r = v;
+          g = v * 0.96;
+          b = v * 0.92;
+        } else if (season === "spring") {
+          if (isGinkgoLike) {
+            r = 0.46 + (r - 0.5) * 0.4;
+            g = Math.min(1, 0.7 + g * 0.14);
+            b = 0.24 + b * 0.2;
+          } else {
+            r = r * 0.82 + 0.09;
+            g = Math.min(1, g * 1.15 + 0.06);
+            b = b * 0.92;
+          }
         } else if (season === "summer") {
-          r = r * 0.65;
-          g = Math.min(1, g * 0.96);
-          b = b * 0.92;
+          if (isGinkgoLike) {
+            r = r * 0.58;
+            g = Math.min(1, g * 0.94);
+            b = b * 0.88;
+          } else {
+            r = r * 0.82;
+            g = Math.min(1, g * 1.0);
+            b = b * 0.92;
+          }
         } else if (season === "autumn") {
-          r = Math.min(1, r * 1.18 + 0.14);
-          g = Math.min(1, g * 0.92 + 0.04);
-          b = b * 0.45;
+          if (isGinkgoLike) {
+            r = Math.min(1, r * 1.18 + 0.14);
+            g = Math.min(1, g * 0.96 + 0.02);
+            b = b * 0.34;
+          } else {
+            const huePick = hashSeed(i, 43);
+            if (huePick < 0.38) {
+              r = 0.78 + huePick * 0.2;
+              g = 0.36 + huePick * 0.25;
+              b = 0.14;
+            } else if (huePick < 0.74) {
+              r = 0.76 + (huePick - 0.38) * 0.3;
+              g = 0.58 + (huePick - 0.38) * 0.2;
+              b = 0.16;
+            } else {
+              r = 0.56;
+              g = 0.44;
+              b = 0.24;
+            }
+          }
         } else {
-          r = r * 0.58 + 0.18;
-          g = g * 0.54 + 0.14;
-          b = b * 0.7 + 0.12;
+          r = 0.62;
+          g = 0.56;
+          b = 0.5;
         }
       } else if (seasonKind === "bamboo") {
         if (season === "spring") {
-          r *= 0.95;
-          g = Math.min(1, g * 1.12);
-          b *= 0.95;
+          r *= 0.92;
+          g = Math.min(1, g * 1.14);
+          b *= 0.92;
         } else if (season === "autumn") {
-          r = Math.min(1, r * 1.18);
-          g *= 0.96;
-          b *= 0.85;
+          r = Math.min(1, r * 1.2);
+          g *= 0.95;
+          b *= 0.78;
         } else if (season === "winter") {
-          r *= 0.82;
-          g *= 0.82;
-          b *= 0.94;
+          r *= 0.68;
+          g *= 0.74;
+          b *= 0.72;
         }
       } else if (seasonKind === "shrub") {
         if (season === "spring") {
-          r *= 0.96;
-          g = Math.min(1, g * 1.14);
+          r *= 0.94;
+          g = Math.min(1, g * 1.16);
         } else if (season === "autumn") {
-          r = Math.min(1, r * 1.28);
-          g *= 0.88;
-          b *= 0.72;
+          r = Math.min(1, r * 1.45);
+          g *= 0.72;
+          b *= 0.48;
         } else if (season === "winter") {
-          r *= 0.75;
-          g *= 0.74;
-          b *= 0.86;
+          r = 0.46 + hashSeed(i, 91) * 0.12;
+          g = 0.36 + hashSeed(i, 91) * 0.08;
+          b = 0.28 + hashSeed(i, 91) * 0.06;
         }
       } else {
-        // Evergreen pine / fir / cypress stays deep green across seasons
+        // Evergreen conifers (pine / fir / cypress) retain cold deep evergreen foliage
         if (season === "spring") {
           g = Math.min(1, g * 1.07);
         } else if (season === "winter") {
-          r *= 0.9;
-          g *= 0.92;
-          b = Math.min(1, b * 1.04);
+          r *= 0.78;
+          g *= 0.84;
+          b *= 0.88;
         }
       }
 
@@ -1217,8 +1497,27 @@ export function createV74TreeLodSpecies(
       packedColors[i * 3 + 2] = Math.max(0, Math.min(1, b));
     }
 
-    // Force immediate LOD color buffer refresh on next frame
+    colorsDirty = true;
     initialized = false;
+  };
+
+  let savedWarmup: { c0: number; c1: number; c2: number } | null = null;
+  const setWarmupMode = (active: boolean) => {
+    if (active) {
+      savedWarmup = { c0: b0.tInst.count, c1: b1.tInst.count, c2: b2.tInst.count };
+      for (const pair of [b0, b1, b2]) {
+        pair.tInst.count = Math.min(1, count);
+        pair.cInst.count = Math.min(1, count);
+      }
+    } else if (savedWarmup) {
+      b0.tInst.count = savedWarmup.c0;
+      b0.cInst.count = savedWarmup.c0;
+      b1.tInst.count = savedWarmup.c1;
+      b1.cInst.count = savedWarmup.c1;
+      b2.tInst.count = savedWarmup.c2;
+      b2.cInst.count = savedWarmup.c2;
+      savedWarmup = null;
+    }
   };
 
   // Seed initial LOD0 state centered at South Gate spawn so first frame has full geometry ready before updateFrame runs
@@ -1228,6 +1527,7 @@ export function createV74TreeLodSpecies(
     group,
     update,
     setSeasonState,
+    setWarmupMode,
     getCounts: () => ({ lod0: c0, lod1: c1, lod2: c2 }),
   };
 }

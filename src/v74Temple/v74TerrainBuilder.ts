@@ -8,7 +8,10 @@ import {
   V74_ROADS,
 } from "@/v74Temple/v74BaselineData";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
-import { populateV74MountainForest } from "@/v74Temple/v74ForestBuilder";
+import {
+  populateV74MillenniaTrees,
+  populateV74MountainForest,
+} from "@/v74Temple/v74ForestBuilder";
 import { sampleV74SteppedCorridorY } from "@/v74Temple/v74StairBuilder";
 import {
   buildAllTreeLodGeometries,
@@ -286,8 +289,9 @@ export type BuiltV74Terrain = {
   walkableMeshes: THREE.Object3D[];
   cloudSeaMeshes: THREE.Mesh[];
   updateCloudShaderTime: (elapsedSec: number, dense: boolean, tintHex: number) => void;
-  updateTreeLod: (camera: THREE.Camera, lodEnabled: boolean) => void;
-  setSeasonState: (season: "spring" | "summer" | "autumn" | "winter", snowCover: number) => void;
+  updateTreeLod: (camera: THREE.Camera, lodEnabled: boolean) => boolean;
+  setTreeWarmupMode: (active: boolean) => void;
+  setSeasonState: (season: "spring" | "summer" | "autumn" | "winter", snowCover: number, nightFactor?: number) => void;
   treeLodBucketCount: number;
   treeCount: number;
   tallTreeCount: number;
@@ -920,7 +924,29 @@ export function buildV74TerrainAndNature(
     },
   );
   treeLodHandles.push(...mountainForest.lodHandles);
-  const totalTreeCount = courtyardTreeCount + mountainForest.treeCount;
+
+  const millenniaTrees = populateV74MillenniaTrees(
+    group,
+    materials,
+    getV74TerrainY,
+    castShadow,
+    disposables,
+    ownedMaterials,
+    ginkgoBarkMat,
+    {
+      pinePair: pineNeedlePair,
+      cypressPair: cypressFoliagePair,
+      ginkgoPair: ginkgoLeafPair,
+    },
+    {
+      millenniaGinkgo: treeLodGeos.millenniaGinkgo,
+      millenniaPine: treeLodGeos.millenniaPine,
+      millenniaCypress: treeLodGeos.millenniaCypress,
+    },
+  );
+  treeLodHandles.push(...millenniaTrees.lodHandles);
+  const totalTreeCount =
+    courtyardTreeCount + mountainForest.treeCount + millenniaTrees.treeCount;
 
   // 6. Layered Multi-Culm East Bamboo Grove & Eastern Woodland Glades (3-tier LOD + crisp lance-leaf alpha cutouts)
   const bambooPositions: Array<{ x: number; y: number; z: number; h: number; tilt: number; rot: number; tint: number }> = [];
@@ -1244,18 +1270,34 @@ export function buildV74TerrainAndNature(
       const cx = camera.position.x;
       const cy = camera.position.y;
       const cz = camera.position.z;
+      let rebuiltAny = false;
       for (const h of treeLodHandles) {
-        h.update(cx, cy, cz, lodEnabled);
+        if (h.update(cx, cy, cz, lodEnabled)) {
+          rebuiltAny = true;
+        }
+      }
+      return rebuiltAny;
+    },
+    setTreeWarmupMode: (active) => {
+      for (const h of treeLodHandles) {
+        h.setWarmupMode(active);
       }
     },
-    setSeasonState: (season, snowCover) => {
+    setSeasonState: (season, snowCover, nightFactor = 0) => {
       for (const h of treeLodHandles) {
         h.setSeasonState(season, snowCover);
       }
+      const dayRingHex =
+        season === "autumn"
+          ? 0x5c646a
+          : season === "winter"
+            ? 0x586674
+            : 0x617687;
+      distantRingMat.color.setHex(dayRingHex).lerp(new THREE.Color(0x0d1420), nightFactor);
     },
     treeLodBucketCount: treeLodHandles.length * 3,
     treeCount: totalTreeCount,
-    tallTreeCount: mountainForest.tallTreeCount,
+    tallTreeCount: mountainForest.tallTreeCount + millenniaTrees.treeCount,
     maxTreeHeightMeters: mountainForest.maxTreeHeightMeters,
     bambooCount: bambooPositions.length,
     rockCount: rockCoords.length,

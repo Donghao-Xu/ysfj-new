@@ -14,6 +14,7 @@ import {
   injectWindSwayOnBeforeCompile,
   type V74TreeLodSpeciesHandle,
   type V74TreeLodTierGeos,
+  type V74TreeSeasonKind,
 } from "@/v74Temple/v74TreePrototypes";
 import { injectV74SnowOnBeforeCompile } from "@/v74Temple/v74SnowShader";
 import {
@@ -342,7 +343,7 @@ export function getV74MountainForestPlacements(
     }
   }
 
-  // 2a. Dedicated privacy pine/cypress clusters between neighboring #28 solo cottages
+  // 2a. Dense multi-tier privacy groves between neighboring #28 solo cottages & wrapping cottage flanks/rears
   const privacyPairs: ReadonlyArray<readonly [number, number]> = [
     [0, 1],
     [0, 2],
@@ -358,10 +359,12 @@ export function getV74MountainForestPlacements(
   ];
   const privacyOffsets: ReadonlyArray<readonly [number, number]> = [
     [0, 0],
-    [-2.4, -1.6],
-    [2.4, 1.6],
-    [-1.8, 2.4],
-    [1.8, -2.4],
+    [-2.2, -1.6],
+    [2.2, 1.6],
+    [-1.8, 2.3],
+    [1.8, -2.3],
+    [-3.4, 0.4],
+    [3.4, -0.4],
   ];
   for (let pIdx = 0; pIdx < privacyPairs.length; pIdx++) {
     const [aIdx, bIdx] = privacyPairs[pIdx];
@@ -376,26 +379,41 @@ export function getV74MountainForestPlacements(
       const sB = hashSeed(pIdx * 23 + oIdx * 11, oIdx * 29 + 13);
       tryPlaceTree(
         `cottage-privacy-${pIdx}-${oIdx}`,
-        midX + ox + (sA - 0.5) * 1.1,
-        midZ + oz + (sB - 0.5) * 1.1,
+        midX + ox + (sA - 0.5) * 1.0,
+        midZ + oz + (sB - 0.5) * 1.0,
         sA,
         sB,
         false,
-        3.25,
+        2.7,
       );
+    }
+  }
+  // Dedicated rear/side privacy halo around each of the 10 solo cottages (front entrance stays clear)
+  const localHaloAngles = [-2.65, -2.15, -1.55, 1.55, 2.15, 2.65, Math.PI];
+  for (let cIdx = 0; cIdx < V80_SOLO_COTTAGE_SEEDS.length; cIdx++) {
+    const cot = V80_SOLO_COTTAGE_SEEDS[cIdx];
+    const cotRad = (cot.rotYDeg * Math.PI) / 180;
+    for (let hIdx = 0; hIdx < localHaloAngles.length; hIdx++) {
+      const sA = hashSeed(cIdx * 31 + hIdx, hIdx * 17 + 7);
+      const sB = hashSeed(cIdx * 43 + hIdx, hIdx * 29 + 11);
+      const ang = cotRad + localHaloAngles[hIdx] + (sA - 0.5) * 0.24;
+      const dist = 5.1 + sB * 2.2;
+      const px = cot.centerXZ[0] + Math.sin(ang) * dist;
+      const pz = cot.centerXZ[1] + Math.cos(ang) * dist;
+      tryPlaceTree(`cottage-halo-${cot.code}-${hIdx}`, px, pz, sA, sB, false, 2.65);
     }
   }
 
   // 2b. Curated Eastern Woodland Forest glades framing the 10 scattered #28 solo cottages & footpaths
-  for (let ex = 39.5; ex <= 116.5; ex += 5.4) {
-    for (let ez = -15.5; ez <= 55.5; ez += 5.4) {
-      const jx = (hashSeed(Math.round(ex * 3), Math.round(ez * 5)) - 0.5) * 3.4;
-      const jz = (hashSeed(Math.round(ez * 7), Math.round(ex * 3 + 11)) - 0.5) * 3.4;
+  for (let ex = 38.5; ex <= 116.5; ex += 4.35) {
+    for (let ez = -15.5; ez <= 55.5; ez += 4.35) {
+      const jx = (hashSeed(Math.round(ex * 3), Math.round(ez * 5)) - 0.5) * 2.8;
+      const jz = (hashSeed(Math.round(ez * 7), Math.round(ex * 3 + 11)) - 0.5) * 2.8;
       const rx = ex + jx;
       const rz = ez + jz;
       const sA = hashSeed(Math.round(ex * 11 + 3), Math.round(ez * 13 + 9));
       const sB = hashSeed(Math.round(ex * 17 + 19), Math.round(ez * 19 + 37));
-      tryPlaceTree(`east-wood-${Math.round(ex)}-${Math.round(ez)}`, rx, rz, sA, sB, false, 3.35);
+      tryPlaceTree(`east-wood-${Math.round(ex)}-${Math.round(ez)}`, rx, rz, sA, sB, false, 2.85);
     }
   }
 
@@ -418,13 +436,65 @@ export function getV74MountainForestPlacements(
   return placements;
 }
 
+export type V74MillenniaSpecies = "ginkgo" | "pine" | "cypress";
+
+export type V74MillenniaTreePlacement = {
+  id: string;
+  label: string;
+  species: V74MillenniaSpecies;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  rotY: number;
+  trunkRadius: number;
+};
+
 /**
- * 导出靠近可行走山道与台地的参天古木树干圆柱碰撞代理（防止角色穿树干而过，同时保持步道净宽畅通）
+ * 12 株全寺标志性「千年古树」（千年古银杏、千年古松、千年古柏）：
+ * 分布于山门御道外缘、主院东西古刹台边、藏经阁上院、灵云塔坡、通天云径山腰及静修院林苑之间，避让所有门洞与阶梯。
+ */
+export function getV74MillenniaTreePlacements(
+  getTerrainY: (x: number, z: number) => number,
+): V74MillenniaTreePlacement[] {
+  const seeds: ReadonlyArray<{
+    id: string;
+    label: string;
+    species: V74MillenniaSpecies;
+    x: number;
+    z: number;
+    scale: number;
+    rotY: number;
+    trunkRadius: number;
+  }> = [
+    { id: "millennia-pine-gate-w", label: "南麓千年迎客古松", species: "pine", x: -16.8, z: 62.5, scale: 1.02, rotY: 0.45, trunkRadius: 0.76 },
+    { id: "millennia-ginkgo-gate-e", label: "山门东隅千年银杏", species: "ginkgo", x: 17.6, z: 54.0, scale: 0.98, rotY: 1.12, trunkRadius: 0.82 },
+    { id: "millennia-cypress-w", label: "祖师殿侧千年古柏", species: "cypress", x: -24.2, z: 10.5, scale: 1.04, rotY: 2.05, trunkRadius: 0.78 },
+    { id: "millennia-ginkgo-e", label: "伽蓝殿外千年银杏", species: "ginkgo", x: 24.4, z: 6.5, scale: 1.04, rotY: 3.4, trunkRadius: 0.84 },
+    { id: "millennia-ginkgo-dharma-w", label: "北上院西千年菩提银杏", species: "ginkgo", x: -22.5, z: -42.5, scale: 1.06, rotY: 0.78, trunkRadius: 0.86 },
+    { id: "millennia-cypress-dharma-e", label: "戒堂东隅千年古柏", species: "cypress", x: 23.8, z: -45.0, scale: 1.02, rotY: 2.65, trunkRadius: 0.78 },
+    { id: "millennia-pine-pagoda-w", label: "灵云塔西岭千年苍松", species: "pine", x: -17.5, z: -74.0, scale: 1.12, rotY: 1.85, trunkRadius: 0.82 },
+    { id: "millennia-cypress-pagoda-e", label: "灵云塔东坪千年柏皇", species: "cypress", x: 16.5, z: -76.5, scale: 1.08, rotY: 4.15, trunkRadius: 0.8 },
+    { id: "millennia-pine-r21-mid", label: "通天云径半山千年盘龙松", species: "pine", x: -12.5, z: -126.0, scale: 1.18, rotY: 0.92, trunkRadius: 0.88 },
+    { id: "millennia-cypress-r21-upper", label: "云海前坡千年望海古柏", species: "cypress", x: 13.5, z: -152.0, scale: 1.14, rotY: 3.7, trunkRadius: 0.84 },
+    { id: "millennia-ginkgo-28-w", label: "静修院北苑千年银杏", species: "ginkgo", x: 37.5, z: -3.5, scale: 1.0, rotY: 2.2, trunkRadius: 0.82 },
+    { id: "millennia-pine-28-east", label: "林间精舍东岭千年古松", species: "pine", x: 76.5, z: 14.0, scale: 1.1, rotY: 5.05, trunkRadius: 0.84 },
+  ];
+
+  return seeds.map((s) => ({
+    ...s,
+    y: getTerrainY(s.x, s.z),
+  }));
+}
+
+/**
+ * 导出靠近可行走山道、林舍幽径与千年古树的树干圆柱碰撞代理（防止角色穿树干而过，同时保持步道净宽畅通）
  */
 export function buildV74ForestCollisionProxies(
   getTerrainY: (x: number, z: number) => number,
 ): CollisionProxy[] {
   const placements = getV74MountainForestPlacements(getTerrainY);
+  const millennia = getV74MillenniaTreePlacements(getTerrainY);
   const proxies: CollisionProxy[] = [];
   for (const t of placements) {
     if (!t.nearTrail) continue;
@@ -437,6 +507,19 @@ export function buildV74ForestCollisionProxies(
       radius: Number(Math.max(0.24, Math.min(0.62, t.trunkRadius)).toFixed(3)),
       minY: Number((t.y - 0.4).toFixed(3)),
       maxY: Number((t.y + 4.2).toFixed(3)),
+      isTestProxy: false,
+    });
+  }
+  for (const m of millennia) {
+    proxies.push({
+      id: `tree-col-${m.id}`,
+      label: m.label,
+      kind: "cylinder",
+      category: "obstacle",
+      center: [m.x, m.z],
+      radius: m.trunkRadius,
+      minY: Number((m.y - 0.5).toFixed(3)),
+      maxY: Number((m.y + 5.2).toFixed(3)),
       isTestProxy: false,
     });
   }
@@ -556,6 +639,7 @@ export function populateV74MountainForest(
     pair: { mat: THREE.Material; depthMat: THREE.Material },
     namePrefix: string,
     colorFn: (tint: number, target: THREE.Color) => void,
+    seasonKind: V74TreeSeasonKind = "evergreen",
   ) => {
     if (items.length === 0) return;
     const specs = items.map((it) => ({
@@ -580,6 +664,7 @@ export function populateV74MountainForest(
       namePrefix,
       castShadow,
       disposables,
+      seasonKind,
     );
     targetGroup.add(handle.group);
     lodHandles.push(handle);
@@ -612,6 +697,7 @@ export function populateV74MountainForest(
     broadleafPair,
     "v74-mtn-ancient-broadleaf",
     (t, c) => c.setRGB(0.24 + t * 0.11, 0.45 + t * 0.12, 0.2 + t * 0.06),
+    "deciduous",
   );
   mountSpecies(
     bySpecies["subalpine-dwarf"],
@@ -641,7 +727,8 @@ export function populateV74MountainForest(
       tint: number;
     }> = [];
     for (const p of shrubPlacements) {
-      const clusterCount = p.id.startsWith("cottage-privacy-") ? 3 : 2;
+      const clusterCount =
+        p.id.startsWith("cottage-privacy-") || p.id.startsWith("cottage-halo-") ? 3 : 2;
       for (let cluster = 0; cluster < clusterCount; cluster++) {
         const ang = p.rotY + cluster * 2.1;
         const ox = Math.cos(ang) * (1.15 + cluster * 0.75);
@@ -704,4 +791,114 @@ export function populateV74MountainForest(
     lodHandles,
   };
 }
+
+/**
+ * 挂载 12 株标志性「千年古树」（千年古银杏、千年古松、千年古柏）并接入四季落叶/常绿与雪霜系统
+ */
+export function populateV74MillenniaTrees(
+  targetGroup: THREE.Group,
+  materials: V74MaterialPool,
+  getTerrainY: (x: number, z: number) => number,
+  castShadow: boolean,
+  disposables: THREE.BufferGeometry[],
+  ownedMaterials: THREE.Material[],
+  ginkgoBarkMat: THREE.Material,
+  pairs: {
+    pinePair: { mat: THREE.Material; depthMat: THREE.Material };
+    cypressPair: { mat: THREE.Material; depthMat: THREE.Material };
+    ginkgoPair: { mat: THREE.Material; depthMat: THREE.Material };
+  },
+  geos: {
+    millenniaGinkgo: V74TreeLodTierGeos;
+    millenniaPine: V74TreeLodTierGeos;
+    millenniaCypress: V74TreeLodTierGeos;
+  },
+): { treeCount: number; lodHandles: V74TreeLodSpeciesHandle[] } {
+  const placements = getV74MillenniaTreePlacements(getTerrainY);
+  const barkElderMat = new THREE.MeshStandardMaterial({
+    color: 0x4b3a2c,
+    map: materials.base.cypressBark.map,
+    normalMap: materials.base.cypressBark.normalMap,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  injectV74SnowOnBeforeCompile(barkElderMat, {
+    tag: "bark-millennia",
+    normalMin: 0.4,
+    normalMax: 0.88,
+    maxCover: 0.7,
+  });
+  ownedMaterials.push(barkElderMat);
+
+  const ginkgoItems = placements.filter((m) => m.species === "ginkgo");
+  const pineItems = placements.filter((m) => m.species === "pine");
+  const cypressItems = placements.filter((m) => m.species === "cypress");
+
+  const lodHandles: V74TreeLodSpeciesHandle[] = [];
+  const toSpecs = (arr: V74MillenniaTreePlacement[]) =>
+    arr.map((it) => ({
+      x: it.x,
+      y: it.y - 0.14,
+      z: it.z,
+      rotX: 0,
+      rotY: it.rotY,
+      rotZ: 0,
+      scaleX: it.scale,
+      scaleY: it.scale,
+      scaleZ: it.scale,
+      tint: hashSeed(Math.round(it.x * 7), Math.round(it.z * 11)),
+    }));
+
+  if (ginkgoItems.length > 0) {
+    const h = createV74TreeLodSpecies(
+      toSpecs(ginkgoItems),
+      geos.millenniaGinkgo,
+      ginkgoBarkMat,
+      pairs.ginkgoPair.mat,
+      pairs.ginkgoPair.depthMat,
+      (sp, col) => col.setRGB(0.68 + sp.tint * 0.18, 0.66 + sp.tint * 0.14, 0.22 + sp.tint * 0.08),
+      "v74-millennia-ginkgo",
+      castShadow,
+      disposables,
+      "deciduous",
+    );
+    targetGroup.add(h.group);
+    lodHandles.push(h);
+  }
+  if (pineItems.length > 0) {
+    const h = createV74TreeLodSpecies(
+      toSpecs(pineItems),
+      geos.millenniaPine,
+      barkElderMat,
+      pairs.pinePair.mat,
+      pairs.pinePair.depthMat,
+      (sp, col) => col.setRGB(0.22 + sp.tint * 0.08, 0.37 + sp.tint * 0.1, 0.2 + sp.tint * 0.05),
+      "v74-millennia-pine",
+      castShadow,
+      disposables,
+      "evergreen",
+    );
+    targetGroup.add(h.group);
+    lodHandles.push(h);
+  }
+  if (cypressItems.length > 0) {
+    const h = createV74TreeLodSpecies(
+      toSpecs(cypressItems),
+      geos.millenniaCypress,
+      barkElderMat,
+      pairs.cypressPair.mat,
+      pairs.cypressPair.depthMat,
+      (sp, col) => col.setRGB(0.21 + sp.tint * 0.08, 0.36 + sp.tint * 0.09, 0.24 + sp.tint * 0.06),
+      "v74-millennia-cypress",
+      castShadow,
+      disposables,
+      "evergreen",
+    );
+    targetGroup.add(h.group);
+    lodHandles.push(h);
+  }
+
+  return { treeCount: placements.length, lodHandles };
+}
+
 

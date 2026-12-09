@@ -1149,7 +1149,7 @@ export function buildV80MeditationCompound(
   addWallSegment(71.72, 72.0, 3.8, 20.22, 2.8);
 
   // Roof over West Gatehouse Vestibule + interior ceiling slab
-  timberDarkGeos.push(boxGeo(3.6, 0.08, 4.6, 42.0, baseY + 3.24, 12.0));
+  timberDarkGeos.push(boxGeo(3.72, 0.1, 4.8, 42.0, baseY + 3.24, 12.0));
   const vestRoof = createCurvedXieshanRoof({
     style: "xieshan",
     spanWidth: 5.4,
@@ -1172,13 +1172,13 @@ export function buildV80MeditationCompound(
   group.add(createRoomPlaque("静修禅院", 1.9, 0.54, 39.94, baseY + 2.96, 12.0, -Math.PI * 0.5, materials, disposables));
 
   // 2. East Wing: Large Public Meditation Hall (144 m²: X in [58, 70], Z in [6, 18])
-  addWallSegment(58.0, 58.28, 6.24, 10.5, 3.8);
-  addWallSegment(58.0, 58.28, 13.5, 17.76, 3.8);
+  addWallSegment(58.0, 58.28, 6.1, 10.5, 3.8);
+  addWallSegment(58.0, 58.28, 13.5, 17.9, 3.8);
   addDoorLintel(58.0, 58.28, 10.5, 13.5, 3.8, 2.85);
   addWallSegment(58.0, 70.0, 5.96, 6.24, 3.8);
   addWallSegment(58.0, 70.0, 17.76, 18.04, 3.8);
-  addWallSegment(69.72, 70.0, 6.24, 17.76, 3.8);
-  timberDarkGeos.push(boxGeo(11.6, 0.08, 11.6, 64.0, baseY + 3.74, 12.0));
+  addWallSegment(69.72, 70.0, 6.1, 17.9, 3.8);
+  timberDarkGeos.push(boxGeo(11.8, 0.1, 11.8, 64.0, baseY + 3.74, 12.0));
 
   for (const pz of [6.3, 9.6, 14.4, 17.7]) {
     timberCrimsonGeos.push(new THREE.CylinderGeometry(0.15, 0.17, 3.58, 10).toNonIndexed().translate(57.2, baseY + 1.79, pz));
@@ -1249,17 +1249,17 @@ export function buildV80MeditationCompound(
 
   // 3. North Wing: 4 Group Meditation Rooms (X in [42..70], Z in [-7.5..-1.0], 45.5m² each)
   const groupNames = ["清风共修室", "澄怀共修室", "竹韵共修室", "云水共修室"];
-  timberDarkGeos.push(boxGeo(28.0, 0.08, 6.4, 56.0, baseY + 3.14, -4.3));
+  timberDarkGeos.push(boxGeo(28.28, 0.1, 6.72, 56.0, baseY + 3.16, -4.32));
   timberCrimsonGeos.push(boxGeo(28.28, 0.22, 0.22, 56.0, baseY + 3.12, -0.05));
   for (let i = 0; i < 4; i++) {
     const x0 = 42.0 + i * 7.0;
     const x1 = x0 + 7.0;
     const cx = (x0 + x1) * 0.5;
-    addWallSegment(x0 - 0.14, x0 + 0.14, -7.52, -1.14, 3.2);
-    addWallSegment(x0 + 0.14, cx - 1.0, -1.14, -0.86, 3.2);
-    addWallSegment(cx + 1.0, x1 - 0.14, -1.14, -0.86, 3.2);
+    addWallSegment(x0 - 0.14, x0 + 0.14, -7.62, -1.02, 3.2);
+    addWallSegment(x0 + 0.04, cx - 1.0, -1.14, -0.86, 3.2);
+    addWallSegment(cx + 1.0, x1 - 0.04, -1.14, -0.86, 3.2);
     addDoorLintel(cx - 1.0, cx + 1.0, -1.14, -0.86, 3.2, 2.45);
-    if (i === 3) addWallSegment(x1 - 0.14, x1 + 0.14, -7.52, -1.14, 3.2);
+    if (i === 3) addWallSegment(x1 - 0.14, x1 + 0.14, -7.62, -1.02, 3.2);
 
     timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.05, 8).toNonIndexed().translate(x0, baseY + 1.525, -0.05));
     if (i === 3) timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.05, 8).toNonIndexed().translate(x1, baseY + 1.525, -0.05));
@@ -1342,10 +1342,10 @@ export function buildV80MeditationCompound(
       placeLocal(boxGeo(0.18, 0.52, 1.24, 1.21, py + 0.26, 4.55)),
     );
 
-    // Cabin walls (trimmed cleanly at corners) + 1.6m front doorway
+    // Cabin walls (overlapped cleanly at corners) + 1.6m front doorway
     addLocalWall(-2.94, 2.94, -2.68, -2.4, 3.0);
-    addLocalWall(-2.94, -2.66, -2.4, 2.4, 3.0);
-    addLocalWall(2.66, 2.94, -2.4, 2.4, 3.0);
+    addLocalWall(-2.94, -2.66, -2.52, 2.52, 3.0);
+    addLocalWall(2.66, 2.94, -2.52, 2.52, 3.0);
     addLocalWall(-2.94, -0.8, 2.4, 2.68, 3.0);
     addLocalWall(0.8, 2.94, 2.4, 2.68, 3.0);
     // Doorway lintel & timber jambs
@@ -1378,9 +1378,9 @@ export function buildV80MeditationCompound(
 
     // Sealed interior coffered ceiling + baseboard + zen desk + bronze bowl + cushion
     timberDarkGeos.push(
-      placeLocal(boxGeo(5.52, 0.08, 4.72, 0, py + 2.94, 0)),
+      placeLocal(boxGeo(5.66, 0.1, 5.04, 0, py + 2.94, 0)),
       placeLocal(boxGeo(5.32, 0.12, 0.14, 0, py + 2.86, 0)),
-      placeLocal(boxGeo(5.2, 0.08, 0.06, 0, cFloorY + 0.04, -2.37)),
+      placeLocal(boxGeo(5.32, 0.08, 0.06, 0, cFloorY + 0.04, -2.37)),
       placeLocal(boxGeo(1.18, 0.62, 0.48, 0, cFloorY + 0.31, -1.85)),
     );
     bronzeGeos.push(

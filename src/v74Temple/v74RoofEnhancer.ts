@@ -711,7 +711,7 @@ export function sanitizeV74TimberAndWallJoints(
   const plasterMesh = rootGroup.getObjectByName(`${spec.id}-plaster-walls`) as THREE.Mesh | undefined;
   if (plasterMesh && plasterMesh.geometry) {
     const wallTopMax = isShanmen ? eaveY - 0.165 : beamBottom - 0.001;
-    const zLimitSideWall = Math.max(0.2, halfD - wallT * 0.49);
+    const zLimitSideWall = Math.max(0.2, halfD - wallT * 0.08);
     const cleanedPlaster = buildFilteredGeometryByTriangles(
       plasterMesh.geometry,
       () => true,
@@ -728,7 +728,7 @@ export function sanitizeV74TimberAndWallJoints(
           }
         } else {
           if (v.y > wallTopMax) v.y = wallTopMax;
-          // Butt N-S side wall plaster cleanly against E-W wall inner faces to prevent corner coplanarity
+          // Butt N-S side wall plaster into E-W wall cores without outer coplanarity or corner slits
           const boxSpanX = maxX - minX;
           const boxSpanZ = maxZ - minZ;
           if (boxSpanX < wallT + 0.05 && boxSpanZ > wallT + 0.1) {
@@ -744,7 +744,7 @@ export function sanitizeV74TimberAndWallJoints(
 
   const brickMesh = rootGroup.getObjectByName(`${spec.id}-brick-wainscot`) as THREE.Mesh | undefined;
   if (brickMesh && brickMesh.geometry && !isShanmen) {
-    const zLimitSideBrick = Math.max(0.2, halfD - wallT * 0.505);
+    const zLimitSideBrick = Math.max(0.2, halfD - wallT * 0.1);
     const cleanedBrick = buildFilteredGeometryByTriangles(
       brickMesh.geometry,
       () => true,
