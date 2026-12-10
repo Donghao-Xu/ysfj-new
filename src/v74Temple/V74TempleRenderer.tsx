@@ -437,8 +437,37 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
     const jumpToPoseRef = useRef<
       (pos: [number, number, number], yawDeg?: number, pitchDeg?: number) => void
     >(() => {});
-    const ritualUntilMsRef = useRef(0);
-    const ritualPostureRef = useRef<V80Posture>("bow");
+    const ritualStateRef = useRef<{
+      active: boolean;
+      action: V80OfferingAction;
+      hallId: string | null;
+      startedAtMs: number;
+      durationMs: number;
+      visualRevealed: boolean;
+      hasAlignTarget: boolean;
+      alignCompleted: boolean;
+      startX: number;
+      startZ: number;
+      startYawDeg: number;
+      targetX: number;
+      targetZ: number;
+      targetYawDeg: number;
+    }>({
+      active: false,
+      action: "bow",
+      hallId: null,
+      startedAtMs: 0,
+      durationMs: 2400,
+      visualRevealed: false,
+      hasAlignTarget: false,
+      alignCompleted: false,
+      startX: 0,
+      startZ: 0,
+      startYawDeg: 0,
+      targetX: 0,
+      targetZ: 0,
+      targetYawDeg: 0,
+    });
     const medPhaseRef = useRef<"none" | "sitting_down" | "meditating" | "standing_up">("none");
     const medPhaseElapsedRef = useRef(0);
     const medSeatTargetRef = useRef<{ x: number; y: number; z: number; yawDeg: number } | null>(null);
@@ -525,23 +554,73 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           jumpToPoseRef.current(pos, yawDeg, pitchDeg);
         },
         triggerNearestInteraction: () => {
+          const nowMs = performance.now();
+          if (medPhaseRef.current !== "none") return null;
+          if (
+            ritualStateRef.current.active &&
+            nowMs < ritualStateRef.current.startedAtMs + ritualStateRef.current.durationMs
+          ) {
+            return null;
+          }
           const p = poseRef.current;
-          const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
+          const repCur = collisionReportRef.current;
+          const feetX = repCur?.feetPosition[0] ?? p.x;
+          const feetY = repCur?.feetPosition[1] ?? p.y - 1.62;
+          const feetZ = repCur?.feetPosition[2] ?? p.z;
           const near = findNearestV74Interaction(p.x, p.y, p.z);
           const bs = builtSceneRef.current;
           if (!bs) return null;
+
+          const startRitual = (
+            action: V80OfferingAction,
+            station: V80NearbyOfferingStation | null,
+          ) => {
+            const curYaw = normalizeYawDeg(p.yawDeg);
+            let targetX = feetX;
+            let targetZ = feetZ;
+            let targetYawDeg = curYaw;
+            let hasAlignTarget = false;
+            if (station) {
+              const distStand = Math.hypot(station.standPos[0] - feetX, station.standPos[2] - feetZ);
+              if (distStand > 0.08 && distStand <= 2.4) {
+                targetX = station.standPos[0];
+                targetZ = station.standPos[2];
+              }
+              const dx = station.altarPos[0] - targetX;
+              const dz = station.altarPos[2] - targetZ;
+              targetYawDeg = normalizeYawDeg((Math.atan2(-dx, -dz) * 180) / Math.PI);
+              hasAlignTarget = true;
+            }
+            ritualStateRef.current = {
+              active: true,
+              action,
+              hallId: station?.hallId ?? null,
+              startedAtMs: nowMs,
+              durationMs: action === "bow" ? 2400 : 2100,
+              visualRevealed: !station,
+              hasAlignTarget,
+              alignCompleted: !hasAlignTarget,
+              startX: feetX,
+              startZ: feetZ,
+              startYawDeg: curYaw,
+              targetX,
+              targetZ,
+              targetYawDeg,
+            };
+            smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
+          };
+
           if (near) {
-            spatialAudioRef.current?.unlockFromUserGesture();
-            ritualPostureRef.current = "bow";
-            ritualUntilMsRef.current = performance.now() + 2500;
             if (near.id === "v74-bell-tower") {
               const ok = presenceClientRef.current?.triggerBellStrike() ?? false;
               if (!ok) return null;
             }
+            spatialAudioRef.current?.unlockFromUserGesture();
             const offerBow =
               near.id !== "v74-bell-tower" && !near.modalAction
-                ? bs.triggerOfferingAction(p.x, feetY, p.z, "bow")
+                ? bs.triggerOfferingAction(p.x, feetY, p.z, "bow", true)
                 : null;
+            startRitual("bow", offerBow?.handled ? offerBow.station : null);
             const msg =
               offerBow && offerBow.handled
                 ? offerBow.message
@@ -556,11 +635,11 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             emitNowRef.current();
             return msg;
           }
-          const offerRes = bs.triggerOfferingAction(p.x, feetY, p.z, "bow");
+
+          const offerRes = bs.triggerOfferingAction(p.x, feetY, p.z, "bow", true);
           if (offerRes.handled) {
             spatialAudioRef.current?.unlockFromUserGesture();
-            ritualPostureRef.current = "bow";
-            ritualUntilMsRef.current = performance.now() + 2500;
+            startRitual("bow", offerRes.station);
             callbacksRef.current.onInteractionFeedback(offerRes.message);
             emitNowRef.current();
             return offerRes.message;
@@ -568,15 +647,58 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           return null;
         },
         triggerOffering: (action) => {
+          const nowMs = performance.now();
+          if (medPhaseRef.current !== "none") return null;
+          if (
+            ritualStateRef.current.active &&
+            nowMs < ritualStateRef.current.startedAtMs + ritualStateRef.current.durationMs
+          ) {
+            return null;
+          }
           const bs = builtSceneRef.current;
           if (!bs) return null;
           const p = poseRef.current;
-          const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
-          const res = bs.triggerOfferingAction(p.x, feetY, p.z, action);
+          const repCur = collisionReportRef.current;
+          const feetX = repCur?.feetPosition[0] ?? p.x;
+          const feetY = repCur?.feetPosition[1] ?? p.y - 1.62;
+          const feetZ = repCur?.feetPosition[2] ?? p.z;
+          const res = bs.triggerOfferingAction(p.x, feetY, p.z, action, true);
           if (!res.handled) return null;
           spatialAudioRef.current?.unlockFromUserGesture();
-          ritualPostureRef.current = action;
-          ritualUntilMsRef.current = performance.now() + (action === "bow" ? 2500 : 2100);
+          const curYaw = normalizeYawDeg(p.yawDeg);
+          let targetX = feetX;
+          let targetZ = feetZ;
+          let targetYawDeg = curYaw;
+          if (res.station) {
+            const distStand = Math.hypot(
+              res.station.standPos[0] - feetX,
+              res.station.standPos[2] - feetZ,
+            );
+            if (distStand > 0.08 && distStand <= 2.4) {
+              targetX = res.station.standPos[0];
+              targetZ = res.station.standPos[2];
+            }
+            const dx = res.station.altarPos[0] - targetX;
+            const dz = res.station.altarPos[2] - targetZ;
+            targetYawDeg = normalizeYawDeg((Math.atan2(-dx, -dz) * 180) / Math.PI);
+          }
+          ritualStateRef.current = {
+            active: true,
+            action,
+            hallId: res.station?.hallId ?? null,
+            startedAtMs: nowMs,
+            durationMs: action === "bow" ? 2400 : 2100,
+            visualRevealed: !res.station,
+            hasAlignTarget: Boolean(res.station),
+            alignCompleted: !res.station,
+            startX: feetX,
+            startZ: feetZ,
+            startYawDeg: curYaw,
+            targetX,
+            targetZ,
+            targetYawDeg,
+          };
+          smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
           callbacksRef.current.onInteractionFeedback(res.message);
           emitNowRef.current();
           return res.message;
@@ -611,14 +733,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       if (!caps.webgl2Supported) {
         callbacksRef.current.onStatusChange({
           state: "error",
-          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.1.1 三维场景。",
+          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.1.2 三维场景。",
         });
         return;
       }
 
       callbacksRef.current.onStatusChange({
         state: "loading",
-        message: "正在构建云上梵境 V8.1.1 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
+        message: "正在构建云上梵境 V8.1.2 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
       });
 
       const buildStartMs = performance.now();
@@ -758,9 +880,9 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       collisionSystem.getGroundDetector().setFloorMeshes(builtScene.walkableFloorMeshes);
       collisionSystemRef.current = collisionSystem;
 
-      // Pre-compile WebGL shaders upfront to eliminate first-turn frame hitching
+      // Pre-compile WebGL shaders & upload initial tree/snow/wall buffers upfront
       try {
-        renderer.compile(builtScene.scene, camera);
+        builtScene.warmUpScene(renderer, camera);
       } catch {
         // Non-fatal fallback
       }
@@ -809,6 +931,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         medPhaseRef.current = "none";
         medPhaseElapsedRef.current = 0;
         medSeatTargetRef.current = null;
+        ritualStateRef.current.active = false;
         smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
         const rep = collisionSystem.createInitialStateReport(
           targetPos[0],
@@ -860,21 +983,74 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             );
           },
           onInteractKey: () => {
+            const nowMs = performance.now();
+            if (medPhaseRef.current !== "none") return false;
+            if (
+              ritualStateRef.current.active &&
+              nowMs < ritualStateRef.current.startedAtMs + ritualStateRef.current.durationMs
+            ) {
+              return true;
+            }
             const p = poseRef.current;
-            const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
+            const repCur = collisionReportRef.current;
+            const feetX = repCur?.feetPosition[0] ?? p.x;
+            const feetY = repCur?.feetPosition[1] ?? p.y - 1.62;
+            const feetZ = repCur?.feetPosition[2] ?? p.z;
             const near = findNearestV74Interaction(p.x, p.y, p.z);
+
+            const startRitual = (
+              action: V80OfferingAction,
+              station: V80NearbyOfferingStation | null,
+            ) => {
+              const curYaw = normalizeYawDeg(p.yawDeg);
+              let targetX = feetX;
+              let targetZ = feetZ;
+              let targetYawDeg = curYaw;
+              let hasAlignTarget = false;
+              if (station) {
+                const distStand = Math.hypot(
+                  station.standPos[0] - feetX,
+                  station.standPos[2] - feetZ,
+                );
+                if (distStand > 0.08 && distStand <= 2.4) {
+                  targetX = station.standPos[0];
+                  targetZ = station.standPos[2];
+                }
+                const dx = station.altarPos[0] - targetX;
+                const dz = station.altarPos[2] - targetZ;
+                targetYawDeg = normalizeYawDeg((Math.atan2(-dx, -dz) * 180) / Math.PI);
+                hasAlignTarget = true;
+              }
+              ritualStateRef.current = {
+                active: true,
+                action,
+                hallId: station?.hallId ?? null,
+                startedAtMs: nowMs,
+                durationMs: action === "bow" ? 2400 : 2100,
+                visualRevealed: !station,
+                hasAlignTarget,
+                alignCompleted: !hasAlignTarget,
+                startX: feetX,
+                startZ: feetZ,
+                startYawDeg: curYaw,
+                targetX,
+                targetZ,
+                targetYawDeg,
+              };
+              smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
+            };
+
             if (near) {
-              spatialAudioRef.current?.unlockFromUserGesture();
-              ritualPostureRef.current = "bow";
-              ritualUntilMsRef.current = performance.now() + 2500;
               if (near.id === "v74-bell-tower") {
                 const ok = presenceClient.triggerBellStrike();
                 if (!ok) return true;
               }
+              spatialAudioRef.current?.unlockFromUserGesture();
               const offerBow =
                 near.id !== "v74-bell-tower" && !near.modalAction
-                  ? builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow")
+                  ? builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow", true)
                   : null;
+              startRitual("bow", offerBow?.handled ? offerBow.station : null);
               const msg =
                 offerBow && offerBow.handled
                   ? offerBow.message
@@ -889,11 +1065,10 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
               emitNowRef.current();
               return true;
             }
-            const offerRes = builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow");
+            const offerRes = builtScene.triggerOfferingAction(p.x, feetY, p.z, "bow", true);
             if (offerRes.handled) {
               spatialAudioRef.current?.unlockFromUserGesture();
-              ritualPostureRef.current = "bow";
-              ritualUntilMsRef.current = performance.now() + 2500;
+              startRitual("bow", offerRes.station);
               callbacksRef.current.onInteractionFeedback(offerRes.message);
               emitNowRef.current();
               return true;
@@ -906,6 +1081,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
 
       const onOfferingKey = (e: KeyboardEvent) => {
         if (pausedRef.current || e.repeat) return;
+        const nowMs = performance.now();
+        if (medPhaseRef.current !== "none") return;
+        if (
+          ritualStateRef.current.active &&
+          nowMs < ritualStateRef.current.startedAtMs + ritualStateRef.current.durationMs
+        ) {
+          return;
+        }
         const target = e.target as HTMLElement | null;
         if (
           target &&
@@ -921,13 +1104,48 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         else if (e.code === "Digit3" || e.code === "Numpad3") action = "flowers";
         if (!action) return;
         const p = poseRef.current;
-        const feetY = collisionReportRef.current?.feetPosition[1] ?? p.y - 1.62;
-        const res = builtScene.triggerOfferingAction(p.x, feetY, p.z, action);
+        const repCur = collisionReportRef.current;
+        const feetX = repCur?.feetPosition[0] ?? p.x;
+        const feetY = repCur?.feetPosition[1] ?? p.y - 1.62;
+        const feetZ = repCur?.feetPosition[2] ?? p.z;
+        const res = builtScene.triggerOfferingAction(p.x, feetY, p.z, action, true);
         if (res.handled) {
           e.preventDefault();
           spatialAudioRef.current?.unlockFromUserGesture();
-          ritualPostureRef.current = action;
-          ritualUntilMsRef.current = performance.now() + 2100;
+          const curYaw = normalizeYawDeg(p.yawDeg);
+          let targetX = feetX;
+          let targetZ = feetZ;
+          let targetYawDeg = curYaw;
+          if (res.station) {
+            const distStand = Math.hypot(
+              res.station.standPos[0] - feetX,
+              res.station.standPos[2] - feetZ,
+            );
+            if (distStand > 0.08 && distStand <= 2.4) {
+              targetX = res.station.standPos[0];
+              targetZ = res.station.standPos[2];
+            }
+            const dx = res.station.altarPos[0] - targetX;
+            const dz = res.station.altarPos[2] - targetZ;
+            targetYawDeg = normalizeYawDeg((Math.atan2(-dx, -dz) * 180) / Math.PI);
+          }
+          ritualStateRef.current = {
+            active: true,
+            action,
+            hallId: res.station?.hallId ?? null,
+            startedAtMs: nowMs,
+            durationMs: 2100,
+            visualRevealed: !res.station,
+            hasAlignTarget: Boolean(res.station),
+            alignCompleted: !res.station,
+            startX: feetX,
+            startZ: feetZ,
+            startYawDeg: curYaw,
+            targetX,
+            targetZ,
+            targetYawDeg,
+          };
+          smoothedInputRef.current = { forward: 0, right: 0, up: 0, sprint: false };
           callbacksRef.current.onInteractionFeedback(res.message);
           emitNowRef.current();
         }
@@ -1224,9 +1442,64 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           poseRef.current.y = curFeet[1] + 1.62 + verticalTrimRef.current;
         }
 
+        // Ritual sequence state machine: smooth altar alignment -> mid-ritual visual reveal -> release
+        let activeRitualProgress = 1.0;
+        let shadowNeedsRefreshFromRitual = false;
+        const rit = ritualStateRef.current;
+        if (rit.active) {
+          activeRitualProgress = Math.min(
+            1,
+            Math.max(0, (now - rit.startedAtMs) / rit.durationMs),
+          );
+          if (rit.hasAlignTarget && !rit.alignCompleted) {
+            const uAlign = Math.min(1, activeRitualProgress / 0.25);
+            const sAlign = uAlign * uAlign * (3 - 2 * uAlign);
+            const repCur = collisionReportRef.current ?? initReport;
+            const desiredX = rit.startX + (rit.targetX - rit.startX) * sAlign;
+            const desiredZ = rit.startZ + (rit.targetZ - rit.startZ) * sAlign;
+            const dxStep = desiredX - repCur.feetPosition[0];
+            const dzStep = desiredZ - repCur.feetPosition[2];
+            if (Math.hypot(dxStep, dzStep) > 1e-4) {
+              const stepRep = collisionSystem.stepMovement({
+                currentEyeX: repCur.eyePosition[0],
+                currentEyeY: repCur.eyePosition[1],
+                currentEyeZ: repCur.eyePosition[2],
+                deltaX: dxStep,
+                deltaZ: dzStep,
+                dtSec,
+                verticalTrimOffset: verticalTrimRef.current,
+              });
+              collisionReportRef.current = stepRep;
+              poseRef.current.x = stepRep.eyePosition[0];
+              poseRef.current.y = stepRep.eyePosition[1];
+              poseRef.current.z = stepRep.eyePosition[2];
+            }
+            const dYaw = normalizeYawDeg(rit.targetYawDeg - rit.startYawDeg);
+            const alignedYaw = normalizeYawDeg(rit.startYawDeg + dYaw * sAlign);
+            poseRef.current.yawDeg = alignedYaw;
+            targetLookRef.current.yawDeg = alignedYaw;
+            if (uAlign >= 1) {
+              rit.alignCompleted = true;
+            }
+          }
+          if (activeRitualProgress >= 0.58 && !rit.visualRevealed) {
+            rit.visualRevealed = true;
+            if (rit.hallId) {
+              builtScene.revealOfferingVisual(rit.hallId, rit.action);
+              shadowNeedsRefreshFromRitual = true;
+              emitNowRef.current();
+            }
+          }
+          if (activeRitualProgress >= 1) {
+            rit.active = false;
+            emitNowRef.current();
+          }
+        }
+
         let movingMag = 0;
         if (!pausedRef.current) {
-          const movementLocked = medPhaseRef.current !== "none";
+          const movementLocked =
+            medPhaseRef.current !== "none" || ritualStateRef.current.active;
           if (!movementLocked) {
             const rawInput = controller.getMovementInput();
             const moveInput = smoothMovementInput(
@@ -1283,7 +1556,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
               }
             }
           } else {
-            // Allow gentle look-around while seated or standing up
+            // Allow gentle look-around while seated or during non-aligned phase
             const cur = poseRef.current;
             const tgt = targetLookRef.current;
             if (cur.yawDeg !== tgt.yawDeg || cur.pitchDeg !== tgt.pitchDeg) {
@@ -1312,7 +1585,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         if (medPhaseRef.current === "sitting_down") posture = "sitting_down";
         else if (medPhaseRef.current === "meditating") posture = "meditate";
         else if (medPhaseRef.current === "standing_up") posture = "standing_up";
-        else if (now < ritualUntilMsRef.current) posture = ritualPostureRef.current;
+        else if (ritualStateRef.current.active) posture = ritualStateRef.current.action;
         else if (movingMag > 0.05) posture = "walk";
 
         const moveSpeedNow =
@@ -1354,6 +1627,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           cameraMode: cameraModeRef.current,
           dtSec,
           elapsedSec,
+          ritualProgress: activeRitualProgress,
         });
 
         if (debugCollisionRef.current && collisionReportRef.current) {
@@ -1390,7 +1664,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         );
         camera.quaternion.setFromEuler(_euler);
 
-        builtScene.updateFrame(elapsedSec, camera, lodRef.current);
+        const { treeLodRebuilt } = builtScene.updateFrame(elapsedSec, camera, lodRef.current);
         const lightningEv = builtScene.consumeLightningEvent();
         if (lightningEv) {
           spatialAudioRef.current?.scheduleThunderAtDistance(lightningEv.distanceMeters);
@@ -1415,8 +1689,13 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         }
 
         if (renderer.shadowMap.enabled) {
-          const shadowInterval = qualityProfileRef.current === "mobile" || device.isLikelyMobile ? 220 : 120;
-          if (now - lastShadowRefreshMs >= shadowInterval) {
+          const shadowInterval =
+            qualityProfileRef.current === "mobile" || device.isLikelyMobile ? 260 : 160;
+          if (
+            treeLodRebuilt ||
+            shadowNeedsRefreshFromRitual ||
+            now - lastShadowRefreshMs >= shadowInterval
+          ) {
             renderer.shadowMap.needsUpdate = true;
             lastShadowRefreshMs = now;
           }

@@ -1148,6 +1148,61 @@ export function buildV80MeditationCompound(
   addDoorLintel(71.72, 72.0, 1.0, 3.8, 2.8, 2.38);
   addWallSegment(71.72, 72.0, 3.8, 20.22, 2.8);
 
+  // Pitched dark-grey tile copings + ridge trim + crimson gate frames on #28 courtyard perimeter walls (outside building roofs)
+  const addWallCopingSlope = (
+    cx: number,
+    topY: number,
+    cz: number,
+    length: number,
+    halfSpan: number,
+    rise: number,
+    alongX: boolean,
+  ) => {
+    const ang = Math.atan2(rise, halfSpan);
+    const slopeLen = Math.hypot(halfSpan, rise) + 0.03;
+    for (const side of [-1, 1] as const) {
+      const g = alongX
+        ? boxGeo(length, 0.07, slopeLen, 0, 0, 0).rotateX(-side * ang)
+        : boxGeo(slopeLen, 0.07, length, 0, 0, 0).rotateZ(side * ang);
+      g.translate(
+        alongX ? cx : cx + side * (halfSpan * 0.5),
+        topY + rise * 0.5,
+        alongX ? cz + side * (halfSpan * 0.5) : cz,
+      );
+      tileGeos.push(g);
+    }
+    ridgeGeos.push(
+      boxGeo(
+        alongX ? length + 0.04 : 0.12,
+        0.1,
+        alongX ? 0.12 : length + 0.04,
+        cx,
+        topY + rise + 0.03,
+        cz,
+      ),
+    );
+  };
+
+  // West perimeter walls N & S of vestibule (clear of vestRoof Z in [8.8, 15.2])
+  addWallCopingSlope(40.14, baseY + 3.0, 0.64, 16.32, 0.28, 0.18, false);
+  addWallCopingSlope(40.14, baseY + 3.0, 17.66, 5.12, 0.28, 0.18, false);
+  // South perimeter wall (X in [40.0..72.0], Z = 20.36) & East perimeter wall (X = 71.86, Z in [-7.52..20.22])
+  addWallCopingSlope(56.0, baseY + 2.8, 20.36, 32.2, 0.28, 0.18, true);
+  addWallCopingSlope(71.86, baseY + 2.8, 6.35, 27.94, 0.28, 0.18, false);
+
+  // Crimson timber frames highlighting the 3 courtyard forest gates (clear opening preserved)
+  for (const gx of [48.16, 51.04, 63.16, 66.04] as const) {
+    timberCrimsonGeos.push(boxGeo(0.16, 2.42, 0.36, gx, baseY + 1.21, 20.36));
+  }
+  timberCrimsonGeos.push(
+    boxGeo(3.08, 0.18, 0.38, 49.6, baseY + 2.42, 20.36),
+    boxGeo(3.08, 0.18, 0.38, 64.6, baseY + 2.42, 20.36),
+  );
+  for (const gz of [0.96, 3.84] as const) {
+    timberCrimsonGeos.push(boxGeo(0.36, 2.42, 0.16, 71.86, baseY + 1.21, gz));
+  }
+  timberCrimsonGeos.push(boxGeo(0.38, 0.18, 3.08, 71.86, baseY + 2.42, 2.4));
+
   // Roof over West Gatehouse Vestibule + interior ceiling slab
   timberDarkGeos.push(boxGeo(3.72, 0.1, 4.8, 42.0, baseY + 3.24, 12.0));
   const vestRoof = createCurvedXieshanRoof({
@@ -1675,7 +1730,7 @@ export function buildV80MeditationCompound(
   commit(bluestonePathGeos, materials.base.bluestone, "m28-forest-bluestone-paths", true);
   commit(interiorFloorGeos, materials.base.interiorFloor, "m28-interior-floors", true);
   commit(brickGeos, materials.base.brickBase, "m28-brick-bases");
-  commit(wallGeos, materials.base.plasterOchre, "m28-ochre-walls");
+  commit(wallGeos, materials.courtyardWallPlaster, "m28-ash-white-walls");
   commit(timberCrimsonGeos, materials.base.timberCrimson, "m28-crimson-columns");
   commit(timberDarkGeos, materials.base.timberDark, "m28-dark-timber");
   commit(tileGeos, materials.base.roofTileGrey, "m28-roof-tiles");

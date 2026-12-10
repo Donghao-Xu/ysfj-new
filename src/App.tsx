@@ -132,7 +132,7 @@ export function App() {
                 <Suspense
                   fallback={
                     <div className="flex min-h-screen items-center justify-center bg-[#12100d] text-xs text-[#d5b372]">
-                      正在加载云上梵境 V8.1.1 全寺三维空间…
+                      正在加载云上梵境 V8.1.2 全寺三维空间…
                     </div>
                   }
                 >
@@ -146,7 +146,7 @@ export function App() {
                 <Suspense
                   fallback={
                     <div className="flex min-h-screen items-center justify-center bg-[#12100d] text-xs text-[#d5b372]">
-                      正在加载云上梵境 V8.1.1 全寺三维空间…
+                      正在加载云上梵境 V8.1.2 全寺三维空间…
                     </div>
                   }
                 >

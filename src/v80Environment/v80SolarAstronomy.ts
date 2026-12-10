@@ -43,6 +43,7 @@ export type V80AtmosphereVisualParams = {
   hemiIntensity: number;
   cloudTintHex: number;
   exposure: number;
+  envIntensity: number;
   wetnessFactor: number; // 0..1
   snowCoverFactor: number; // 0..1
   lanternGlowIntensity: number; // 0..1
@@ -277,6 +278,7 @@ export function computeAtmosphereVisualParams(
   let hemiGround = 0x5c5446;
   let hemiIntensity = 0.92;
   let cloudTintHex = 0xf6f8fb;
+  let envIntensity = 0.88;
 
   if (tw > 0.02) {
     const twZenith = isMorning ? 0x486289 : 0x354368;
@@ -295,28 +297,30 @@ export function computeAtmosphereVisualParams(
     hemiSky = lerpHex(hemiSky, isMorning ? 0xedd5c4 : 0xd9b0a6, twMix);
     hemiIntensity = lerp(hemiIntensity, 0.78, twMix);
     cloudTintHex = lerpHex(cloudTintHex, isMorning ? 0xffe4c7 : 0xffc7a8, twMix);
+    envIntensity = lerp(envIntensity, 0.72, twMix);
   }
 
   if (nf > 0.01) {
-    zenith = lerpHex(zenith, 0x0b1322, nf);
-    midSky = lerpHex(midSky, 0x162238, nf);
-    horizon = lerpHex(horizon, 0x26344a, nf);
-    ground = lerpHex(ground, 0x1a1e26, nf);
-    sunGlow = lerpHex(sunGlow, 0x8eaad4, nf);
-    fogHex = lerpHex(fogHex, 0x182334, nf);
-    sunColorHex = lerpHex(sunColorHex, 0xa8c2e8, nf);
-    sunIntensity = lerp(sunIntensity, 0.14, nf);
-    hemiSky = lerpHex(hemiSky, 0x445d84, nf);
-    hemiGround = lerpHex(hemiGround, 0x1d1c22, nf);
-    hemiIntensity = lerp(hemiIntensity, 0.42, nf);
-    cloudTintHex = lerpHex(cloudTintHex, 0x3f4e68, nf);
+    zenith = lerpHex(zenith, 0x040710, nf);
+    midSky = lerpHex(midSky, 0x080f1d, nf);
+    horizon = lerpHex(horizon, 0x111a2b, nf);
+    ground = lerpHex(ground, 0x070a10, nf);
+    sunGlow = lerpHex(sunGlow, 0x3b537a, nf);
+    fogHex = lerpHex(fogHex, 0x0a101b, nf);
+    sunColorHex = lerpHex(sunColorHex, 0x627da8, nf);
+    sunIntensity = lerp(sunIntensity, 0.0, nf);
+    hemiSky = lerpHex(hemiSky, 0x1e2c45, nf);
+    hemiGround = lerpHex(hemiGround, 0x090b10, nf);
+    hemiIntensity = lerp(hemiIntensity, 0.16, nf);
+    cloudTintHex = lerpHex(cloudTintHex, 0x1d283b, nf);
+    envIntensity = lerp(envIntensity, 0.08, nf);
   }
 
   // Seasonal color subtleties
   if (solar.season === "autumn") {
-    sunGlow = lerpHex(sunGlow, 0xffe0aa, 0.2);
+    sunGlow = lerpHex(sunGlow, 0xffe0aa, 0.2 * (1 - nf));
   } else if (solar.season === "winter") {
-    hemiSky = lerpHex(hemiSky, 0xcce0f5, 0.25);
+    hemiSky = lerpHex(hemiSky, nf > 0.5 ? 0x1c2c44 : 0xcce0f5, 0.25);
   }
 
   // Weather modulation
@@ -327,63 +331,72 @@ export function computeAtmosphereVisualParams(
   let snowCoverFactor = solar.season === "winter" ? 0.18 : 0;
 
   if (weather === "cloudy") {
-    zenith = lerpHex(zenith, 0x6c8094, 0.3);
-    horizon = lerpHex(horizon, 0xc8cfd3, 0.25);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x080e1a : 0x6c8094, 0.3);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x152032 : 0xc8cfd3, 0.25);
     sunIntensity *= 0.84;
     fogDensity += 0.0005;
   } else if (weather === "windy") {
-    zenith = lerpHex(zenith, nf > 0.5 ? 0x101c2d : 0x3b6796, 0.28);
-    horizon = lerpHex(horizon, nf > 0.5 ? 0x263850 : 0xe4eaed, 0.25);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x070d18 : 0x3b6796, 0.28);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x162236 : 0xe4eaed, 0.25);
     sunIntensity *= 0.94;
     fogDensity += 0.0004;
-    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x4b5c78 : 0xf8fafc, 0.3);
+    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x222f46 : 0xf8fafc, 0.3);
   } else if (weather === "overcast") {
-    zenith = lerpHex(zenith, nf > 0.5 ? 0x1b222e : 0x76808a, 0.7);
-    midSky = lerpHex(midSky, nf > 0.5 ? 0x232b38 : 0x9aa3ab, 0.72);
-    horizon = lerpHex(horizon, nf > 0.5 ? 0x2d3644 : 0xb8bfc4, 0.7);
-    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x242c38 : 0xadb5bc, 0.7);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x0b101a : 0x76808a, 0.7);
+    midSky = lerpHex(midSky, nf > 0.5 ? 0x0e1420 : 0x9aa3ab, 0.72);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x131b2b : 0xb8bfc4, 0.7);
+    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x0e1420 : 0xadb5bc, 0.7);
     sunIntensity *= 0.42;
-    hemiIntensity *= 0.86;
+    hemiIntensity *= nf > 0.5 ? 0.78 : 0.86;
     fogDensity += 0.0018;
-    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x353f4d : 0xc0c7cd, 0.65);
+    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x1a2230 : 0xc0c7cd, 0.65);
   } else if (rainAmt > 0) {
     const stormDark = 0.55 + rainAmt * 0.35;
-    zenith = lerpHex(zenith, nf > 0.5 ? 0x0e141f : 0x45515e, stormDark);
-    midSky = lerpHex(midSky, nf > 0.5 ? 0x182130 : 0x6a7682, stormDark);
-    horizon = lerpHex(horizon, nf > 0.5 ? 0x222c3b : 0x8f9aa3, stormDark);
-    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x1b2432 : 0x848f99, stormDark);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x070b14 : 0x45515e, stormDark);
+    midSky = lerpHex(midSky, nf > 0.5 ? 0x0b111e : 0x6a7682, stormDark);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x101828 : 0x8f9aa3, stormDark);
+    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x0c1320 : 0x848f99, stormDark);
     sunIntensity *= Math.max(0.14, 0.48 - rainAmt * 0.32);
-    hemiIntensity *= 0.78;
+    hemiIntensity *= nf > 0.5 ? 0.68 : 0.78;
     fogDensity += 0.0022 + rainAmt * 0.0034;
     wetnessFactor = 0.45 + rainAmt * 0.55;
-    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x2e3746 : 0x8a95a0, stormDark);
+    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x151d2b : 0x8a95a0, stormDark);
   } else if (weather === "post-rain-clear") {
-    zenith = lerpHex(zenith, 0x3a6e9e, 0.35);
-    horizon = lerpHex(horizon, 0xdfe8e6, 0.3);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x050a14 : 0x3a6e9e, 0.35);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x132036 : 0xdfe8e6, 0.3);
     wetnessFactor = 0.68;
     fogDensity = 0.0021;
   } else if (snowAmt > 0) {
-    zenith = lerpHex(zenith, nf > 0.5 ? 0x1d2534 : 0x8c9aa8, 0.72);
-    midSky = lerpHex(midSky, nf > 0.5 ? 0x283244 : 0xb4bfc9, 0.72);
-    horizon = lerpHex(horizon, nf > 0.5 ? 0x333e52 : 0xd5dde3, 0.75);
-    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x2a3345 : 0xcbd4dc, 0.76);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x0f1522 : 0x8c9aa8, 0.72);
+    midSky = lerpHex(midSky, nf > 0.5 ? 0x151d2d : 0xb4bfc9, 0.72);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x1b2436 : 0xd5dde3, 0.75);
+    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x141b29 : 0xcbd4dc, 0.76);
     sunIntensity *= Math.max(0.22, 0.56 - snowAmt * 0.28);
-    hemiIntensity = lerp(hemiIntensity, nf > 0.5 ? 0.5 : 0.96, 0.5);
+    hemiIntensity = lerp(hemiIntensity, nf > 0.5 ? 0.24 : 0.96, 0.5);
     fogDensity += 0.0025 + snowAmt * 0.0042;
     snowCoverFactor = Math.max(snowCoverFactor, 0.38 + snowAmt * 0.62);
-    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x434f64 : 0xe4ebf2, 0.68);
+    cloudTintHex = lerpHex(cloudTintHex, nf > 0.5 ? 0x202b3d : 0xe4ebf2, 0.68);
   } else if (weather === "fog") {
-    zenith = lerpHex(zenith, nf > 0.5 ? 0x1b2330 : 0x9aa6b0, 0.78);
-    midSky = lerpHex(midSky, nf > 0.5 ? 0x242e3e : 0xbac4cb, 0.85);
-    horizon = lerpHex(horizon, nf > 0.5 ? 0x2c384a : 0xd2dadf, 0.9);
-    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x273242 : 0xc7d0d6, 0.92);
+    zenith = lerpHex(zenith, nf > 0.5 ? 0x0c121d : 0x9aa6b0, 0.78);
+    midSky = lerpHex(midSky, nf > 0.5 ? 0x121926 : 0xbac4cb, 0.85);
+    horizon = lerpHex(horizon, nf > 0.5 ? 0x17202f : 0xd2dadf, 0.9);
+    fogHex = lerpHex(fogHex, nf > 0.5 ? 0x141c2a : 0xc7d0d6, 0.92);
     sunIntensity *= 0.35;
     fogDensity = 0.0145;
   }
 
-  const moonIntensity = nf > 0.15 ? nf * (weather === "clear" || weather === "cloudy" || weather === "post-rain-clear" ? 0.55 : 0.25) : 0;
+  const moonIntensity =
+    nf > 0.12
+      ? nf *
+        (weather === "clear" ||
+        weather === "cloudy" ||
+        weather === "windy" ||
+        weather === "post-rain-clear"
+          ? 0.62
+          : 0.18)
+      : 0;
   const lanternGlowIntensity = clamp01(nf * 1.15 + tw * 0.55 + (rainAmt > 0.5 ? 0.35 : 0));
-  const exposure = lerp(0.98, 0.84, nf);
+  const exposure = lerp(0.98, 0.66, nf);
 
   return {
     zenithHex: zenith,
@@ -402,6 +415,7 @@ export function computeAtmosphereVisualParams(
     hemiIntensity,
     cloudTintHex,
     exposure,
+    envIntensity,
     wetnessFactor,
     snowCoverFactor,
     lanternGlowIntensity,

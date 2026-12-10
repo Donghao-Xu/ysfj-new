@@ -566,6 +566,9 @@ export function buildAllTreeLodGeometries(): {
   courtyardGinkgo: V74TreeLodTierGeos;
   bambooClump: V74TreeLodTierGeos;
   understoryShrub: V74TreeLodTierGeos;
+  millenniaGinkgo: V74TreeLodTierGeos;
+  millenniaPine: V74TreeLodTierGeos;
+  millenniaCypress: V74TreeLodTierGeos;
 } {
   // 1. Towering Ancient Mountain Pine (18.6m base height, deep slope-anchored root flare)
   const mountainPine = (() => {

@@ -569,56 +569,179 @@ export function buildV74TerrainAndNature(
     }
   }
 
-  // 3. Perimeter Monastery Enclosure Walls
+  // 3. Perimeter Monastery Enclosure Walls (Granite plinth + grey-brick dado + ash-white lime plaster + pitched dark-grey tile coping + crimson gate frames)
+  const applyWallPlanarUV = (g: THREE.BufferGeometry, tileM = 1.8) => {
+    const nonIdx = g.index ? g.toNonIndexed() : g;
+    if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+    const pos = nonIdx.attributes.position as THREE.BufferAttribute;
+    const norm = nonIdx.attributes.normal as THREE.BufferAttribute;
+    const uv = new Float32Array(pos.count * 2);
+    const inv = 1 / tileM;
+    for (let k = 0; k < pos.count; k++) {
+      const ax = Math.abs(norm.getX(k));
+      const ay = Math.abs(norm.getY(k));
+      const az = Math.abs(norm.getZ(k));
+      if (ay >= ax && ay >= az) {
+        uv[k * 2] = pos.getX(k) * inv;
+        uv[k * 2 + 1] = pos.getZ(k) * inv;
+      } else if (ax >= ay && ax >= az) {
+        uv[k * 2] = pos.getZ(k) * inv;
+        uv[k * 2 + 1] = pos.getY(k) * inv;
+      } else {
+        uv[k * 2] = pos.getX(k) * inv;
+        uv[k * 2 + 1] = pos.getY(k) * inv;
+      }
+    }
+    nonIdx.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    nonIdx.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uv), 2));
+    return nonIdx;
+  };
+
+  const makePitchedCopingSlope = (
+    cx: number,
+    baseY: number,
+    cz: number,
+    length: number,
+    halfSpan: number,
+    rise: number,
+    alongX: boolean,
+  ): THREE.BufferGeometry[] => {
+    const pitchAngle = Math.atan2(rise, halfSpan);
+    const slopeLen = Math.hypot(halfSpan, rise) + 0.04;
+    const geos: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1] as const) {
+      const g = alongX
+        ? new THREE.BoxGeometry(length, 0.08, slopeLen)
+        : new THREE.BoxGeometry(slopeLen, 0.08, length);
+      if (alongX) {
+        g.rotateX(-side * pitchAngle);
+        g.translate(cx, baseY + rise * 0.5, cz + side * (halfSpan * 0.5));
+      } else {
+        g.rotateZ(side * pitchAngle);
+        g.translate(cx + side * (halfSpan * 0.5), baseY + rise * 0.5, cz);
+      }
+      geos.push(applyWallPlanarUV(g, 1.2));
+    }
+    return geos;
+  };
+
   const wallSegments: Array<{
     x: number;
-    y: number;
     z: number;
     w: number;
     h: number;
     d: number;
     name: string;
   }> = [
-    { name: "monastery-wall-south-west", x: -23.59, y: 1.35, z: 46.0, w: 25.98, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-south-east", x: 23.4, y: 1.35, z: 46.0, w: 25.6, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-west-lower", x: -36.8, y: 1.35, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
+    { name: "monastery-wall-south-west", x: -23.59, z: 46.0, w: 25.98, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-east", x: 23.4, z: 46.0, w: 25.6, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-west-lower", x: -36.8, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
     // Split east enclosure wall cleanly at Z in [10.4, 13.6] (3.2m East Zen Gate to #28 静修院)
-    { name: "monastery-wall-east-lower-south", x: 36.2, y: 1.35, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
-    { name: "monastery-wall-east-lower-north", x: 36.2, y: 1.35, z: -11.4, w: 0.44, h: 2.7, d: 43.6 },
+    { name: "monastery-wall-east-lower-south", x: 36.2, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
+    { name: "monastery-wall-east-lower-north", x: 36.2, z: -11.4, w: 0.44, h: 2.7, d: 43.6 },
   ];
+  const wallPlinthGeos: THREE.BufferGeometry[] = [];
+  const wallBrickGeos: THREE.BufferGeometry[] = [];
   const wallBodyGeos: THREE.BufferGeometry[] = [];
   const wallCapGeos: THREE.BufferGeometry[] = [];
+  const wallRidgeGeos: THREE.BufferGeometry[] = [];
+  const wallCrimsonGeos: THREE.BufferGeometry[] = [];
+
   for (const wSeg of wallSegments) {
-    const body = new THREE.BoxGeometry(wSeg.w, wSeg.h, wSeg.d);
-    body.translate(wSeg.x, wSeg.y, wSeg.z);
-    wallBodyGeos.push(body.toNonIndexed());
-    body.dispose();
+    const alongX = wSeg.w >= wSeg.d;
+    const plinthH = 0.22;
+    const dadoH = 0.58;
+    const plasterH = wSeg.h - plinthH - dadoH;
 
-    const isSouthWall = wSeg.name.startsWith("monastery-wall-south");
-    const capW = isSouthWall ? wSeg.w : wSeg.w + 0.18;
-    const capD = isSouthWall ? wSeg.d + 0.24 : wSeg.d + 0.18;
-    const cap = new THREE.BoxGeometry(capW, 0.22, capD);
-    cap.translate(wSeg.x, wSeg.y + wSeg.h * 0.5 + 0.11, wSeg.z);
-    wallCapGeos.push(cap.toNonIndexed());
-    cap.dispose();
+    wallPlinthGeos.push(
+      applyWallPlanarUV(
+        new THREE.BoxGeometry(wSeg.w + 0.08, plinthH, wSeg.d + 0.08).translate(
+          wSeg.x,
+          plinthH * 0.5,
+          wSeg.z,
+        ),
+        1.6,
+      ),
+    );
+    wallBrickGeos.push(
+      applyWallPlanarUV(
+        new THREE.BoxGeometry(wSeg.w + 0.02, dadoH, wSeg.d + 0.02).translate(
+          wSeg.x,
+          plinthH + dadoH * 0.5,
+          wSeg.z,
+        ),
+        1.4,
+      ),
+    );
+    wallBodyGeos.push(
+      applyWallPlanarUV(
+        new THREE.BoxGeometry(wSeg.w, plasterH, wSeg.d).translate(
+          wSeg.x,
+          plinthH + dadoH + plasterH * 0.5,
+          wSeg.z,
+        ),
+        2.2,
+      ),
+    );
+
+    const wallLength = alongX ? wSeg.w : wSeg.d;
+    const wallThick = alongX ? wSeg.d : wSeg.w;
+    const copingHalfSpan = wallThick * 0.5 + 0.16;
+    const copingRise = 0.21;
+    wallCapGeos.push(
+      ...makePitchedCopingSlope(wSeg.x, wSeg.h, wSeg.z, wallLength + 0.12, copingHalfSpan, copingRise, alongX),
+    );
+    wallRidgeGeos.push(
+      applyWallPlanarUV(
+        new THREE.BoxGeometry(
+          alongX ? wallLength + 0.14 : 0.13,
+          0.11,
+          alongX ? 0.13 : wallLength + 0.14,
+        ).translate(wSeg.x, wSeg.h + copingRise + 0.03, wSeg.z),
+        1.2,
+      ),
+    );
   }
-  const mergedWallBody = mergeGeometries(wallBodyGeos, false);
-  const mergedWallCap = mergeGeometries(wallCapGeos, false);
-  for (const g of wallBodyGeos) g.dispose();
-  for (const g of wallCapGeos) g.dispose();
-  disposables.push(mergedWallBody, mergedWallCap);
 
-  const wallBodyMesh = new THREE.Mesh(mergedWallBody, materials.base.plasterOchre);
-  wallBodyMesh.name = "v74-monastery-enclosure-walls";
-  wallBodyMesh.castShadow = castShadow;
-  wallBodyMesh.receiveShadow = true;
-  group.add(wallBodyMesh);
+  // Crimson timber frames & pilasters flanking South Gate (#01 sides) & East Zen Gate (Z in [10.4, 13.6])
+  for (const sx of [-11.86, 11.86] as const) {
+    wallCrimsonGeos.push(
+      applyWallPlanarUV(new THREE.BoxGeometry(0.24, 2.74, 0.5).translate(sx, 1.37, 46.0), 1.4),
+    );
+  }
+  for (const gz of [10.32, 13.68] as const) {
+    wallCrimsonGeos.push(
+      applyWallPlanarUV(new THREE.BoxGeometry(0.52, 2.72, 0.22).translate(36.2, 1.36, gz), 1.4),
+    );
+  }
+  wallCrimsonGeos.push(
+    applyWallPlanarUV(new THREE.BoxGeometry(0.54, 0.24, 3.64).translate(36.2, 2.62, 12.0), 1.4),
+  );
+  wallCapGeos.push(
+    ...makePitchedCopingSlope(36.2, 2.74, 12.0, 3.84, 0.42, 0.22, false),
+  );
+  wallRidgeGeos.push(
+    applyWallPlanarUV(new THREE.BoxGeometry(0.14, 0.11, 3.86).translate(36.2, 2.99, 12.0), 1.2),
+  );
 
-  const wallCapMesh = new THREE.Mesh(mergedWallCap, materials.base.roofTileGrey);
-  wallCapMesh.name = "v74-monastery-enclosure-wall-caps";
-  wallCapMesh.castShadow = castShadow;
-  wallCapMesh.receiveShadow = true;
-  group.add(wallCapMesh);
+  const commitWallPart = (geos: THREE.BufferGeometry[], mat: THREE.Material, name: string) => {
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) return;
+    disposables.push(merged);
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = name;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+
+  commitWallPart(wallPlinthGeos, materials.base.granite, "v74-monastery-enclosure-wall-plinths");
+  commitWallPart(wallBrickGeos, materials.base.brickBase, "v74-monastery-enclosure-wall-bricks");
+  commitWallPart(wallBodyGeos, materials.courtyardWallPlaster, "v74-monastery-enclosure-walls");
+  commitWallPart(wallCapGeos, materials.base.roofTileGrey, "v74-monastery-enclosure-wall-caps");
+  commitWallPart(wallRidgeGeos, materials.base.ridgeTrim, "v74-monastery-enclosure-wall-ridges");
+  commitWallPart(wallCrimsonGeos, materials.base.timberCrimson, "v74-monastery-enclosure-gate-frames");
 
   // 4. Northeast Lotus Pond (POND-LOTUS-01 at [21.5, -0.35, -29.5]) with rich lotus pads, blossoms & coping
   const pondGroup = new THREE.Group();

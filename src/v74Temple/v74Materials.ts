@@ -26,6 +26,7 @@ export type V74MaterialPool = {
   bronzeBell: THREE.MeshStandardMaterial;
   lacquerDrum: THREE.MeshStandardMaterial;
   earthTrail: THREE.MeshStandardMaterial;
+  courtyardWallPlaster: THREE.MeshStandardMaterial;
   plaqueByText: Map<string, THREE.MeshStandardMaterial>;
   getPlaqueMaterial: (title: string) => THREE.MeshStandardMaterial;
   makeBuildingMaterialView: (plaqueTitle: string) => AiTempleMaterialPool;
@@ -442,6 +443,92 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   });
   earthTrail.envMapIntensity = 0.65;
 
+  // Weathered traditional Chinese mineral ash-white lime plaster for perimeter & #28 courtyard walls
+  const wallSize = 256;
+  const wallHeights = new Float32Array(wallSize * wallSize);
+  const wColorCanvas = document.createElement("canvas");
+  const wNormalCanvas = document.createElement("canvas");
+  const wRoughCanvas = document.createElement("canvas");
+  wColorCanvas.width = wNormalCanvas.width = wRoughCanvas.width = wallSize;
+  wColorCanvas.height = wNormalCanvas.height = wRoughCanvas.height = wallSize;
+  const wcCtx = wColorCanvas.getContext("2d")!;
+  const wnCtx = wNormalCanvas.getContext("2d")!;
+  const wrCtx = wRoughCanvas.getContext("2d")!;
+  const wcImg = wcCtx.createImageData(wallSize, wallSize);
+  const wnImg = wnCtx.createImageData(wallSize, wallSize);
+  const wrImg = wrCtx.createImageData(wallSize, wallSize);
+
+  for (let y = 0; y < wallSize; y++) {
+    const v = y / wallSize;
+    for (let x = 0; x < wallSize; x++) {
+      const u = x / wallSize;
+      const idx = y * wallSize + x;
+      const macro = valueNoise2D(u, v, 5, 211) * 0.52;
+      const mid = valueNoise2D(u, v, 15, 223) * 0.3;
+      const fine = valueNoise2D(u, v, 42, 239) * 0.18;
+      const trowel = (hash2D(x, y, 251) - 0.5) * 0.08;
+      const hVal = macro + mid + fine + trowel;
+      wallHeights[idx] = hVal;
+
+      const dampBand = Math.max(0, 1 - v * 2.4) * 0.05;
+      const shade = 0.91 + (hVal - 0.5) * 0.16 - dampBand;
+      const p = idx * 4;
+      wcImg.data[p] = Math.max(0, Math.min(255, Math.round(224 * shade)));
+      wcImg.data[p + 1] = Math.max(0, Math.min(255, Math.round(220 * shade)));
+      wcImg.data[p + 2] = Math.max(0, Math.min(255, Math.round(211 * shade)));
+      wcImg.data[p + 3] = 255;
+
+      const rByte = Math.max(165, Math.min(248, Math.round((0.86 + (0.5 - fine) * 0.14) * 255)));
+      wrImg.data[p] = rByte;
+      wrImg.data[p + 1] = rByte;
+      wrImg.data[p + 2] = rByte;
+      wrImg.data[p + 3] = 255;
+    }
+  }
+  for (let y = 0; y < wallSize; y++) {
+    const ym = (y - 1 + wallSize) % wallSize;
+    const yp = (y + 1) % wallSize;
+    for (let x = 0; x < wallSize; x++) {
+      const xm = (x - 1 + wallSize) % wallSize;
+      const xp = (x + 1) % wallSize;
+      const dX = (wallHeights[y * wallSize + xp] - wallHeights[y * wallSize + xm]) * 1.15;
+      const dY = (wallHeights[yp * wallSize + x] - wallHeights[ym * wallSize + x]) * 1.15;
+      const inv = 1 / Math.hypot(dX, dY, 1);
+      const p = (y * wallSize + x) * 4;
+      wnImg.data[p] = Math.round(((-dX * inv) * 0.5 + 0.5) * 255);
+      wnImg.data[p + 1] = Math.round(((-dY * inv) * 0.5 + 0.5) * 255);
+      wnImg.data[p + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      wnImg.data[p + 3] = 255;
+    }
+  }
+  wcCtx.putImageData(wcImg, 0, 0);
+  wnCtx.putImageData(wnImg, 0, 0);
+  wrCtx.putImageData(wrImg, 0, 0);
+  const wrapWallTex = (canvas: HTMLCanvasElement, isColor: boolean) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, maxAnisotropy);
+    tex.needsUpdate = true;
+    ownedTextures.push(tex);
+    return tex;
+  };
+  const courtyardWallPlaster = new THREE.MeshStandardMaterial({
+    name: "v74_mat_courtyard_wall_plaster",
+    color: 0xffffff,
+    map: wrapWallTex(wColorCanvas, true),
+    normalMap: wrapWallTex(wNormalCanvas, false),
+    normalScale: new THREE.Vector2(0.36, 0.36),
+    roughnessMap: wrapWallTex(wRoughCanvas, false),
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  courtyardWallPlaster.envMapIntensity = 0.62;
+
   // Directional world-normal snow accumulation on OUTDOOR surfaces only (indoors/altars/statues/plaques/water excluded)
   injectV74SnowOnBeforeCompile(base.bluestone, { tag: "bluestone", checkShelter: true, maxCover: 0.9 });
   injectV74SnowOnBeforeCompile(base.walkwayStone, { tag: "walkway", checkShelter: true, maxCover: 0.9 });
@@ -458,6 +545,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
   injectV74SnowOnBeforeCompile(mountainRock, { tag: "mtnrock", normalMin: 0.28, normalMax: 0.8, maxCover: 0.94 });
   injectV74SnowOnBeforeCompile(mountainForestGround, { tag: "mtnground", normalMin: 0.28, normalMax: 0.82, maxCover: 0.95 });
   injectV74SnowOnBeforeCompile(earthTrail, { tag: "earthtrail", maxCover: 0.9 });
+  injectV74SnowOnBeforeCompile(courtyardWallPlaster, { tag: "courtyard-wall-plaster", normalMin: 0.3, normalMax: 0.85, maxCover: 0.72 });
 
   ownedMaterials.push(
     mountainRock,
@@ -469,6 +557,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
     bronzeBell,
     lacquerDrum,
     earthTrail,
+    courtyardWallPlaster,
   );
 
   const getPlaqueMaterial = (title: string): THREE.MeshStandardMaterial => {
@@ -515,6 +604,7 @@ export function createV74MaterialPool(maxAnisotropy = 8): V74MaterialPool {
     bronzeBell,
     lacquerDrum,
     earthTrail,
+    courtyardWallPlaster,
     plaqueByText,
     getPlaqueMaterial,
     makeBuildingMaterialView,

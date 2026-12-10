@@ -673,7 +673,7 @@ export function buildV74CollisionConfig(): SpatialSceneCollisionConfig {
   return {
     isTestProxyConfig: false,
     proxyNotice:
-      "云上梵境 V8.1.1 全寺真实三维碰撞代理与地面射线检测配置（含扩建大山门、#28 静修院闭环幽径、SL-04、148 级通天云径及沿途参天古木树干）。",
+      "云上梵境 V8.1.2 全寺真实三维碰撞代理与地面射线检测配置（含扩建大山门、#28 静修院闭环幽径、SL-04、148 级通天云径及沿途参天古木树干）。",
     walker: {
       shape: V74_WALKER_SPEC.shape,
       radius: V74_WALKER_SPEC.radius,

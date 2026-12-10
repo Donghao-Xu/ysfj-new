@@ -6,12 +6,20 @@ import {
   findV74BuildingById,
   type V74BuildingId,
 } from "@/v74Temple/v74BaselineData";
-import { buildV74AllBuildings } from "@/v74Temple/v74BuildingBuilder";
+import {
+  buildV74AllBuildings,
+  V74_COURTYARD_LANTERN_POSITIONS,
+  type V74WorldLightAnchor,
+} from "@/v74Temple/v74BuildingBuilder";
 import {
   createV74MaterialPool,
   type V74MaterialPool,
 } from "@/v74Temple/v74Materials";
-import { buildV74RoadNetwork } from "@/v74Temple/v74RoadBuilder";
+import {
+  buildV74RoadNetwork,
+  V74_MOUNTAIN_LANTERN_POSITIONS,
+} from "@/v74Temple/v74RoadBuilder";
+import { buildV74SnowCover } from "@/v74Temple/v74SnowBuilder";
 import { buildV74TerrainAndNature } from "@/v74Temple/v74TerrainBuilder";
 import { V74_WIND_UNIFORMS } from "@/v74Temple/v74TreePrototypes";
 import { V74_SNOW_UNIFORMS } from "@/v74Temple/v74SnowShader";
@@ -23,6 +31,7 @@ import {
   getWeatherWindStrength,
   isSnowWeather,
   type V80EnvironmentState,
+  type V80SeasonKind,
 } from "@/v80Environment/v80EnvironmentTypes";
 import {
   computeAtmosphereVisualParams,
@@ -138,13 +147,24 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     modalAction: "prayer-wall",
   },
   {
-    id: "v74-library-sutra",
-    title: "重楼藏经阁 · 阅经礼卷",
+    id: "v74-library-sutra-west",
+    title: "藏经阁西经橱 · 阅经礼卷",
     actionLabel: "开启藏经阅览",
     buildingId: "#20",
-    pos: [0.0, 1.64, -48.0],
-    radius: 6.5,
-    feedbackText: "登北上院藏经高阁，红木经橱陈列汉传佛典，敬请展卷静阅。",
+    pos: [-4.4, 1.67, -46.5],
+    radius: 2.5,
+    feedbackText: "步至藏经阁西侧红木经橱前，汉传典籍陈列案中，敬请展卷静阅。",
+    tone: "chime",
+    modalAction: "sutra-library",
+  },
+  {
+    id: "v74-library-sutra-east",
+    title: "藏经阁东经橱 · 阅经礼卷",
+    actionLabel: "开启藏经阅览",
+    buildingId: "#20",
+    pos: [4.4, 1.67, -46.5],
+    radius: 2.5,
+    feedbackText: "步至藏经阁东侧红木经橱前，汉传典籍陈列案中，敬请展卷静阅。",
     tone: "chime",
     modalAction: "sutra-library",
   },
@@ -275,17 +295,20 @@ export type BuiltV74TempleScene = {
     feetY: number,
     z: number,
     action: V80OfferingAction,
+    deferVisual?: boolean,
   ) => { handled: boolean; message: string; station: V80NearbyOfferingStation | null };
+  revealOfferingVisual: (hallId: string, action: V80OfferingAction) => void;
   refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => void;
   isPointUnderRoof: (x: number, z: number) => boolean;
   getLastSolarSnapshot: () => V80SolarSnapshot;
   getLastVisualParams: () => V80AtmosphereVisualParams;
   consumeLightningEvent: () => V80LightningStrikeEvent | null;
+  warmUpScene: (renderer: THREE.WebGLRenderer, camera: THREE.Camera) => void;
   updateFrame: (
     elapsedSec: number,
     camera: THREE.Camera,
     lodEnabled: boolean,
-  ) => void;
+  ) => { treeLodRebuilt: boolean };
   dispose: () => void;
 };
 
@@ -401,12 +424,14 @@ export function buildV74TempleScene({
   const terrain = buildV74TerrainAndNature(materials, castShadow);
   const buildings = buildV74AllBuildings(materials, castShadow);
   const roads = buildV74RoadNetwork(materials, castShadow);
+  const snowCover = buildV74SnowCover(castShadow);
   const weatherFX = new V80WeatherFXManager(isMobileProfile);
   const offeringSystem = new V80OfferingSystem(materials, castShadow);
 
   scene.add(terrain.group);
   scene.add(buildings.group);
   scene.add(roads.group);
+  scene.add(snowCover.group);
   scene.add(weatherFX.group);
   scene.add(offeringSystem.group);
 
@@ -494,10 +519,30 @@ export function buildV74TempleScene({
     ...roads.walkableRoadMeshes,
   ];
 
-  // Pooled dynamic interior/summit point-light rig (replaces 20 static PointLights with <=2 nearest active lights)
+  // Pooled dynamic interior/summit/lantern point-light rig (4 nearest lights within 52m)
+  const allLightAnchors: V74WorldLightAnchor[] = [
+    ...buildings.lightAnchors,
+    ...V74_COURTYARD_LANTERN_POSITIONS.map(([lx, ly, lz]) => ({
+      pos: [lx, ly + 1.5, lz] as [number, number, number],
+      color: 0xffbf6e,
+      intensity: 2.25,
+      distance: 15,
+      decay: 1.45,
+    })),
+    ...V74_MOUNTAIN_LANTERN_POSITIONS.map(([lx, ly, lz]) => ({
+      pos: [lx, ly + 1.5, lz] as [number, number, number],
+      color: 0xffbf6e,
+      intensity: 2.25,
+      distance: 15,
+      decay: 1.45,
+    })),
+  ];
+
   const pooledLights = [
-    new THREE.PointLight(0xffdfb4, 0, 14, 1.4),
-    new THREE.PointLight(0xffdfb4, 0, 14, 1.4),
+    new THREE.PointLight(0xffdfb4, 0, 18, 1.35),
+    new THREE.PointLight(0xffdfb4, 0, 18, 1.35),
+    new THREE.PointLight(0xffdfb4, 0, 18, 1.35),
+    new THREE.PointLight(0xffdfb4, 0, 18, 1.35),
   ];
   for (const pl of pooledLights) {
     pl.visible = false;
@@ -526,26 +571,47 @@ export function buildV74TempleScene({
   const workColor = new THREE.Color();
 
   const surfaceBaselines = [
-    { mat: materials.base.bluestone, baseColor: materials.base.bluestone.color.clone(), baseRough: materials.base.bluestone.roughness, baseEnv: materials.base.bluestone.envMapIntensity ?? 0.7, snowMul: 0.32, wetDarken: 0.28 },
-    { mat: materials.base.walkwayStone, baseColor: materials.base.walkwayStone.color.clone(), baseRough: materials.base.walkwayStone.roughness, baseEnv: materials.base.walkwayStone.envMapIntensity ?? 0.7, snowMul: 0.38, wetDarken: 0.28 },
-    { mat: materials.base.granite, baseColor: materials.base.granite.color.clone(), baseRough: materials.base.granite.roughness, baseEnv: materials.base.granite.envMapIntensity ?? 0.75, snowMul: 0.35, wetDarken: 0.25 },
-    { mat: materials.base.roofTileGrey, baseColor: materials.base.roofTileGrey.color.clone(), baseRough: materials.base.roofTileGrey.roughness, baseEnv: materials.base.roofTileGrey.envMapIntensity ?? 0.75, snowMul: 0.52, wetDarken: 0.26 },
-    { mat: materials.base.outerGround, baseColor: materials.base.outerGround.color.clone(), baseRough: materials.base.outerGround.roughness, baseEnv: materials.base.outerGround.envMapIntensity ?? 0.6, snowMul: 0.62, wetDarken: 0.24 },
-    { mat: materials.stairTread, baseColor: materials.stairTread.color.clone(), baseRough: materials.stairTread.roughness, baseEnv: materials.stairTread.envMapIntensity ?? 0.72, snowMul: 0.35, wetDarken: 0.28 },
-    { mat: materials.stairRiser, baseColor: materials.stairRiser.color.clone(), baseRough: materials.stairRiser.roughness, baseEnv: materials.stairRiser.envMapIntensity ?? 0.68, snowMul: 0.22, wetDarken: 0.22 },
-    { mat: materials.stairCheek, baseColor: materials.stairCheek.color.clone(), baseRough: materials.stairCheek.roughness, baseEnv: materials.stairCheek.envMapIntensity ?? 0.76, snowMul: 0.32, wetDarken: 0.24 },
-    { mat: materials.stoneParapet, baseColor: materials.stoneParapet.color.clone(), baseRough: materials.stoneParapet.roughness, baseEnv: materials.stoneParapet.envMapIntensity ?? 0.75, snowMul: 0.34, wetDarken: 0.22 },
-    { mat: materials.mountainForestGround, baseColor: materials.mountainForestGround.color.clone(), baseRough: materials.mountainForestGround.roughness, baseEnv: materials.mountainForestGround.envMapIntensity ?? 0.55, snowMul: 0.68, wetDarken: 0.22 },
-    { mat: materials.mountainRock, baseColor: materials.mountainRock.color.clone(), baseRough: materials.mountainRock.roughness, baseEnv: materials.mountainRock.envMapIntensity ?? 0.65, snowMul: 0.55, wetDarken: 0.24 },
-    { mat: materials.earthTrail, baseColor: materials.earthTrail.color.clone(), baseRough: materials.earthTrail.roughness, baseEnv: materials.earthTrail.envMapIntensity ?? 0.65, snowMul: 0.52, wetDarken: 0.26 },
+    { mat: materials.base.bluestone, baseColor: materials.base.bluestone.color.clone(), baseRough: materials.base.bluestone.roughness, baseEnv: materials.base.bluestone.envMapIntensity ?? 0.7, snowMul: 0.32, wetDarken: 0.28, seasonKind: "stone" as const },
+    { mat: materials.base.walkwayStone, baseColor: materials.base.walkwayStone.color.clone(), baseRough: materials.base.walkwayStone.roughness, baseEnv: materials.base.walkwayStone.envMapIntensity ?? 0.7, snowMul: 0.38, wetDarken: 0.28, seasonKind: "stone" as const },
+    { mat: materials.base.granite, baseColor: materials.base.granite.color.clone(), baseRough: materials.base.granite.roughness, baseEnv: materials.base.granite.envMapIntensity ?? 0.75, snowMul: 0.35, wetDarken: 0.25, seasonKind: "stone" as const },
+    { mat: materials.base.roofTileGrey, baseColor: materials.base.roofTileGrey.color.clone(), baseRough: materials.base.roofTileGrey.roughness, baseEnv: materials.base.roofTileGrey.envMapIntensity ?? 0.75, snowMul: 0.52, wetDarken: 0.26, seasonKind: "stone" as const },
+    { mat: materials.base.outerGround, baseColor: materials.base.outerGround.color.clone(), baseRough: materials.base.outerGround.roughness, baseEnv: materials.base.outerGround.envMapIntensity ?? 0.6, snowMul: 0.62, wetDarken: 0.24, seasonKind: "outerGround" as const },
+    { mat: materials.stairTread, baseColor: materials.stairTread.color.clone(), baseRough: materials.stairTread.roughness, baseEnv: materials.stairTread.envMapIntensity ?? 0.72, snowMul: 0.35, wetDarken: 0.28, seasonKind: "stone" as const },
+    { mat: materials.stairRiser, baseColor: materials.stairRiser.color.clone(), baseRough: materials.stairRiser.roughness, baseEnv: materials.stairRiser.envMapIntensity ?? 0.68, snowMul: 0.22, wetDarken: 0.22, seasonKind: "stone" as const },
+    { mat: materials.stairCheek, baseColor: materials.stairCheek.color.clone(), baseRough: materials.stairCheek.roughness, baseEnv: materials.stairCheek.envMapIntensity ?? 0.76, snowMul: 0.32, wetDarken: 0.24, seasonKind: "stone" as const },
+    { mat: materials.stoneParapet, baseColor: materials.stoneParapet.color.clone(), baseRough: materials.stoneParapet.roughness, baseEnv: materials.stoneParapet.envMapIntensity ?? 0.75, snowMul: 0.34, wetDarken: 0.22, seasonKind: "stone" as const },
+    { mat: materials.mountainForestGround, baseColor: materials.mountainForestGround.color.clone(), baseRough: materials.mountainForestGround.roughness, baseEnv: materials.mountainForestGround.envMapIntensity ?? 0.55, snowMul: 0.68, wetDarken: 0.22, seasonKind: "forestGround" as const },
+    { mat: materials.mountainRock, baseColor: materials.mountainRock.color.clone(), baseRough: materials.mountainRock.roughness, baseEnv: materials.mountainRock.envMapIntensity ?? 0.65, snowMul: 0.55, wetDarken: 0.24, seasonKind: "stone" as const },
+    { mat: materials.earthTrail, baseColor: materials.earthTrail.color.clone(), baseRough: materials.earthTrail.roughness, baseEnv: materials.earthTrail.envMapIntensity ?? 0.65, snowMul: 0.52, wetDarken: 0.26, seasonKind: "trail" as const },
+    { mat: materials.courtyardWallPlaster, baseColor: materials.courtyardWallPlaster.color.clone(), baseRough: materials.courtyardWallPlaster.roughness, baseEnv: materials.courtyardWallPlaster.envMapIntensity ?? 0.62, snowMul: 0.25, wetDarken: 0.14, seasonKind: "stone" as const },
+    { mat: materials.lotusLeaf, baseColor: materials.lotusLeaf.color.clone(), baseRough: materials.lotusLeaf.roughness, baseEnv: materials.lotusLeaf.envMapIntensity ?? 0.65, snowMul: 0.0, wetDarken: 0.18, seasonKind: "lotusLeaf" as const },
   ];
 
-  const applySurfaceWeatherTint = (wetness: number) => {
-    const sig = wetness.toFixed(2);
+  const applySurfaceWeatherTint = (wetness: number, season: V80SeasonKind) => {
+    const sig = `${wetness.toFixed(2)}|${season}`;
     if (sig === lastSurfaceStateSig) return;
     lastSurfaceStateSig = sig;
+    const scaleColor = (c: THREE.Color, r: number, g: number, b: number) => {
+      c.setRGB(c.r * r, c.g * g, c.b * b);
+    };
     for (const s of surfaceBaselines) {
       workColor.copy(s.baseColor);
+      if (s.seasonKind === "outerGround") {
+        if (season === "spring") scaleColor(workColor, 0.95, 1.07, 0.93);
+        else if (season === "autumn") scaleColor(workColor, 1.1, 0.92, 0.76);
+        else if (season === "winter") scaleColor(workColor, 0.84, 0.87, 0.91);
+      } else if (s.seasonKind === "forestGround") {
+        if (season === "spring") scaleColor(workColor, 0.94, 1.09, 0.92);
+        else if (season === "autumn") scaleColor(workColor, 1.13, 0.9, 0.71);
+        else if (season === "winter") scaleColor(workColor, 0.8, 0.84, 0.88);
+      } else if (s.seasonKind === "trail") {
+        if (season === "autumn") scaleColor(workColor, 1.06, 0.97, 0.86);
+        else if (season === "winter") scaleColor(workColor, 0.9, 0.92, 0.95);
+      } else if (s.seasonKind === "lotusLeaf") {
+        if (season === "spring") scaleColor(workColor, 1.05, 1.12, 0.92);
+        else if (season === "autumn") scaleColor(workColor, 0.96, 0.82, 0.52);
+        else if (season === "winter") scaleColor(workColor, 0.58, 0.62, 0.54);
+      }
       if (wetness > 0.01) {
         workColor.lerp(wetTintColor, wetness * s.wetDarken);
       }
@@ -564,6 +630,7 @@ export function buildV74TempleScene({
   let dampedSnowCover = 0;
   let accumulatedSnowDepth = lastVisualParams.snowCoverFactor;
   V74_SNOW_UNIFORMS.uSnowDepth.value = accumulatedSnowDepth;
+  snowCover.setSnowDepth(accumulatedSnowDepth);
 
   const applyLightingAndSeason = (lightningBoost: number, dtSec = 0, instant = false) => {
     const effectiveNowMs = Date.now() + serverTimeOffsetMs;
@@ -602,6 +669,7 @@ export function buildV74TempleScene({
         ? visual.sunIntensity
         : THREE.MathUtils.lerp(sunLight.intensity, visual.sunIntensity, blend);
     sunLight.intensity = baseSunI + lightningBoost * 2.2;
+    sunLight.visible = sunLight.intensity > 0.015;
 
     moonLight.position.set(
       solar.moonDirection[0] * 85,
@@ -613,6 +681,7 @@ export function buildV74TempleScene({
       blend >= 0.999
         ? visual.moonIntensity
         : THREE.MathUtils.lerp(moonLight.intensity, visual.moonIntensity, blend);
+    moonLight.visible = moonLight.intensity > 0.015;
 
     lerpUniformColor(hemiLight.color, visual.hemiSkyHex);
     lerpUniformColor(hemiLight.groundColor, visual.hemiGroundHex);
@@ -637,8 +706,17 @@ export function buildV74TempleScene({
       blend >= 0.999
         ? visual.exposure
         : THREE.MathUtils.lerp(renderer.toneMappingExposure, visual.exposure, blend);
-    rimLight.intensity = Math.max(0.14, 0.45 * (1 - solar.nightFactor * 0.65));
-    bounceLight.intensity = Math.max(0.1, 0.36 * (1 - solar.nightFactor * 0.72));
+    scene.environmentIntensity =
+      blend >= 0.999
+        ? visual.envIntensity
+        : THREE.MathUtils.lerp(scene.environmentIntensity, visual.envIntensity, blend);
+    rimLight.intensity = Math.max(0.014, 0.45 * (1 - solar.nightFactor * 0.95));
+    bounceLight.intensity = Math.max(0.012, 0.36 * (1 - solar.nightFactor * 0.95));
+
+    const glow = visual.lanternGlowIntensity;
+    materials.base.lanternGlow.emissiveIntensity = 1.25 + glow * 2.1;
+    materials.base.lanternSilk.emissiveIntensity = 0.55 + glow * 2.4;
+    materials.base.windowPaper.emissiveIntensity = 0.22 + glow * 1.45;
 
     dampedWetness =
       blend >= 0.999
@@ -652,12 +730,12 @@ export function buildV74TempleScene({
     lerpUniformColor(dampedCloudColor, visual.cloudTintHex);
     currentCloudTintHex = dampedCloudColor.getHex();
 
-    const seasonKey = `${solar.season}|${dampedSnowCover.toFixed(2)}`;
+    const seasonKey = `${solar.season}|${dampedSnowCover.toFixed(2)}|${solar.nightFactor.toFixed(2)}`;
     if (seasonKey !== lastSeasonKey) {
       lastSeasonKey = seasonKey;
-      terrain.setSeasonState(solar.season, dampedSnowCover);
+      terrain.setSeasonState(solar.season, dampedSnowCover, solar.nightFactor);
     }
-    applySurfaceWeatherTint(dampedWetness);
+    applySurfaceWeatherTint(dampedWetness, solar.season);
     cloudRetreatEnhancer.setTintHex(currentCloudTintHex);
   };
 
@@ -755,6 +833,7 @@ export function buildV74TempleScene({
       }
     }
     V74_SNOW_UNIFORMS.uSnowDepth.value = accumulatedSnowDepth;
+    snowCover.setSnowDepth(accumulatedSnowDepth);
 
     terrain.updateCloudShaderTime(elapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.update(elapsedSec);
@@ -768,7 +847,7 @@ export function buildV74TempleScene({
     // Gentle pulse on summit meditation ring
     summitRingMat.opacity = 0.34 + 0.14 * Math.sin(elapsedSec * 1.4);
 
-    terrain.updateTreeLod(camera, lodEnabled);
+    const treeLodRebuilt = terrain.updateTreeLod(camera, lodEnabled);
 
     if (lodEnabled) {
       for (const lod of buildings.lodNodes) {
@@ -776,42 +855,42 @@ export function buildV74TempleScene({
       }
     }
 
-    // Update 2 nearest pooled interior/summit lights (throttled ~12 Hz, zero allocations)
-    if (elapsedSec - lastLightUpdateElapsed >= 0.085 && buildings.lightAnchors.length > 0) {
+    // Update 4 nearest pooled interior/summit/lantern lights (throttled ~12 Hz, zero allocations)
+    if (elapsedSec - lastLightUpdateElapsed >= 0.085 && allLightAnchors.length > 0) {
       lastLightUpdateElapsed = elapsedSec;
       const cx = camera.position.x;
       const cy = camera.position.y;
       const cz = camera.position.z;
-      let best0Idx = -1;
-      let best0DistSq = 36 * 36;
-      let best1Idx = -1;
-      let best1DistSq = 36 * 36;
+      const maxDistSq = 52 * 52;
+      const bestIdx = [-1, -1, -1, -1];
+      const bestDistSq = [maxDistSq, maxDistSq, maxDistSq, maxDistSq];
 
-      const anchors = buildings.lightAnchors;
-      for (let i = 0; i < anchors.length; i++) {
-        const p = anchors[i].pos;
+      for (let i = 0; i < allLightAnchors.length; i++) {
+        const p = allLightAnchors[i].pos;
         const dx = p[0] - cx;
         const dy = p[1] - cy;
         const dz = p[2] - cz;
         const dSq = dx * dx + dy * dy + dz * dz;
-        if (dSq < best0DistSq) {
-          best1DistSq = best0DistSq;
-          best1Idx = best0Idx;
-          best0DistSq = dSq;
-          best0Idx = i;
-        } else if (dSq < best1DistSq) {
-          best1DistSq = dSq;
-          best1Idx = i;
+        if (dSq >= bestDistSq[3]) continue;
+        for (let slot = 0; slot < 4; slot++) {
+          if (dSq < bestDistSq[slot]) {
+            for (let k = 3; k > slot; k--) {
+              bestDistSq[k] = bestDistSq[k - 1];
+              bestIdx[k] = bestIdx[k - 1];
+            }
+            bestDistSq[slot] = dSq;
+            bestIdx[slot] = i;
+            break;
+          }
         }
       }
 
-      const nightBoost = 0.45 + lastVisualParams.lanternGlowIntensity * 1.25;
-      const picks = [best0Idx, best1Idx];
-      for (let slot = 0; slot < 2; slot++) {
+      const nightBoost = 0.45 + lastVisualParams.lanternGlowIntensity * 1.45;
+      for (let slot = 0; slot < 4; slot++) {
         const pl = pooledLights[slot];
-        const idx = picks[slot];
+        const idx = bestIdx[slot];
         if (idx >= 0) {
-          const src = anchors[idx];
+          const src = allLightAnchors[idx];
           pl.position.set(src.pos[0], src.pos[1], src.pos[2]);
           pl.color.setHex(src.color);
           pl.intensity = src.intensity * nightBoost;
@@ -824,12 +903,25 @@ export function buildV74TempleScene({
         }
       }
     }
+
+    return { treeLodRebuilt };
+  };
+
+  const warmUpScene = (r: THREE.WebGLRenderer, cam: THREE.Camera) => {
+    terrain.setTreeWarmupMode(true);
+    try {
+      r.compile(scene, cam);
+      r.render(scene, cam);
+    } finally {
+      terrain.setTreeWarmupMode(false);
+    }
   };
 
   const dispose = () => {
     terrain.dispose();
     buildings.dispose();
     roads.dispose();
+    snowCover.dispose();
     weatherFX.dispose();
     offeringSystem.dispose();
     cloudRetreatEnhancer.dispose();
@@ -862,8 +954,8 @@ export function buildV74TempleScene({
       sl04TotalSteps: roads.sl04TotalSteps,
       walkableFloorMeshCount: walkableFloorMeshes.length,
       lodCount: buildings.lodNodes.length + terrain.treeLodBucketCount,
-      lightAnchorCount: buildings.lightAnchors.length,
-      activeDynamicPointLights: 2,
+      lightAnchorCount: allLightAnchors.length,
+      activeDynamicPointLights: 4,
     },
     setAtmosphereMode,
     setEnvironmentState,
@@ -877,7 +969,10 @@ export function buildV74TempleScene({
       feetY: number,
       z: number,
       action: V80OfferingAction,
-    ) => offeringSystem.triggerAction(x, feetY, z, action),
+      deferVisual = false,
+    ) => offeringSystem.triggerAction(x, feetY, z, action, deferVisual),
+    revealOfferingVisual: (hallId: string, action: V80OfferingAction) =>
+      offeringSystem.revealActionVisual(hallId, action),
     refreshPrayerPlaques: (wishes: readonly V80PrayerWishItem[]) => {
       buildings.refreshPrayerPlaques(wishes);
     },
@@ -889,6 +984,7 @@ export function buildV74TempleScene({
       pendingLightningEvent = null;
       return ev;
     },
+    warmUpScene,
     updateFrame,
     dispose,
   };

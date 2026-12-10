@@ -442,8 +442,14 @@ function solveArticulatedPosture(
   dtSec: number,
   elapsedSec: number,
   phaseOffset: number,
+  ritualProgress = 1.0,
 ): void {
   const t = elapsedSec * 5.6 + phaseOffset;
+  const p = THREE.MathUtils.clamp(ritualProgress, 0, 1);
+  const smoothSegment = (x: number, a: number, b: number) => {
+    const u = THREE.MathUtils.clamp((x - a) / Math.max(1e-4, b - a), 0, 1);
+    return u * u * (3 - 2 * u);
+  };
 
   // Target seated blend [0 = standing, 1 = seated cross-legged]
   let targetSit = j.sitBlend;
@@ -481,74 +487,83 @@ function solveArticulatedPosture(
   let rThighX = 0;
   let rShinX = 0;
 
-  j.handPropLamp.visible = posture === "lamp";
-  j.handPropIncense.visible = posture === "incense";
-  j.handPropLotus.visible = posture === "flowers";
+  j.handPropLamp.visible = posture === "lamp" && p < 0.62;
+  j.handPropIncense.visible = posture === "incense" && p < 0.62;
+  j.handPropLotus.visible = posture === "flowers" && p < 0.62;
 
   if (posture === "bow") {
-    // Reverent waist bow + Anjali palms joined in front of chest
-    const sway = Math.sin(elapsedSec * 2.2) * 0.03;
-    torsoPitch = -0.44 + sway;
-    headPitch = -0.18;
-    lUpperX = 0.72;
-    lUpperY = -0.34;
-    lUpperZ = -0.12;
-    lForeX = 1.25;
-    lForeZ = 0.56;
-    rUpperX = 0.72;
-    rUpperY = 0.34;
-    rUpperZ = 0.12;
-    rForeX = 1.25;
-    rForeZ = -0.56;
-    lThighX = 0.08;
-    lShinX = -0.14;
-    rThighX = 0.08;
-    rShinX = -0.14;
+    // Stage 1: join palms at chest -> Stage 2: deep waist bow -> Stage 3: hold -> Stage 4: rise smoothly
+    const join = smoothSegment(p, 0, 0.22);
+    const bowIn = smoothSegment(p, 0.2, 0.52);
+    const riseOut = smoothSegment(p, 0.72, 1.0);
+    const bowAmt = bowIn * (1 - riseOut);
+    const palmAmt = join * (1 - smoothSegment(p, 0.84, 1.0));
+    torsoPitch = -0.56 * bowAmt;
+    headPitch = -0.22 * bowAmt;
+    lUpperX = THREE.MathUtils.lerp(0.04, 0.78, palmAmt) + 0.08 * bowAmt;
+    lUpperY = -0.36 * palmAmt;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.12, palmAmt);
+    lForeX = THREE.MathUtils.lerp(0.14, 1.28, palmAmt);
+    lForeZ = 0.58 * palmAmt;
+    rUpperX = lUpperX;
+    rUpperY = 0.36 * palmAmt;
+    rUpperZ = -lUpperZ;
+    rForeX = lForeX;
+    rForeZ = -0.58 * palmAmt;
+    lThighX = 0.08 * bowAmt;
+    lShinX = -0.14 * bowAmt;
+    rThighX = 0.08 * bowAmt;
+    rShinX = -0.14 * bowAmt;
   } else if (posture === "lamp") {
-    // Two-hand offering lotus lamp forward toward altar
-    const raise = 0.05 * Math.sin(elapsedSec * 2.8);
-    torsoPitch = -0.12;
-    headPitch = -0.06;
-    lUpperX = 1.05 + raise;
-    lUpperY = -0.22;
-    lUpperZ = -0.08;
-    lForeX = 0.58;
-    lForeZ = 0.36;
-    rUpperX = 1.05 + raise;
-    rUpperY = 0.22;
-    rUpperZ = 0.08;
-    rForeX = 0.58;
-    rForeZ = -0.36;
+    // Stage 1: cup lotus lamp to chest -> Stage 2: extend forward to altar -> Stage 3: retract hands cleanly
+    const liftIn = smoothSegment(p, 0, 0.28);
+    const extend = smoothSegment(p, 0.26, 0.58) * (1 - smoothSegment(p, 0.62, 0.92));
+    const settleOut = smoothSegment(p, 0.64, 1.0);
+    const holdAmt = liftIn * (1 - settleOut);
+    torsoPitch = -0.16 * extend - 0.04 * holdAmt;
+    headPitch = -0.08 * (extend + holdAmt * 0.5);
+    lUpperX = THREE.MathUtils.lerp(0.04, 0.86, holdAmt) + 0.34 * extend;
+    lUpperY = -0.24 * holdAmt;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.08, holdAmt);
+    lForeX = THREE.MathUtils.lerp(0.14, 0.78, holdAmt) - 0.26 * extend;
+    lForeZ = 0.38 * holdAmt;
+    rUpperX = lUpperX;
+    rUpperY = 0.24 * holdAmt;
+    rUpperZ = -lUpperZ;
+    rForeX = lForeX;
+    rForeZ = -0.38 * holdAmt;
   } else if (posture === "incense") {
-    // Raise three incense sticks near brow in reverence then incline forward
-    const nod = Math.sin(elapsedSec * 3.1) * 0.07;
-    torsoPitch = -0.18 + nod * 0.5;
-    headPitch = -0.12;
-    lUpperX = 1.22 + nod;
-    lUpperY = -0.28;
-    lUpperZ = -0.1;
-    lForeX = 1.05;
-    lForeZ = 0.48;
-    rUpperX = 1.22 + nod;
-    rUpperY = 0.28;
-    rUpperZ = 0.1;
-    rForeX = 1.05;
-    rForeZ = -0.48;
+    // Stage 1: raise three incense sticks to brow -> Stage 2: incline forward to plant sticks -> Stage 3: retract
+    const browIn = smoothSegment(p, 0, 0.3) * (1 - smoothSegment(p, 0.64, 1.0));
+    const plant = smoothSegment(p, 0.28, 0.58) * (1 - smoothSegment(p, 0.6, 0.94));
+    torsoPitch = -0.22 * plant - 0.06 * browIn;
+    headPitch = -0.14 * browIn;
+    lUpperX = THREE.MathUtils.lerp(0.04, 1.38, browIn) - 0.24 * plant;
+    lUpperY = -0.28 * browIn;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.1, browIn);
+    lForeX = THREE.MathUtils.lerp(0.14, 1.12, browIn) - 0.38 * plant;
+    lForeZ = 0.48 * browIn;
+    rUpperX = lUpperX;
+    rUpperY = 0.28 * browIn;
+    rUpperZ = -lUpperZ;
+    rForeX = lForeX;
+    rForeZ = -0.48 * browIn;
   } else if (posture === "flowers") {
-    // Cupped lotus flower presentation
-    const lift = Math.sin(elapsedSec * 2.5) * 0.04;
-    torsoPitch = -0.14;
-    headPitch = -0.08;
-    lUpperX = 0.96 + lift;
-    lUpperY = -0.24;
-    lUpperZ = -0.08;
-    lForeX = 0.72;
-    lForeZ = 0.4;
-    rUpperX = 0.96 + lift;
-    rUpperY = 0.24;
-    rUpperZ = 0.08;
-    rForeX = 0.72;
-    rForeZ = -0.4;
+    // Stage 1: hold celadon vase/lotus with both palms -> Stage 2: place gently onto altar -> Stage 3: retract
+    const cupIn = smoothSegment(p, 0, 0.3) * (1 - smoothSegment(p, 0.64, 1.0));
+    const place = smoothSegment(p, 0.28, 0.6) * (1 - smoothSegment(p, 0.62, 0.94));
+    torsoPitch = -0.18 * place - 0.05 * cupIn;
+    headPitch = -0.1 * cupIn;
+    lUpperX = THREE.MathUtils.lerp(0.04, 0.88, cupIn) + 0.28 * place;
+    lUpperY = -0.25 * cupIn;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.08, cupIn);
+    lForeX = THREE.MathUtils.lerp(0.14, 0.82, cupIn) - 0.28 * place;
+    lForeZ = 0.4 * cupIn;
+    rUpperX = lUpperX;
+    rUpperY = 0.25 * cupIn;
+    rUpperZ = -lUpperZ;
+    rForeX = lForeX;
+    rForeZ = -0.4 * cupIn;
   } else if (s < 0.15 && (posture === "walk" || speed > 0.2)) {
     const amp = Math.min(0.48, 0.24 + speed * 0.07);
     const stride = Math.sin(t) * amp;
@@ -753,6 +768,7 @@ export class V80LocalPlayerAvatar {
     cameraMode: "1p" | "3p";
     dtSec: number;
     elapsedSec: number;
+    ritualProgress?: number;
   }): void {
     const is1pAction =
       params.posture === "bow" ||
@@ -794,6 +810,7 @@ export class V80LocalPlayerAvatar {
       params.dtSec,
       params.elapsedSec,
       0,
+      params.ritualProgress ?? 1.0,
     );
   }
 

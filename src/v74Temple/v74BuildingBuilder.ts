@@ -180,6 +180,21 @@ export type BuiltV74Buildings = {
   dispose: () => void;
 };
 
+export const V74_COURTYARD_LANTERN_POSITIONS: ReadonlyArray<readonly [number, number, number]> = [
+  [-2.4, 0, 71.0],
+  [2.4, 0, 71.0],
+  [-3.8, 0, 39.2],
+  [3.8, 0, 39.2],
+  [-2.8, 0, 12.0],
+  [2.8, 0, 12.0],
+  [-2.8, 0, -9.5],
+  [2.8, 0, -9.5],
+  [-2.8, 1.2, -39.0],
+  [2.8, 1.2, -39.0],
+  [-1.9, 4.2, -70.0],
+  [1.9, 4.2, -70.0],
+];
+
 /**
  * 构建 V7.4 全寺 27 栋独立殿堂楼阁及山顶云海静修台：
  * - #03 大雄宝殿（V7.2 冻结资产）与 #04 观音殿（V7.3 冻结资产）以严格只读适配器挂载并在内存中升级屋面瓦椽、风铃及多部件雕刻圣像
@@ -1525,20 +1540,7 @@ export function buildV74AllBuildings(
       registerCustomMesh(decorGroup, censer, materials.base.bronze, `courtyard-bronze-censer-${cx}`);
     }
 
-    const lanternPositions: Array<[number, number, number]> = [
-      [-2.4, 0, 71.0],
-      [2.4, 0, 71.0],
-      [-3.8, 0, 39.2],
-      [3.8, 0, 39.2],
-      [-2.8, 0, 12.0],
-      [2.8, 0, 12.0],
-      [-2.8, 0, -9.5],
-      [2.8, 0, -9.5],
-      [-2.8, 1.2, -39.0],
-      [2.8, 1.2, -39.0],
-      [-1.9, 4.2, -70.0],
-      [1.9, 4.2, -70.0],
-    ];
+    const lanternGlowGeo = new THREE.BoxGeometry(0.24, 0.22, 0.24).toNonIndexed().translate(0, 1.42, 0);
     const lanGeo = mergeSafe([
       box(0.46, 0.18, 0.46, 0, 0.09, 0),
       new THREE.CylinderGeometry(0.11, 0.14, 1.1, 8).toNonIndexed().translate(0, 0.72, 0),
@@ -1546,11 +1548,10 @@ export function buildV74AllBuildings(
       new THREE.ConeGeometry(0.46, 0.32, 4).toNonIndexed().rotateY(Math.PI * 0.25).translate(0, 1.74, 0),
     ]);
     rawDisposables.push(lanGeo);
-    const lanInst = new THREE.InstancedMesh(lanGeo, materials.base.granite, lanternPositions.length);
+    const lanInst = new THREE.InstancedMesh(lanGeo, materials.base.granite, V74_COURTYARD_LANTERN_POSITIONS.length);
     lanInst.name = "v74-stone-lanterns";
     lanInst.castShadow = castShadow;
 
-    const lanternGlowGeo = new THREE.BoxGeometry(0.24, 0.22, 0.24).toNonIndexed().translate(0, 1.42, 0);
     rawDisposables.push(lanternGlowGeo);
     const lanternFlameMat = new THREE.MeshStandardMaterial({
       color: 0xffd79c,
@@ -1558,11 +1559,11 @@ export function buildV74AllBuildings(
       emissiveIntensity: 0.25,
       roughness: 0.35,
     });
-    const lanFlameInst = new THREE.InstancedMesh(lanternGlowGeo, lanternFlameMat, lanternPositions.length);
+    const lanFlameInst = new THREE.InstancedMesh(lanternGlowGeo, lanternFlameMat, V74_COURTYARD_LANTERN_POSITIONS.length);
     lanFlameInst.name = "v74-stone-lantern-cores";
 
     const dummy = new THREE.Object3D();
-    lanternPositions.forEach(([lx, ly, lz], idx) => {
+    V74_COURTYARD_LANTERN_POSITIONS.forEach(([lx, ly, lz], idx) => {
       dummy.position.set(lx, ly, lz);
       dummy.updateMatrix();
       lanInst.setMatrixAt(idx, dummy.matrix);

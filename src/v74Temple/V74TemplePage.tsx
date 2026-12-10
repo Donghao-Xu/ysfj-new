@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   Compass,
   Eye,
   EyeOff,
@@ -237,7 +238,7 @@ export function V74TemplePage() {
 
   const [status, setStatus] = useState<V74RendererStatus>({
     state: "loading",
-    message: "正在初始化云上梵境 V8.1.1 全寺三维空间…",
+    message: "正在初始化云上梵境 V8.1.2 全寺三维空间…",
   });
   const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
   const [medAudioState, setMedAudioState] = useState<V80RoomAudioState | null>(null);
@@ -461,7 +462,7 @@ export function V74TemplePage() {
               云上梵境 · 实景工程
             </p>
             <h1 className="mt-2 text-lg font-medium text-[#f4ead7]">
-              V8.1.1 全寺山林寺院三维空间
+              V8.1.2 全寺山林寺院三维空间
             </h1>
             <p className="mt-3 text-xs leading-relaxed text-[#bfb29b]">
               {status.message}
@@ -509,7 +510,7 @@ export function V74TemplePage() {
                 <div className="flex items-center gap-2">
                   <Mountain className="h-4 w-4 text-[#d5b372]" />
                   <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
-                    云上梵境 V8.1.1
+                    云上梵境 V8.1.2
                   </span>
                 </div>
                 <span className="text-[11px] text-[#cbb68d]">
@@ -1074,6 +1075,16 @@ export function V74TemplePage() {
                     {metrics.nearbyOffering.bowCount > 0
                       ? ` (${metrics.nearbyOffering.bowCount})`
                       : ""}
+                  </button>
+                )}
+                {metrics.nearbyOffering.hallId === "#20" && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal("sutra-library")}
+                    className="flex items-center gap-1 border border-[#d5b372]/50 bg-[#2c2217] px-2.5 py-1 text-[11px] text-[#f4e4bd] hover:bg-[#3b2e20]"
+                  >
+                    <BookOpen className="h-3 w-3 text-[#e3bc6e]" />
+                    <span>藏经阅览</span>
                   </button>
                 )}
               </div>

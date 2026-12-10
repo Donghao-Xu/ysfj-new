@@ -260,6 +260,20 @@ export type BuiltV74RoadNetwork = {
   dispose: () => void;
 };
 
+export const V74_MOUNTAIN_LANTERN_POSITIONS: ReadonlyArray<readonly [number, number, number]> = [
+  [-1.92, 3.12, -64.05],
+  [1.92, 3.12, -64.05],
+  [-3.45, 7.202, -98.2],
+  [20.6, 11.722, -118.0],
+  [-20.6, 17.654, -138.0],
+  [20.6, 23.586, -158.0],
+  [-20.6, 29.222, -176.0],
+  [16.6, 34.162, -191.0],
+  [-10.65, 38.0, -205.55],
+  [-5.35, 38.0, -205.55],
+  [-16.2, 6.601, -91.75],
+];
+
 /**
  * 构建 V7.4 全寺 40 条零闪烁连续道路网络：
  * - 单一连续斜接带状网格（消除分段盒重影与共面重叠）
@@ -627,20 +641,7 @@ export function buildV74RoadNetwork(
   // Mountain stone trail lanterns placed strictly outside curbed landings & stairs
   const trailLanternGeos: THREE.BufferGeometry[] = [];
   const lanternGlowGeos: THREE.BufferGeometry[] = [];
-  const mountainLanternPositions: Array<[number, number, number]> = [
-    [-1.92, 3.12, -64.05],
-    [1.92, 3.12, -64.05],
-    [-3.45, 7.202, -98.2],
-    [20.6, 11.722, -118.0],
-    [-20.6, 17.654, -138.0],
-    [20.6, 23.586, -158.0],
-    [-20.6, 29.222, -176.0],
-    [16.6, 34.162, -191.0],
-    [-10.65, 38.0, -205.55],
-    [-5.35, 38.0, -205.55],
-    [-16.2, 6.601, -91.75],
-  ];
-  for (const [lx, ly, lz] of mountainLanternPositions) {
+  for (const [lx, ly, lz] of V74_MOUNTAIN_LANTERN_POSITIONS) {
     trailLanternGeos.push(
       applyPlanarUVs(new THREE.BoxGeometry(0.46, 1.04, 0.46).translate(lx, ly - 0.34, lz)),
       applyPlanarUVs(new THREE.CylinderGeometry(0.1, 0.13, 0.95, 8).translate(lx, ly + 0.62, lz)),

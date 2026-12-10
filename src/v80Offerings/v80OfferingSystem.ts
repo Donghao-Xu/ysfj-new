@@ -11,6 +11,8 @@ export type V80NearbyOfferingStation = {
   flowersCount: number;
   bowCount: number;
   distance: number;
+  altarPos: [number, number, number];
+  standPos: [number, number, number];
 };
 
 type TransformSpec = {
@@ -53,6 +55,7 @@ type StationConfig = {
   hallId: string;
   hallName: string;
   playerCenter: [number, number, number];
+  standPos: [number, number, number];
   triggerRadius: number;
   lamps: LampSlotSpec[];
   incense: IncenseSlotSpec;
@@ -99,6 +102,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#03",
     hallName: "大雄宝殿",
     playerCenter: [0, 0.62, -20.8],
+    standPos: [0, 0.62, -21.75],
     triggerRadius: 6.6,
     lamps: [
       { pos: [-1.95, 1.74, -23.15], hasBuiltInStand: true },
@@ -114,6 +118,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#04",
     hallName: "观音殿",
     playerCenter: [19.1, 0.44, -14.5],
+    standPos: [18.55, 0.44, -14.5],
     triggerRadius: 5.8,
     lamps: [
       {
@@ -144,6 +149,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#05",
     hallName: "地藏殿",
     playerCenter: [-21.1, 0.44, -14.5],
+    standPos: [-20.55, 0.44, -14.5],
     triggerRadius: 5.8,
     lamps: [
       {
@@ -174,6 +180,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#02",
     hallName: "天王殿",
     playerCenter: [0, 0.44, 26.2],
+    standPos: [0, 0.44, 26.55],
     triggerRadius: 5.8,
     dedicatedStandTable: {
       pos: [0, 0.44, 25.32],
@@ -195,6 +202,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#28",
     hallName: "大禅堂",
     playerCenter: [63.5, 0.62, 12.0],
+    standPos: [64.75, 0.62, 12.0],
     triggerRadius: 6.8,
     lamps: [
       { pos: [66.15, 1.48, 11.24], hasBuiltInStand: false },
@@ -210,6 +218,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#08",
     hallName: "药师殿",
     playerCenter: [-28.0, 0.38, 3.0],
+    standPos: [-27.55, 0.38, 3.0],
     triggerRadius: 5.5,
     lamps: [
       {
@@ -240,6 +249,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#16",
     hallName: "罗汉堂",
     playerCenter: [26.0, 0.38, 20.0],
+    standPos: [25.55, 0.38, 20.0],
     triggerRadius: 5.5,
     lamps: [
       {
@@ -270,6 +280,7 @@ const STATION_CONFIGS: readonly StationConfig[] = [
     hallId: "#20",
     hallName: "藏经阁",
     playerCenter: [0, 1.67, -45.2],
+    standPos: [0, 1.67, -44.75],
     triggerRadius: 6.2,
     lamps: [
       { pos: [-0.74, 1.67 + 1.11, -45.5 - 0.62], hasBuiltInStand: true },
@@ -842,6 +853,8 @@ export class V80OfferingSystem {
             flowersCount: st.flowersCount,
             bowCount: st.bowCount,
             distance: dist,
+            altarPos: st.config.incense.pos,
+            standPos: st.config.standPos,
           };
         }
       }
@@ -849,11 +862,29 @@ export class V80OfferingSystem {
     return best;
   }
 
+  public revealActionVisual(hallId: string, action: V80OfferingAction): void {
+    const st = this.stations.get(hallId);
+    if (!st) return;
+    if (action === "lamp") {
+      st.lampLit = true;
+      st.lampVisualGroup.visible = true;
+    } else if (action === "incense") {
+      st.incenseCount += 1;
+      st.incenseVisualGroup.visible = true;
+    } else if (action === "flowers") {
+      st.flowersCount += 1;
+      st.flowersVisualGroup.visible = true;
+    } else {
+      st.bowCount += 1;
+    }
+  }
+
   public triggerAction(
     x: number,
     feetY: number,
     z: number,
     action: V80OfferingAction,
+    deferVisual = false,
   ): {
     handled: boolean;
     message: string;
@@ -868,22 +899,19 @@ export class V80OfferingSystem {
 
     if (action === "lamp") {
       const already = st.lampLit;
-      st.lampLit = true;
-      st.lampVisualGroup.visible = true;
       message = already
         ? `${st.config.hallName}案前莲花长明灯火光长明，添油祈福。`
         : `已于${st.config.hallName}敬点莲花长明灯，愿智慧光亮照破昏沉。`;
     } else if (action === "incense") {
-      st.incenseCount += 1;
-      st.incenseVisualGroup.visible = true;
       message = `已于${st.config.hallName}敬献三柱清香，袅袅檀香萦绕佛前。`;
     } else if (action === "flowers") {
-      st.flowersCount += 1;
-      st.flowersVisualGroup.visible = true;
       message = `已于${st.config.hallName}供案敬献青瓷莲花，愿诸事清净圆满。`;
     } else {
-      st.bowCount += 1;
       message = `已于${st.config.hallName}圣像前合十躬身礼敬，身心平和安详。`;
+    }
+
+    if (!deferVisual) {
+      this.revealActionVisual(st.config.hallId, action);
     }
 
     return {
@@ -897,6 +925,8 @@ export class V80OfferingSystem {
         flowersCount: st.flowersCount,
         bowCount: st.bowCount,
         distance: near.distance,
+        altarPos: st.config.incense.pos,
+        standPos: st.config.standPos,
       },
     };
   }
