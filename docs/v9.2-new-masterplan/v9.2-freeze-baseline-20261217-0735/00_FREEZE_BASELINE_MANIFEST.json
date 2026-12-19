@@ -1,0 +1,64 @@
+{
+  "baselineVersion": "V9.2-Freeze-Baseline-r1",
+  "freezeTimestamp": "2026-12-17T07:35:00-08:00",
+  "freezeDirectory": "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/",
+  "authoritativeSourceDirectory": "docs/v9.2-new-masterplan/review-round-02-20261217-0709/",
+  "approvalDecisions": {
+    "tier1_dataClosureAndCorrections": "APPROVED",
+    "tier2_masterplanBaselineFreeze": "APPROVED_WITH_CONDITIONS_FULFILLED",
+    "tier3_engineeringConstructionAndRuntimeEntry": "NOT_APPROVED"
+  },
+  "chosenB28MOption": {
+    "option": "OPTION_A",
+    "decision": "APPROVED_AND_FROZEN",
+    "rejectedProposal": "44x24m_154_seats_NOT_APPROVED",
+    "bodyDimsM": [40.0, 22.0, 7.6],
+    "stylobateDimsM": [42.0, 24.0, 0.6],
+    "wallThicknessM": 0.6,
+    "interiorNetAreaSqm": 807.04,
+    "mainZenHallSqm": 440.0,
+    "mainZenHallSeats": 88,
+    "groupRooms4Sqm": 256.0,
+    "groupRooms4Seats": 40,
+    "corridorLobbyWallsSqm": 111.04,
+    "mainCompoundSeats": 128,
+    "soloCottagesCount": 10,
+    "soloCottagesSeats": 10,
+    "meditationCompoundTotalSeats": 138
+  },
+  "capacityGovernanceTargets": {
+    "dailySimultaneousTarget": 3000,
+    "peakSimultaneousTarget": 5000,
+    "dailyTurnoverNote": "3,000人次/日属于日周转指标，严禁替代日常3,000人同时在场正式设计目标",
+    "partA_indoorSimultaneous": 3658,
+    "partB_outdoorSimultaneous": 6897,
+    "partC_rotationalBatchSimultaneous": 488,
+    "partC_rotationalDailyTurnover": 1592,
+    "nonVisitorServiceExcludedSlots": 154,
+    "simultaneousNonOverlappingTotal": 11043
+  },
+  "continuousGeometryVerification": {
+    "gridSamplingStatus": "INSUFFICIENT_ALONE_FOR_CONTINUOUS_PROOF",
+    "exactJordanCurveBigIntProof": "PROVEN_FOR_9_RECTANGULAR_ZONES_AND_61_ROAD_CORRIDORS",
+    "proofScript": "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/scripts/prove_continuous_containment.ts",
+    "proofLog": "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/logs/continuous_proof_log.txt",
+    "future3DMeshAndCurvedBoundaryCheck": "PENDING"
+  },
+  "authoritativeDatasetChecksumsSha256": {
+    "01_MASTER_BOUNDARY.json": "1eb2ebca9193f0cacf57b417a61252443c56586edeca76579ac0620ee6d607c4",
+    "02_ZONES.json": "daa5f7ffcc633846a8b1e2cae54d176a28b7269ad3c607c298c5ccf14066c30a",
+    "03_ENTITIES.json": "e9b6ac204940f7d37f05001bc831788783937a5a0f997e06a4fadb2349e14b6d",
+    "04_ROADS.json": "41570e75759c79467278c915784a1181496c3089ee1c9204a290cb2dac7e4014",
+    "05_CAPACITY_INPUTS.json": "336286ebc02387cbe541114feef37a9ae00a2199491641e1114b13de31c976e5",
+    "06_CAPACITY_RESULTS.csv": "6297303c5f7d8a4e04a9e82441490f7ac72ca70dd47ae3ef4807256e1a313a50"
+  },
+  "protectedBoundaries": {
+    "srcModified": false,
+    "serverTsModified": false,
+    "publicAssetsModified": false,
+    "phase2FilesOverwritten": false,
+    "v72_v73_v74_v80_v82_freezesIntact": true,
+    "buildOrDeployExecuted": false,
+    "constructionStarted": false
+  }
+}

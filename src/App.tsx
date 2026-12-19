@@ -47,6 +47,12 @@ const V74TemplePage = lazy(() =>
   })),
 );
 
+const V92TempleTestPage = lazy(() =>
+  import("@/v92Temple/ui/V92TempleTestPage").then((m) => ({
+    default: m.V92TempleTestPage,
+  })),
+);
+
 export function App() {
   return (
     <ErrorBoundary>
@@ -151,6 +157,20 @@ export function App() {
                   }
                 >
                   <V74TemplePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/v92-temple"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-screen items-center justify-center bg-[#f6f1e7] text-xs text-[#922e25]">
+                      正在加载云上梵境 V9.2 Phase 3A 隔离诊断通道…
+                    </div>
+                  }
+                >
+                  <V92TempleTestPage />
                 </Suspense>
               }
             />

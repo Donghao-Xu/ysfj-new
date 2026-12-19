@@ -1,0 +1,35 @@
+=== V9.2 PHASE 3 INPUT & ASSET AUDIT LOG ===
+Timestamp: 2026-12-17T15:44:19.244Z
+[PASS] SHA256:01_MASTER_BOUNDARY.json: MATCH
+[PASS] SHA256:02_ZONES.json: MATCH
+[PASS] SHA256:03_ENTITIES.json: MATCH
+[PASS] SHA256:04_ROADS.json: MATCH
+[PASS] SHA256:05_CAPACITY_INPUTS.json: MATCH
+[PASS] SHA256:06_CAPACITY_RESULTS.csv: MATCH
+[PASS] DISK:GLB_PLACEHOLDERS: public/models/ai-temple-lab has 8 GLBs: ancient-tree.glb, bronze-censer.glb, chinese-paifang-archway-8a9e41.glb, chinese-palace-hall.glb, palace-hall.glb, shanmen-gate.glb, side-hall.glb, stone-lantern.glb
+[PASS] DISK:AUDIO_ABSENCE_CONFIRMED: public/audio exists=false, public/audio/v80 exists=false (0/18 real audio files)
+DISK:IMAGES (5): buddhist-temple.png, culture-hall.png, daoist-temple.png, icon.png, temple-hero.png
+DISK:SPLATS (21 files): first 5 = fireplace.spz (4377719 bytes); temple/chunks/xiaoxitian.00.bin (8000000 bytes); temple/chunks/xiaoxitian.01.bin (8000000 bytes); temple/chunks/xiaoxitian.02.bin (8000000 bytes); temple/chunks/xiaoxitian.03.bin (8000000 bytes)
+[PASS] BOUNDARY:VERTICES: vertices=20, roundedAreaSqm=140000.0025, perimeterM=1715.4164
+[PASS] ZONES:COUNT: zones=9, complement=V92-Z10 (71580.0025)
+[PASS] ENTITIES:COUNT: entities=54
+[PASS] ENTITY:B28M_OPTION_A_SOURCE: anchor=[84,0,38], body=40x22x7.6, net=807.04
+[PASS] ROADS:COUNT: roads=61
+[PASS] ROADS:TOTAL_LENGTH_2D: computed2D=3353.94m
+[PASS] ROADS:TOTAL_LENGTH_3D: computed3D=3358.19m
+[PASS] ROADS:TOTAL_AREA: computedArea=11674.21㎡
+ROAD_CATEGORIES:
+  - imperial-axis: count=5, 2D=200.40m, 3D=200.40m, area=1215.68㎡
+  - courtyard-cross: count=9, 2D=303.75m, 3D=303.75m, area=973.43㎡
+  - wing-corridor: count=12, 2D=696.75m, 3D=697.13m, area=2112.29㎡
+  - fire-lane: count=3, 2D=755.34m, 3D=755.49m, area=4154.34㎡
+  - garden-waterfront: count=3, 2D=299.21m, 3D=299.51m, area=801.21㎡
+  - meditation-link: count=12, 2D=490.31m, 3D=490.31m, area=969.35㎡
+  - rear-mountain-trail: count=16, 2D=500.18m, 3D=500.77m, area=1167.12㎡
+  - cloud-summit-stair: count=1, 2D=107.99m, 3D=110.83m, area=280.78㎡
+[PASS] CAP:PART_A: PartA=3658
+[PASS] CAP:PART_B: PartB=6897
+[PASS] CAP:PART_C_BATCH_AND_TURNOVER: PartC_batch=488, turnover=1592
+[PASS] CAP:EXCLUDED_NON_VISITOR: Excluded=154
+[PASS] CAP:GRAND_TOTAL: GrandTotal=11043
+RESULT: failCount=0

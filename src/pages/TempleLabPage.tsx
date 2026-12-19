@@ -67,7 +67,7 @@ export function TempleLabPage() {
   const [speedMetersPerSec, setSpeedMetersPerSec] = useState(
     XIAOXITIAN_TEMPLE_SCENE_SPEC.navigation.defaultSpeed,
   );
-  const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(true);
+  const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(false);
   const [qualityPreference, setQualityPreference] =
     useState<SpatialQualityPreference>("auto");
   const [dynamicOptimizationEnabled, setDynamicOptimizationEnabled] =

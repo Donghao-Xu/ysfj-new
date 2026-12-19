@@ -596,7 +596,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
               action,
               hallId: station?.hallId ?? null,
               startedAtMs: nowMs,
-              durationMs: action === "bow" ? 2400 : 2100,
+              durationMs: action === "bow" ? 2400 : 2200,
               visualRevealed: !station,
               hasAlignTarget,
               alignCompleted: !hasAlignTarget,
@@ -687,7 +687,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             action,
             hallId: res.station?.hallId ?? null,
             startedAtMs: nowMs,
-            durationMs: action === "bow" ? 2400 : 2100,
+            durationMs: action === "bow" ? 2400 : 2200,
             visualRevealed: !res.station,
             hasAlignTarget: Boolean(res.station),
             alignCompleted: !res.station,
@@ -733,14 +733,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       if (!caps.webgl2Supported) {
         callbacksRef.current.onStatusChange({
           state: "error",
-          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.1.2 三维场景。",
+          message: "当前浏览器不支持 WebGL2，无法启动云上梵境 V8.2 三维场景。",
         });
         return;
       }
 
       callbacksRef.current.onStatusChange({
         state: "loading",
-        message: "正在构建云上梵境 V8.1.2 全寺殿阁、#28 静修院、山林步道与静默同游空间…",
+        message: "正在构建云上梵境 V8.2 恢弘山门、全寺殿堂、#28 静修院与静默同游空间…",
       });
 
       const buildStartMs = performance.now();
@@ -785,6 +785,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       renderer.domElement.style.display = "block";
       renderer.domElement.style.width = "100%";
       renderer.domElement.style.height = "100%";
+      renderer.domElement.style.touchAction = "none";
       mount.appendChild(renderer.domElement);
       rendererRef.current = renderer;
 
@@ -1026,7 +1027,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
                 action,
                 hallId: station?.hallId ?? null,
                 startedAtMs: nowMs,
-                durationMs: action === "bow" ? 2400 : 2100,
+                durationMs: action === "bow" ? 2400 : 2200,
                 visualRevealed: !station,
                 hasAlignTarget,
                 alignCompleted: !hasAlignTarget,
@@ -1134,7 +1135,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             action,
             hallId: res.station?.hallId ?? null,
             startedAtMs: nowMs,
-            durationMs: 2100,
+            durationMs: 2200,
             visualRevealed: !res.station,
             hasAlignTarget: Boolean(res.station),
             alignCompleted: !res.station,
@@ -1289,6 +1290,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
       };
 
       let debugLoopFrozen = false;
+      let renderFrameCount = 0;
       let lastBlockedSoloSig = "";
       let lastSoloLockToastMs = 0;
 
@@ -1702,6 +1704,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         }
         const rStart = performance.now();
         renderer.render(builtScene.scene, camera);
+        renderFrameCount += 1;
         cpuRenderAccumMs += performance.now() - rStart;
 
         if (now - lastMetricsMs >= 200) {
@@ -1725,6 +1728,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         __V74_TEMPLE_DEBUG__?: {
           getSnapshot: () => {
             pose: SpatialCameraPose;
+            targetLook: { yawDeg: number; pitchDeg: number };
             feetY: number;
             groundHit: boolean;
             groundSurfaceLabel: string;
@@ -1741,6 +1745,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             isSoftwareGl: boolean;
             measuredFps: number;
             measuredCpuRenderMs: number;
+            cameraMode: "1p" | "3p";
+            invertHorizontalDrag: boolean;
+            invertVerticalDrag: boolean;
+            ritualActive: boolean;
+            ritualAction: V80OfferingAction;
+            ritualProgress: number;
+            cameraPosition: [number, number, number];
+            renderFrameCount: number;
           };
           walkSteps: (opts: {
             forward?: number;
@@ -1770,6 +1782,7 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           ) => void;
           setAtmosphere: (mode: V74AtmosphereMode) => void;
           setLoopFrozen: (frozen: boolean) => void;
+          sampleRitualFrame: (action: V80OfferingAction, progress: number) => void;
         };
       };
 
@@ -1780,8 +1793,13 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
           const fy = rep.feetPosition[1];
           const zn = findV74ZoneForPoint(p.x, fy, p.z);
           const nb = findNearestBuildingAtPoint(p.x, fy, p.z);
+          const ritNow = ritualStateRef.current;
+          const ritProg = ritNow.active
+            ? Math.min(1, Math.max(0, (performance.now() - ritNow.startedAtMs) / ritNow.durationMs))
+            : 0;
           return {
             pose: { ...p },
+            targetLook: { ...targetLookRef.current },
             feetY: fy,
             groundHit: rep.ground.raycastHit,
             groundSurfaceLabel: rep.ground.surfaceLabel,
@@ -1798,6 +1816,14 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
             isSoftwareGl: caps.isSoftwareGl,
             measuredFps,
             measuredCpuRenderMs: measuredCpuMs,
+            cameraMode: cameraModeRef.current,
+            invertHorizontalDrag: invertHRef.current,
+            invertVerticalDrag: invertVRef.current,
+            ritualActive: ritNow.active,
+            ritualAction: ritNow.action,
+            ritualProgress: ritProg,
+            cameraPosition: [camera.position.x, camera.position.y, camera.position.z],
+            renderFrameCount,
           };
         },
         walkSteps: ({
@@ -1924,6 +1950,53 @@ export const V74TempleRenderer = forwardRef<V74TempleRendererHandle, Props>(
         },
         setLoopFrozen: (frozen) => {
           debugLoopFrozen = frozen;
+        },
+        sampleRitualFrame: (action, progress) => {
+          const repP = collisionReportRef.current ?? initReport;
+          const pNow = poseRef.current;
+          if (cameraModeRef.current === "3p") {
+            resolveSafeChaseCameraPosition(
+              repP.feetPosition[0],
+              repP.feetPosition[1] + 1.44,
+              repP.feetPosition[2],
+              pNow.yawDeg,
+              pNow.pitchDeg,
+              collisionSystem.getActiveProxies(),
+              builtScene.walkableFloorMeshes,
+              camera.position,
+            );
+          } else {
+            clampCameraOutOfWalls(
+              pNow.x,
+              pNow.y,
+              pNow.z,
+              collisionSystem.getActiveProxies(),
+              0.32,
+              camera.position,
+            );
+          }
+          _euler.set(
+            THREE.MathUtils.degToRad(pNow.pitchDeg),
+            THREE.MathUtils.degToRad(pNow.yawDeg),
+            0,
+            "YXZ",
+          );
+          camera.quaternion.setFromEuler(_euler);
+          localAvatar.update({
+            feetX: repP.feetPosition[0],
+            feetY: repP.feetPosition[1],
+            feetZ: repP.feetPosition[2],
+            yawDeg: pNow.yawDeg,
+            posture: action,
+            speed: 0,
+            cameraMode: cameraModeRef.current,
+            dtSec: 0.45,
+            elapsedSec: 1.0,
+            ritualProgress: progress,
+          });
+          builtScene.updateFrame(1.0, camera, lodRef.current);
+          renderer.render(builtScene.scene, camera);
+          renderFrameCount += 1;
         },
       };
 

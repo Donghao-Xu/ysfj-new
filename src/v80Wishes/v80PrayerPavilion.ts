@@ -101,7 +101,7 @@ function createNotchedEmaPlaqueGeometry(): THREE.BufferGeometry {
     bevelSegments: 1,
   });
   geo.translate(0, -0.075, -0.009);
-  const nonIdx = geo.toNonIndexed();
+  const nonIdx = geo.index ? geo.toNonIndexed() : geo.clone();
   geo.dispose();
 
   // Normalize planar UVs to [0..1] over the plaque front/back faces

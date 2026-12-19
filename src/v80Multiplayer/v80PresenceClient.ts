@@ -41,6 +41,7 @@ export class V80PresenceClient {
   private bellStruckListeners = new Set<(ev: V80BellStruckEvent) => void>();
   private bellRejectedListeners = new Set<(ev: V80BellRejectedEvent) => void>();
 
+  private connectTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
   private lastSendMs = 0;
@@ -49,6 +50,22 @@ export class V80PresenceClient {
   private latestPose: Omit<V80PosePayload, "type" | "avatarPreset"> | null = null;
 
   public connect(): void {
+    if (this.disposed || typeof window === "undefined") return;
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+    if (this.connectTimer !== null) return;
+
+    this.connectTimer = window.setTimeout(() => {
+      this.connectTimer = null;
+      this.openSocket();
+    }, 80);
+  }
+
+  private openSocket(): void {
     if (this.disposed || typeof window === "undefined") return;
     if (
       this.ws &&
@@ -410,6 +427,10 @@ export class V80PresenceClient {
 
   public dispose(): void {
     this.disposed = true;
+    if (this.connectTimer !== null) {
+      window.clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

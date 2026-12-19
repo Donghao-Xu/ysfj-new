@@ -4,26 +4,21 @@ import type { CollisionProxy } from "@/spatial/spatialCollisionConfig";
 import type { V74MaterialPool } from "@/v74Temple/v74Materials";
 import { createCurvedXieshanRoof } from "@/v74Temple/v74RoofEnhancer";
 
-export const V80_ENTRANCE_WING_SCREENS = [
-  {
-    id: "#10-west-wing",
-    label: "万佛照壁·西翼琉璃屏",
-    plaqueTitle: "西悟琉璃",
-    anchor: [-4.8, 0.0, 60.5] as [number, number, number],
-    rotYDeg: -20,
-  },
-  {
-    id: "#10-east-wing",
-    label: "万佛照壁·东翼琉璃屏",
-    plaqueTitle: "东觉宝相",
-    anchor: [4.8, 0.0, 60.5] as [number, number, number],
-    rotYDeg: 20,
-  },
-] as const;
+export const V80_ENTRANCE_SPIRIT_WALL = {
+  id: "#10",
+  label: "山门内万佛琉璃大照壁",
+  southPlaqueTitle: "万佛朝宗",
+  northPlaqueTitle: "云上梵境",
+  anchor: [0.0, 0.0, 35.9] as [number, number, number],
+  width: 7.0,
+  plinthWidth: 7.4,
+  plinthDepth: 1.08,
+  height: 4.62,
+} as const;
 
 export const V80_ENTRANCE_LANTERN_POSTS: ReadonlyArray<[number, number, number]> = [
-  [-2.6, 0.0, 63.0],
-  [2.6, 0.0, 63.0],
+  [-3.4, 0.0, 64.5],
+  [3.4, 0.0, 64.5],
 ];
 
 function boxGeo(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
@@ -81,27 +76,27 @@ function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /**
- * 导出开阔山门前区对称双翼万佛琉璃屏风及仪仗石灯碰撞代理
- * 中央御道 X in [-3.1, +3.1] 保持完全无遮挡畅通
+ * 导出山门内前院中轴「万佛琉璃大照壁」及山门外御道双翼石灯碰撞代理
+ * 照壁位于 #01 山门北阶与 #02 天王殿南阶之间的开阔前院正中（X ∈ [-3.7, +3.7], Z = 35.9），
+ * 既可从入山起点与山门外自然遮蔽大殿佛像视线，又在东西两侧留出宽裕青石绕行御道，与鼓楼(#11)/钟楼(#12)顺畅衔接。
  */
 export function buildV80EntranceCollisionProxies(): CollisionProxy[] {
-  const proxies: CollisionProxy[] = [];
-  for (const w of V80_ENTRANCE_WING_SCREENS) {
-    proxies.push({
-      id: w.id,
-      label: w.label,
+  const sw = V80_ENTRANCE_SPIRIT_WALL;
+  const proxies: CollisionProxy[] = [
+    {
+      id: sw.id,
+      label: sw.label,
       kind: "box",
       category: "building",
-      center: [w.anchor[0], 1.95, w.anchor[2]],
-      size: [3.2, 3.9, 0.96],
-      rotationYDeg: w.rotYDeg,
+      center: [sw.anchor[0], sw.height * 0.5, sw.anchor[2]],
+      size: [sw.plinthWidth, sw.height, sw.plinthDepth],
       isTestProxy: false,
-    });
-  }
+    },
+  ];
   V80_ENTRANCE_LANTERN_POSTS.forEach(([lx, ly, lz], idx) => {
     proxies.push({
       id: `v80-entry-lantern-${idx}`,
-      label: "开阔山门仪仗石灯",
+      label: "山门外御道仪仗石灯",
       kind: "box",
       category: "obstacle",
       center: [lx, ly + 0.95, lz],
@@ -113,10 +108,7 @@ export function buildV80EntranceCollisionProxies(): CollisionProxy[] {
 }
 
 /**
- * 构建开阔寺院山门入口仪式组团：
- * - 移除正中牌坊 #09 与阻挡视线的正中影壁 #10
- * - 在中轴御道东西两侧对称设置斜向迎宾「万佛琉璃屏」(#10 双翼)，正中视域直通 #01 山门、#02 天王殿与 #03 大雄宝殿
- * - 加设御道南段迎宾石灯柱
+ * 构建山门内中轴大型琉璃照壁 #10（全寺唯一入口影壁，入山门后迎壁礼敬，东西分流绕壁入前院）
  */
 export function buildV80OpenEntranceGroup(
   materials: V74MaterialPool,
@@ -129,78 +121,116 @@ export function buildV80OpenEntranceGroup(
   group.name = "v80-open-entrance-ensemble";
   const disposables: THREE.BufferGeometry[] = [];
 
-  for (const wing of V80_ENTRANCE_WING_SCREENS) {
-    const wg = new THREE.Group();
-    wg.name = `building-${wing.id}`;
-    wg.position.set(...wing.anchor);
-    wg.rotation.y = THREE.MathUtils.degToRad(wing.rotYDeg);
+  const sw = V80_ENTRANCE_SPIRIT_WALL;
+  const wallGroup = new THREE.Group();
+  wallGroup.name = "building-#10-central-spirit-wall";
+  wallGroup.position.set(...sw.anchor);
 
-    const addPart = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string) => {
-      disposables.push(geo);
-      const m = new THREE.Mesh(geo, mat);
-      m.name = name;
-      m.castShadow = castShadow;
-      m.receiveShadow = true;
-      wg.add(m);
-    };
+  const addPart = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string) => {
+    disposables.push(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.name = name;
+    m.castShadow = castShadow;
+    m.receiveShadow = true;
+    wallGroup.add(m);
+  };
 
-    addPart(boxGeo(3.2, 0.34, 0.96, 0, 0.17, 0), materials.base.granite, `${wing.id}-xumi`);
-    addPart(boxGeo(2.96, 0.54, 0.72, 0, 0.61, 0), materials.base.brickBase, `${wing.id}-brick`);
-    addPart(boxGeo(2.84, 2.25, 0.6, 0, 2.0, 0), materials.base.timberCrimson, `${wing.id}-core`);
-    addPart(
-      mergeSafe([
-        boxGeo(2.54, 0.09, 0.68, 0, 1.25, 0),
-        boxGeo(2.54, 0.09, 0.68, 0, 2.86, 0),
-        boxGeo(0.12, 1.62, 0.68, -1.21, 2.05, 0),
-        boxGeo(0.12, 1.62, 0.68, 1.21, 2.05, 0),
-      ]),
-      materials.base.granite,
-      `${wing.id}-frame`,
-    );
+  // Sculpted white granite Xumi pedestal + splayed drum piers at both ends
+  addPart(
+    mergeSafe([
+      boxGeo(sw.plinthWidth, 0.24, sw.plinthDepth, 0, 0.12, 0),
+      boxGeo(sw.plinthWidth - 0.24, 0.18, sw.plinthDepth - 0.18, 0, 0.33, 0),
+      boxGeo(sw.plinthWidth - 0.12, 0.12, sw.plinthDepth - 0.08, 0, 0.48, 0),
+      boxGeo(0.56, 2.65, 0.98, -sw.width * 0.5 + 0.18, 1.84, 0),
+      boxGeo(0.56, 2.65, 0.98, sw.width * 0.5 - 0.18, 1.84, 0),
+    ]),
+    materials.base.granite,
+    "#10-xumi-plinth-and-piers",
+  );
 
-    const roof = createCurvedXieshanRoof({
-      style: "xuanshan",
-      spanWidth: 3.65,
-      spanDepth: 1.48,
-      eaveY: 3.16,
-      ridgeY: 3.92,
-      feiyanLift: 0.22,
-      juzheSag: 0.2,
-      withChiwen: true,
-      chiwenScale: 0.56,
-    });
-    addPart(roof.tileGeo, materials.base.roofTileGrey, `${wing.id}-tiles`);
-    addPart(roof.soffitGeo, materials.base.timberDark, `${wing.id}-soffit`);
-    addPart(roof.ridgeGeo, materials.base.ridgeTrim, `${wing.id}-ridge`);
-    if (roof.gableGeo) {
-      addPart(roof.gableGeo, materials.base.plasterOchre, `${wing.id}-gable`);
-    }
+  // Brick waist & crimson timber spirit screen body (strictly opaque solid depth = 0.72m)
+  addPart(
+    boxGeo(sw.width - 0.32, 0.58, 0.82, 0, 0.83, 0),
+    materials.base.brickBase,
+    "#10-brick-waist",
+  );
+  addPart(
+    boxGeo(sw.width - 0.56, 2.52, 0.7, 0, 2.38, 0),
+    materials.base.timberCrimson,
+    "#10-screen-core",
+  );
 
-    const goldParts: THREE.BufferGeometry[] = [roof.goldGeo];
-    for (const faceZ of [-0.33, 0.33]) {
-      for (const mx of [-0.72, 0.0, 0.72]) {
-        const disc = new THREE.CylinderGeometry(0.2, 0.2, 0.045, 14).toNonIndexed();
-        disc.rotateX(Math.PI * 0.5);
-        disc.translate(mx, 2.06, faceZ);
-        goldParts.push(disc);
-      }
-    }
-    addPart(mergeSafe(goldParts), materials.base.gildedGold, `${wing.id}-gold`);
+  // Recessed dark timber border frames & relief mullions dividing screen into 3 balanced bays
+  addPart(
+    mergeSafe([
+      boxGeo(sw.width - 0.92, 0.12, 0.78, 0, 1.22, 0),
+      boxGeo(sw.width - 0.92, 0.12, 0.78, 0, 3.52, 0),
+      boxGeo(0.15, 2.32, 0.8, -1.24, 2.37, 0),
+      boxGeo(0.15, 2.32, 0.8, 1.24, 2.37, 0),
+      boxGeo(0.16, 2.32, 0.8, -(sw.width * 0.5 - 0.54), 2.37, 0),
+      boxGeo(0.16, 2.32, 0.8, sw.width * 0.5 - 0.54, 2.37, 0),
+    ]),
+    materials.base.timberDark,
+    "#10-relief-frames",
+  );
 
-    // Plaque facing visitors
-    const frameGeo = boxGeo(1.38, 0.44, 0.07, 0, 2.7, 0.36);
-    const faceGeo = new THREE.BoxGeometry(1.26, 0.34, 0.032).toNonIndexed();
-    faceGeo.translate(0, 2.7, 0.395);
-    disposables.push(frameGeo, faceGeo);
-    wg.add(
-      new THREE.Mesh(frameGeo, materials.base.gildedGold),
-      new THREE.Mesh(faceGeo, materials.getPlaqueMaterial(wing.plaqueTitle)),
-    );
-
-    group.add(wg);
+  // Curved Xieshan glazed tile roof capping the spirit wall
+  const roof = createCurvedXieshanRoof({
+    style: "xieshan",
+    spanWidth: sw.width + 0.85,
+    spanDepth: 1.78,
+    eaveY: 3.68,
+    ridgeY: 4.62,
+    feiyanLift: 0.28,
+    juzheSag: 0.22,
+    withChiwen: true,
+    chiwenScale: 0.68,
+  });
+  addPart(roof.tileGeo, materials.base.roofTileGrey, "#10-tiles");
+  addPart(roof.soffitGeo, materials.base.timberDark, "#10-soffit");
+  addPart(roof.ridgeGeo, materials.base.ridgeTrim, "#10-ridge");
+  if (roof.gableGeo) {
+    addPart(roof.gableGeo, materials.base.plasterOchre, "#10-gable");
   }
 
-  // Flanking stone entry lanterns at [±2.6, 0, 63.0]
+  // Embossed gilded lotus/dharma wheel medallions on both South & North faces
+  const goldParts: THREE.BufferGeometry[] = [roof.goldGeo];
+  for (const faceZ of [-0.38, 0.38]) {
+    for (const mx of [-2.08, 0.0, 2.08]) {
+      const r = mx === 0 ? 0.42 : 0.28;
+      const disc = new THREE.CylinderGeometry(r, r, 0.048, 18).toNonIndexed();
+      disc.rotateX(Math.PI * 0.5);
+      disc.translate(mx, 2.36, faceZ);
+      goldParts.push(disc);
+
+      const ring = new THREE.TorusGeometry(r + 0.08, 0.024, 6, 18).toNonIndexed();
+      ring.translate(mx, 2.36, faceZ + (faceZ > 0 ? 0.015 : -0.015));
+      goldParts.push(ring);
+    }
+  }
+  addPart(mergeSafe(goldParts), materials.base.gildedGold, "#10-gilt-reliefs");
+
+  // South-facing & North-facing plaques
+  const addWallPlaque = (title: string, zSign: 1 | -1) => {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(0, 3.24, zSign * 0.44);
+    pGroup.rotation.y = zSign > 0 ? 0 : Math.PI;
+    const frameGeo = boxGeo(2.1, 0.56, 0.08, 0, 0, 0);
+    const faceGeo = new THREE.BoxGeometry(1.94, 0.44, 0.036).toNonIndexed();
+    faceGeo.translate(0, 0, 0.042);
+    disposables.push(frameGeo, faceGeo);
+    pGroup.add(
+      new THREE.Mesh(frameGeo, materials.base.gildedGold),
+      new THREE.Mesh(faceGeo, materials.getPlaqueMaterial(title)),
+    );
+    wallGroup.add(pGroup);
+  };
+  addWallPlaque(sw.southPlaqueTitle, 1);
+  addWallPlaque(sw.northPlaqueTitle, -1);
+
+  group.add(wallGroup);
+
+  // Flanking stone lanterns outside the bilateral bypass paths
   const lanternParts: THREE.BufferGeometry[] = [];
   for (const [lx, ly, lz] of V80_ENTRANCE_LANTERN_POSTS) {
     lanternParts.push(

@@ -1,0 +1,110 @@
+================================================================================
+云上梵境 V9.2 Phase 2 全量独立复算与闭合审查日志
+执行时间戳: 2026-12-17T15:24:21.207Z
+================================================================================
+
+--- [1] 总规划红线 20 顶点多边形复算 ---
+[PASS] Redline-Vertex-Count: vertices=20
+[PASS] Redline-Area-DualAlgo: Shoelace(V06=186.8667)=140000.002500㎡, FanTri=140000.002500㎡, ExactV06=140000.000000㎡, Rounded2Dec=140000.00㎡, Perimeter=1715.4164m
+[PASS] Redline-Simple-NonCollinear: selfIntersections=0, collinear=0
+
+--- [2] 非凸红线与 9 矩形分区（36 角点）+ Z10 补集复算 ---
+[PASS] Zones-36-Corners-Inside: 36/36 角点全在红线内 (修正原报告 40/40 笔误)
+[PASS] Zones-EdgeCrossings-720Tests: edgeCrossings=0 (9×4×20=720边对)
+[PASS] Zones-RedlineVertsInside-180Tests: redlineVertsInZones=0 (9×20=180次点含检验)
+[PASS] Zones-0.5m-DenseGrid: outside=0/273680 网格点
+[PASS] Zones-PairwiseDisjoint: overlaps=0, Union(Z01..Z09)=68420㎡, Z10=71580.0025㎡, Total=140000.0025㎡
+
+--- [3] 全寺 54 个实体 10 层空间几何与三层包络复算 ---
+[PASS] Entities-Count-54: count=54
+[PASS] Entities-3Layer-AABB-Overlaps: body=0, stylobate=0, eave=0, minStyloGap=1.00m (#20 <-> #21)
+[PASS] Entities-ZoneContainment-And-TerrainY: zoneEscapes=0, terrainErrors=0
+[PASS] Forecourt-01-02-And-10-11-Clearances: #01/#02台基净距=32.00m, 主体净距=36.50m, #10/#11东西净距=71.00m
+[PASS] POND01-vs-#23-Buffer: gap=3.00m (外台基2940㎡, 池体2720㎡, 池壁212㎡, 净水面2508㎡)
+[PASS] B28M-Budget-And-Solo-Spacing: B28M净内框=807.04㎡, 房间合计=807.04㎡, 10林舍最小间距=26.00m (#28S03<->#28S04)
+
+--- [4] 全寺 61 条道路独立拆解、坡度与 3D BFS 单连通图复算 ---
+[PASS] Roads-Count-61-Unique-8Categories: count=61, uniqueIds=61, categories=8
+[PASS] Roads-Zero-Duplicates-And-Intrusions: dupEdges=0, intrusions=0, total2D=3353.94m, total3D=3358.19m, grossRoadArea=11674.21㎡
+[PASS] Roads-FireLanes-5.5m-6pct: VR16W(w=5.5m,maxSlope=6.00%), VR17E(w=5.5m,maxSlope=6.00%), VR15N(w=5.5m,maxSlope=2.77%)
+[PASS] Roads-VR20R-6.2pct-VR20M-VR19-11.4pct: VR20R(10段)=6.20%, VR20M跨越Z=-145坡度=11.40%, VR19=11.41%, VR19W=11.41%
+[PASS] Roads-VR21-Summit-Stairs: steps=160, landings=6, guardrail=1.2m, maxFlightSlope=25.80%
+[PASS] Roads-BFS-SingleConnectedComponent: visitedNodes=52/52, visitedRoads=61/61, connectedEntities=54/54, missing=0
+
+--- [5] 3D 多射线山门视廊遮挡复算 ---
+[PASS] Sightline-Shanmen-SpiritWall-Occlusion: 山门外穿三门洞射线被#38照壁全遮挡=28/28 (0%漏视); 过#02天王殿后直望#03清晰率=3/3 (100%通透)
+[PASS] Portal-HumanScale-And-WalkerCapsule: #39中门=6.4m×6m / 侧门=3.2m, #01山门中门=6m×4.8m / 侧门=3.6m (对比人体1.70m及V74胶囊体1.72m×Ø0.60m, 净余富余>=2.79x)
+
+--- [6] 容量口径剥离重算与 CSV 自动导出 ---
+[PASS] Capacity-PartB-Deductions-Match-03And04: Z01..Z09 建筑台基/水面/0.5m网格道路并集扣除全量核对一致 (mismatches=0)
+[PASS] Capacity-Core17-TypoFix-And-CleanSeparation: Core17=3149 (修正笔误3209), Sec12=371, #28=138 (由154校平为138), PartA_Visitor=3658, PartB_Outdoor=6897 (有效户外滞留面积=37300.27㎡), PartC_Sim=488 (日翻台=1592), ExcludedNonVisitor=154, SimultaneousTotal=11043 (>=3000常态 / >=5000峰值)
+
+--- [7] BFS 节点遍历序列全表 ---
+N-ENTRY-SOUTH -> N-STELE-CROSS -> N-SHANMEN-S -> N-STELE-W -> N-STELE-E -> N-WALL-S -> N-REAR-GATE-W -> N-REST-S -> N-REAR-GATE-E -> N-WALL-N -> N-LOTUS-NW -> N-TIANWANG-N -> N-DRUM-E -> N-BELL-W -> N-TRIPLE-E -> N-GARDEN-SE -> N-AXIS-CORE -> N-WING-W -> N-WING-E -> N-REAR-C -> N-TRIPLE-W -> N-MID-CROSS -> N-REST-W -> N-ZEN-GATE -> N-DHARMA-S -> N-ZEN-NE -> N-ZEN-SE -> N-DHARMA-N -> N-S03 -> N-S04 -> N-S07 -> N-S08 -> N-S05 -> N-S06 -> N-S09 -> N-S10 -> N-PAGODA-S -> N-PAGODA-N -> N-EAST-INFLECT -> N-WEST-INFLECT -> N-EAST-TRAIL-4 -> N-SUMMIT-BASE -> N-WEST-TRAIL-4 -> N-EAST-TRAIL-3 -> N-SUMMIT-TOP -> N-WEST-TRAIL-3 -> N-EAST-TRAIL-2 -> N-WEST-TRAIL-2 -> N-EAST-TRAIL-1 -> N-WEST-TRAIL-1 -> N-EAST-TRAIL-0 -> N-WEST-TRAIL-0
+
+--- [8] 61 条道路计算摘要表 ---
+VR01           | imperial-axis       | w=6.0m | L2D=40.00m | L3D=40.00m | avg=0.00% | max=0.00% | steps=0
+VR02           | imperial-axis       | w=8.0m | L2D=23.00m | L3D=23.00m | avg=0.00% | max=0.00% | steps=0
+VR04           | imperial-axis       | w=5.4m | L2D=23.70m | L3D=23.70m | avg=0.00% | max=0.00% | steps=8
+VR07           | imperial-axis       | w=5.0m | L2D=45.70m | L3D=45.70m | avg=0.00% | max=0.00% | steps=10
+VR08           | imperial-axis       | w=6.4m | L2D=68.00m | L3D=68.00m | avg=0.00% | max=0.00% | steps=0
+VR02-W         | courtyard-cross     | w=3.6m | L2D=20.80m | L3D=20.80m | avg=0.00% | max=0.00% | steps=0
+VR02-E         | courtyard-cross     | w=3.6m | L2D=20.80m | L3D=20.80m | avg=0.00% | max=0.00% | steps=0
+VR02-REST      | courtyard-cross     | w=2.6m | L2D=23.61m | L3D=23.61m | avg=0.00% | max=0.00% | steps=0
+VR05-W         | courtyard-cross     | w=3.4m | L2D=39.63m | L3D=39.63m | avg=0.00% | max=0.00% | steps=0
+VR05-E         | courtyard-cross     | w=3.4m | L2D=39.63m | L3D=39.63m | avg=0.00% | max=0.00% | steps=0
+VR06-W         | courtyard-cross     | w=3.2m | L2D=37.40m | L3D=37.40m | avg=0.00% | max=0.00% | steps=0
+VR06-E         | courtyard-cross     | w=3.2m | L2D=37.40m | L3D=37.40m | avg=0.00% | max=0.00% | steps=0
+VR09-W         | courtyard-cross     | w=3.0m | L2D=42.25m | L3D=42.25m | avg=0.00% | max=0.00% | steps=0
+VR09-E         | courtyard-cross     | w=3.0m | L2D=42.25m | L3D=42.25m | avg=0.00% | max=0.00% | steps=0
+VR10-W         | wing-corridor       | w=3.8m | L2D=39.25m | L3D=39.25m | avg=0.00% | max=0.00% | steps=0
+VR10-E         | wing-corridor       | w=3.8m | L2D=39.25m | L3D=39.25m | avg=0.00% | max=0.00% | steps=0
+VR11-W1        | wing-corridor       | w=3.0m | L2D=69.80m | L3D=69.80m | avg=0.00% | max=0.00% | steps=0
+VR11-W2        | wing-corridor       | w=3.0m | L2D=62.00m | L3D=62.00m | avg=0.00% | max=0.00% | steps=0
+VR11-E1        | wing-corridor       | w=3.0m | L2D=69.80m | L3D=69.80m | avg=0.00% | max=0.00% | steps=0
+VR11-E2        | wing-corridor       | w=3.0m | L2D=62.00m | L3D=62.00m | avg=0.00% | max=0.00% | steps=0
+VR11-RESTW     | wing-corridor       | w=2.4m | L2D=49.05m | L3D=49.05m | avg=0.00% | max=0.00% | steps=0
+VR12-W         | wing-corridor       | w=3.4m | L2D=52.25m | L3D=52.25m | avg=0.00% | max=0.00% | steps=0
+VR12-E         | wing-corridor       | w=3.4m | L2D=52.25m | L3D=52.25m | avg=0.00% | max=0.00% | steps=0
+VR13           | wing-corridor       | w=5.2m | L2D=10.50m | L3D=10.87m | avg=22.86% | max=32.00% | steps=16
+VR14-W         | wing-corridor       | w=2.6m | L2D=95.30m | L3D=95.30m | avg=0.00% | max=0.00% | steps=0
+VR14-E         | wing-corridor       | w=2.6m | L2D=95.30m | L3D=95.30m | avg=0.00% | max=0.00% | steps=0
+VR16W          | fire-lane           | w=5.5m | L2D=348.25m | L3D=348.32m | avg=0.78% | max=6.00% | steps=0
+VR17E          | fire-lane           | w=5.5m | L2D=356.25m | L3D=356.32m | avg=0.76% | max=6.00% | steps=0
+VR15N          | fire-lane           | w=5.5m | L2D=50.83m | L3D=50.84m | avg=0.00% | max=2.77% | steps=0
+VR18-POND      | garden-waterfront   | w=2.8m | L2D=116.25m | L3D=116.25m | avg=0.00% | max=0.00% | steps=0
+VR18-TEA       | garden-waterfront   | w=2.6m | L2D=129.30m | L3D=129.30m | avg=0.00% | max=0.00% | steps=0
+VR18-LINK      | garden-waterfront   | w=2.6m | L2D=53.66m | L3D=53.96m | avg=5.05% | max=25.00% | steps=16
+VR16-MAIN      | meditation-link     | w=3.4m | L2D=34.75m | L3D=34.75m | avg=0.00% | max=0.00% | steps=0
+VR16-COURTYARD | meditation-link     | w=2.4m | L2D=52.00m | L3D=52.00m | avg=0.00% | max=0.00% | steps=0
+VR16-B15       | meditation-link     | w=1.8m | L2D=66.97m | L3D=66.97m | avg=0.00% | max=0.00% | steps=0
+VR16-B16       | meditation-link     | w=1.8m | L2D=62.99m | L3D=62.99m | avg=0.00% | max=0.00% | steps=0
+VR16-B17       | meditation-link     | w=1.8m | L2D=21.70m | L3D=21.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B31       | meditation-link     | w=1.8m | L2D=15.70m | L3D=15.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B34       | meditation-link     | w=1.8m | L2D=21.70m | L3D=21.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B35       | meditation-link     | w=1.8m | L2D=17.70m | L3D=17.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B36       | meditation-link     | w=1.8m | L2D=51.70m | L3D=51.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B37       | meditation-link     | w=1.8m | L2D=45.70m | L3D=45.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B38       | meditation-link     | w=1.8m | L2D=51.70m | L3D=51.70m | avg=0.00% | max=0.00% | steps=0
+VR17-B39       | meditation-link     | w=1.8m | L2D=47.70m | L3D=47.70m | avg=0.00% | max=0.00% | steps=0
+VR19-GATE      | rear-mountain-trail | w=3.8m | L2D=15.20m | L3D=15.23m | avg=6.53% | max=7.38% | steps=6
+VR19-LOOPW     | rear-mountain-trail | w=2.6m | L2D=53.00m | L3D=53.06m | avg=3.63% | max=6.20% | steps=12
+VR19-LOOPE     | rear-mountain-trail | w=2.6m | L2D=53.00m | L3D=53.06m | avg=3.63% | max=6.20% | steps=12
+VR19           | rear-mountain-trail | w=2.2m | L2D=95.32m | L3D=95.43m | avg=0.36% | max=11.41% | steps=18
+VR19W          | rear-mountain-trail | w=2.2m | L2D=92.64m | L3D=92.74m | avg=0.40% | max=11.41% | steps=18
+VR20R1-S1      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R1-S2      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R1-S3      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R1-S4      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R1-S5      | rear-mountain-trail | w=2.2m | L2D=12.50m | L3D=12.52m | avg=6.20% | max=6.20% | steps=0
+VR20M          | rear-mountain-trail | w=2.2m | L2D=85.53m | L3D=85.55m | avg=0.17% | max=11.40% | steps=4
+VR20R2-S6      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R2-S7      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R2-S8      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R2-S9      | rear-mountain-trail | w=2.2m | L2D=10.00m | L3D=10.02m | avg=6.20% | max=6.20% | steps=0
+VR20R2-S10     | rear-mountain-trail | w=2.2m | L2D=13.00m | L3D=13.02m | avg=6.20% | max=6.20% | steps=0
+VR21           | cloud-summit-stair  | w=2.6m | L2D=107.99m | L3D=110.83m | avg=20.74% | max=25.80% | steps=160
+
+================================================================================
+复算总结论: failCount = 0 (ALL_MATHEMATICAL_CHECKS_PASS)
+================================================================================

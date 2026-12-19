@@ -17,16 +17,18 @@ import {
 } from "@/v74Temple/v74BaselineData";
 import { V74_COURTYARD_LANTERN_POSITIONS } from "@/v74Temple/v74BuildingBuilder";
 import {
+  V74_WING_HALL_OPTIONS,
   buildV74DizangHallSpec,
   buildV74TianwangBodySpec,
   buildV74UpperLibrarySpec,
   buildV74WingHallSpec,
+  type V74WingHallId,
 } from "@/v74Temple/v74BuildingSpecs";
 import { V74_MOUNTAIN_LANTERN_POSITIONS } from "@/v74Temple/v74RoadBuilder";
 import { getV74TerrainY } from "@/v74Temple/v74TerrainBuilder";
 import {
   V80_ENTRANCE_LANTERN_POSTS,
-  V80_ENTRANCE_WING_SCREENS,
+  V80_ENTRANCE_SPIRIT_WALL,
 } from "@/v80Entrance/v80EntranceRedesign";
 import { V80_SOLO_COTTAGE_SEEDS } from "@/v80Meditation/v80MeditationCompound";
 import {
@@ -484,9 +486,13 @@ function isInsideArchitectureOrPondOrCutout(x: number, z: number, padMargin = 0.
   ) {
     return true;
   }
-  // #10 entrance wings
-  for (const wing of V80_ENTRANCE_WING_SCREENS) {
-    if (Math.hypot(x - wing.anchor[0], z - wing.anchor[2]) <= 2.35) {
+  // #10 entrance spirit wall
+  {
+    const sw = V80_ENTRANCE_SPIRIT_WALL;
+    if (
+      Math.abs(x - sw.anchor[0]) <= sw.plinthWidth * 0.5 + 0.35 &&
+      Math.abs(z - sw.anchor[2]) <= sw.plinthDepth * 0.5 + 0.45
+    ) {
       return true;
     }
   }
@@ -504,14 +510,14 @@ function isInsideArchitectureOrPondOrCutout(x: number, z: number, padMargin = 0.
   if (x >= 57.1 && x <= 70.6 && z >= 5.5 && z <= 18.5) return true;
   if (x >= 41.3 && x <= 70.6 && z >= -8.3 && z <= -0.3) return true;
 
-  // 10 #28 solo cottages
+  // 10 #28 solo cottages (V8.2 enlarged plinth 6.9m x 7.5m + stairs)
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const rx = x - seed.centerXZ[0];
     const rz = z - seed.centerXZ[1];
     const rad = (seed.rotYDeg * Math.PI) / 180;
     const lx = rx * Math.cos(rad) - rz * Math.sin(rad);
     const lz = rx * Math.sin(rad) + rz * Math.cos(rad);
-    if (lx >= -3.65 && lx <= 3.65 && lz >= -3.15 && lz <= 5.25) {
+    if (lx >= -3.85 && lx <= 3.85 && lz >= -3.3 && lz <= 5.5) {
       return true;
     }
   }
@@ -598,7 +604,7 @@ function buildCourtyardBlanketsGeometry(): THREE.BufferGeometry | null {
   const skipCourt = (x: number, z: number) => {
     if (isInsideArchitectureOrPondOrCutout(x, z, 0.72)) return true;
     // Keep perimeter wall bases & main South/East gate openings clean
-    if (Math.abs(z - 46.0) < 0.7 && Math.abs(x) > 10.0) return true;
+    if (Math.abs(z - 46.0) < 0.7 && Math.abs(x) > 12.6) return true;
     if (Math.abs(x + 36.8) < 0.7 && z > -35 && z < 47) return true;
     if (Math.abs(x - 36.2) < 0.7 && z > -35 && z < 47) return true;
     return false;
@@ -761,7 +767,7 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
   addSpecRoofSnow(buildMainHallStandaloneV72Spec(), roofParts);
   addSpecRoofSnow(GUANYIN_HALL_V73_PLACEMENT.spec, roofParts);
 
-  // 2. #01 山门 monumental double-eave crown
+  // 2. #01 山门 V8.2 monumental double-eave crown
   {
     const rec01 = findV74BuildingById("#01");
     const anchor01: [number, number, number] = [
@@ -770,16 +776,16 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
       rec01.anchor[2],
     ];
     // Lower skirt
-    const inRx = 8.4;
-    const inRz = 2.4;
-    const lowRx = 12.35;
-    const lowRz = 4.95;
-    const lowEaveY = 5.44;
-    const waistTopY = 6.34;
+    const inRx = 10.6;
+    const inRz = 2.8;
+    const lowRx = 15.1;
+    const lowRz = 5.5;
+    const lowEaveY = 5.75;
+    const waistTopY = 6.72;
     const evalLowY = (t: number, xAbsNorm: number, zAbsNorm: number) =>
       waistTopY -
-      (waistTopY - lowEaveY) * evaluateJuzheDrop(t, 0.28 * 0.85) +
-      evaluateFeiyanLift(xAbsNorm, zAbsNorm, 0.42);
+      (waistTopY - lowEaveY) * evaluateJuzheDrop(t, 0.3 * 0.85) +
+      evaluateFeiyanLift(xAbsNorm, zAbsNorm, 0.48);
     for (const zSign of [-1, 1] as const) {
       const g = buildCurvedSnowMantle(
         (u, t, out) => {
@@ -814,12 +820,12 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
     addCustomXieshanSnow(
       {
         style: "xieshan",
-        spanWidth: 19.8,
-        spanDepth: 7.2,
-        eaveY: 7.62,
-        ridgeY: 11.3,
-        feiyanLift: 0.56,
-        juzheSag: 0.34,
+        spanWidth: 24.4,
+        spanDepth: 8.6,
+        eaveY: 8.42,
+        ridgeY: 13.8,
+        feiyanLift: 0.64,
+        juzheSag: 0.38,
         anchor: anchor01,
       },
       roofParts,
@@ -830,31 +836,24 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
   addSpecRoofSnow(buildV74TianwangBodySpec(), roofParts);
   addSpecRoofSnow(buildV74DizangHallSpec(), roofParts);
   addSpecRoofSnow(buildV74UpperLibrarySpec(), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#06", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.5, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#07", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.5, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#08", { roofStyle: "xieshan", doorClearWidth: 2.4, doorClearHeight: 2.7, porchDepth: 1.3, stairWidth: 3.0, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.45 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#13", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.55, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.25 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#14", { roofStyle: "yingshan", doorClearWidth: 2.4, doorClearHeight: 2.6, porchDepth: 1.2, stairWidth: 3.0, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#15", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.55, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.3 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#16", { roofStyle: "xieshan", doorClearWidth: 2.4, doorClearHeight: 2.65, porchDepth: 1.2, stairWidth: 3.0, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.4 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#17", { roofStyle: "yingshan", doorClearWidth: 2.0, doorClearHeight: 2.45, porchDepth: 1.1, stairWidth: 2.6, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.1 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#21", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.6, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.4 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#22", { roofStyle: "xuanshan", doorClearWidth: 2.2, doorClearHeight: 2.6, porchDepth: 1.2, stairWidth: 2.8, stairSteps: 3, stairRun: 1.08, eaveHeight: 3.4 }), roofParts);
-  addSpecRoofSnow(buildV74WingHallSpec("#23", { roofStyle: "xuanshan", doorClearWidth: 2.4, doorClearHeight: 2.5, porchDepth: 0.9, stairWidth: 2.6, stairSteps: 2, stairRun: 0.8, eaveHeight: 2.9 }), roofParts);
+  for (const id of Object.keys(V74_WING_HALL_OPTIONS) as V74WingHallId[]) {
+    addSpecRoofSnow(buildV74WingHallSpec(id, V74_WING_HALL_OPTIONS[id]), roofParts);
+  }
 
-  // 4. #10 Entrance glazed screen wings
-  for (const w of V80_ENTRANCE_WING_SCREENS) {
+  // 4. #10 Entrance glazed spirit wall
+  {
+    const sw10 = V80_ENTRANCE_SPIRIT_WALL;
     addCustomXieshanSnow(
       {
-        style: "xuanshan",
-        spanWidth: 3.65,
-        spanDepth: 1.48,
-        eaveY: 3.16,
-        ridgeY: 3.92,
-        feiyanLift: 0.22,
-        juzheSag: 0.2,
-        anchor: w.anchor,
-        rotYDeg: w.rotYDeg,
+        style: "xieshan",
+        spanWidth: sw10.width + 0.85,
+        spanDepth: 1.78,
+        eaveY: 3.68,
+        ridgeY: 4.62,
+        feiyanLift: 0.28,
+        juzheSag: 0.22,
+        anchor: sw10.anchor,
+        rotYDeg: 0,
       },
       roofParts,
     );
@@ -918,7 +917,7 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
   // 7. #24 7-tier Octagonal Pagoda eaves
   {
     const rec24 = findV74BuildingById("#24");
-    let curY = 3.7;
+    let curY = 4.1;
     for (let tier = 0; tier < 7; tier++) {
       const radius = 3.05 - tier * 0.25;
       const tierH = tier === 0 ? 0.45 : Math.max(1.5, 2.25 - tier * 0.13);
@@ -1017,8 +1016,8 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
       style: "xuanshan",
       spanWidth: 30.2,
       spanDepth: 9.0,
-      eaveY: medBaseY + 3.22,
-      ridgeY: medBaseY + 4.85,
+      eaveY: medBaseY + 3.62,
+      ridgeY: medBaseY + 5.25,
       feiyanLift: 0.3,
       juzheSag: 0.24,
       anchor: [56.0, 0, -4.25],
@@ -1029,12 +1028,12 @@ function buildRoofMantlesGeometry(): THREE.BufferGeometry | null {
     addCustomXieshanSnow(
       {
         style: seed.roofStyle,
-        spanWidth: 7.4,
-        spanDepth: 7.9,
-        eaveY: seed.padY + 3.04,
-        ridgeY: seed.padY + 4.46,
-        feiyanLift: 0.26,
-        juzheSag: 0.2,
+        spanWidth: 7.9,
+        spanDepth: 8.4,
+        eaveY: seed.padY + 3.58,
+        ridgeY: seed.padY + 5.05,
+        feiyanLift: 0.28,
+        juzheSag: 0.22,
         anchor: [seed.centerXZ[0], 0, seed.centerXZ[1]],
         rotYDeg: seed.rotYDeg,
         localOffsetZ: 0.6,
@@ -1093,8 +1092,8 @@ function buildWallAndLanternCapsGeometry(): THREE.BufferGeometry | null {
 
   // Perimeter Monastery Enclosure Wall copings
   const mainWalls: Array<{ x: number; z: number; len: number; halfSpan: number; rise: number; baseY: number; alongX: boolean }> = [
-    { x: -23.59, z: 46.0, len: 26.1, halfSpan: 0.37, rise: 0.21, baseY: 2.7, alongX: true },
-    { x: 23.4, z: 46.0, len: 25.72, halfSpan: 0.37, rise: 0.21, baseY: 2.7, alongX: true },
+    { x: -24.79, z: 46.0, len: 23.7, halfSpan: 0.37, rise: 0.21, baseY: 2.7, alongX: true },
+    { x: 24.6, z: 46.0, len: 23.32, halfSpan: 0.37, rise: 0.21, baseY: 2.7, alongX: true },
     { x: -36.8, z: 6.5, len: 79.52, halfSpan: 0.38, rise: 0.21, baseY: 2.7, alongX: false },
     { x: 36.2, z: 29.9, len: 32.72, halfSpan: 0.38, rise: 0.21, baseY: 2.7, alongX: false },
     { x: 36.2, z: -11.4, len: 43.72, halfSpan: 0.38, rise: 0.21, baseY: 2.7, alongX: false },

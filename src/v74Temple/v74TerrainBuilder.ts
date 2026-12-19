@@ -633,8 +633,8 @@ export function buildV74TerrainAndNature(
     d: number;
     name: string;
   }> = [
-    { name: "monastery-wall-south-west", x: -23.59, z: 46.0, w: 25.98, h: 2.7, d: 0.42 },
-    { name: "monastery-wall-south-east", x: 23.4, z: 46.0, w: 25.6, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-west", x: -24.79, z: 46.0, w: 23.58, h: 2.7, d: 0.42 },
+    { name: "monastery-wall-south-east", x: 24.6, z: 46.0, w: 23.2, h: 2.7, d: 0.42 },
     { name: "monastery-wall-west-lower", x: -36.8, z: 6.5, w: 0.44, h: 2.7, d: 79.4 },
     // Split east enclosure wall cleanly at Z in [10.4, 13.6] (3.2m East Zen Gate to #28 静修院)
     { name: "monastery-wall-east-lower-south", x: 36.2, z: 29.9, w: 0.44, h: 2.7, d: 32.6 },
@@ -704,7 +704,7 @@ export function buildV74TerrainAndNature(
   }
 
   // Crimson timber frames & pilasters flanking South Gate (#01 sides) & East Zen Gate (Z in [10.4, 13.6])
-  for (const sx of [-11.86, 11.86] as const) {
+  for (const sx of [-13.0, 13.0] as const) {
     wallCrimsonGeos.push(
       applyWallPlanarUV(new THREE.BoxGeometry(0.24, 2.74, 0.5).translate(sx, 1.37, 46.0), 1.4),
     );

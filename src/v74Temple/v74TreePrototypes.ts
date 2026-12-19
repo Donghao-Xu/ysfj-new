@@ -175,38 +175,87 @@ function makeSprigCluster(
   return cards;
 }
 
+function makeLimbSegment(
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  rTop: number,
+  rBot: number,
+  radialSegs: number,
+): THREE.BufferGeometry {
+  const dir = new THREE.Vector3(bx - ax, by - ay, bz - az);
+  const len = Math.max(0.18, dir.length());
+  dir.normalize();
+  const seg = new THREE.CylinderGeometry(rTop, rBot, len, radialSegs);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  seg.applyQuaternion(q);
+  seg.translate((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+  return seg;
+}
+
 /**
  * Builds a realistic multi-tier bare winter branch skeleton for deciduous trees
- * so winter silhouettes show natural spreading limbs and fine twigs instead of green foliage cards.
+ * whose primary limbs physically sprout from the trunk fork/bough origin so no branches float in mid-air.
  */
 function makeBareBranchCrown(
   limbs: ReadonlyArray<readonly [number, number, number, number, number]>,
   twigRings: number,
   baseThick: number,
   radialSegs: number,
+  forkY: number,
+  stemBias = 0.14,
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   limbs.forEach(([px, py, pz, r, h], idx) => {
-    const mainLen = Math.max(0.65, Math.hypot(px, pz) * 0.52 + h * 0.45);
-    const tiltYaw = Math.atan2(px, pz);
-    const branch = new THREE.CylinderGeometry(baseThick * 0.34, baseThick * 0.78, mainLen, radialSegs);
-    branch.rotateX(0.62);
-    branch.rotateY(tiltYaw);
-    branch.translate(px * 0.55, py - h * 0.14, pz * 0.55);
-    parts.push(branch);
+    const startX = px * stemBias;
+    const startY = forkY;
+    const startZ = pz * stemBias;
+    const tipX = px * 0.94;
+    const tipY = py + Math.min(0.28, h * 0.14);
+    const tipZ = pz * 0.94;
 
+    parts.push(
+      makeLimbSegment(
+        startX,
+        startY,
+        startZ,
+        tipX,
+        tipY,
+        tipZ,
+        baseThick * 0.3,
+        baseThick * 0.82,
+        radialSegs,
+      ),
+    );
+
+    const tiltYaw = Math.atan2(px, pz);
     for (let t = 0; t < twigRings; t++) {
-      const subAng = tiltYaw + (t - (twigRings - 1) * 0.5) * 0.85 + idx * 0.35;
-      const subLen = Math.max(0.42, r * 0.52);
-      const twig = new THREE.CylinderGeometry(baseThick * 0.14, baseThick * 0.36, subLen, Math.max(4, radialSegs - 1));
-      twig.rotateX(0.84 + (t % 2) * 0.18);
-      twig.rotateY(subAng);
-      twig.translate(
-        px * 0.8 + Math.sin(subAng) * subLen * 0.35,
-        py + (t % 2) * 0.18,
-        pz * 0.8 + Math.cos(subAng) * subLen * 0.35,
+      const frac = t === 0 ? 0.62 : t === 1 ? 0.82 : 0.95;
+      const sx = THREE.MathUtils.lerp(startX, tipX, frac);
+      const sy = THREE.MathUtils.lerp(startY, tipY, frac);
+      const sz = THREE.MathUtils.lerp(startZ, tipZ, frac);
+      const subAng = tiltYaw + (t - (twigRings - 1) * 0.5) * 0.92 + idx * 0.41;
+      const subLen = Math.max(0.45, r * (0.48 - t * 0.05));
+      const ex = sx + Math.sin(subAng) * subLen * 0.82;
+      const ey = sy + subLen * (0.48 + (t % 2) * 0.16);
+      const ez = sz + Math.cos(subAng) * subLen * 0.82;
+
+      parts.push(
+        makeLimbSegment(
+          sx,
+          sy,
+          sz,
+          ex,
+          ey,
+          ez,
+          baseThick * 0.12,
+          baseThick * 0.34,
+          Math.max(4, radialSegs - 1),
+        ),
       );
-      parts.push(twig);
     }
   });
   return mergeTreeGeometries(parts);
@@ -838,9 +887,9 @@ export function buildAllTreeLodGeometries(): {
       if (idx < 3) c1.push(...makeSprigCluster(px, py, pz, r * 1.15, h * 1.15, idx * 1.1, 0.12, false));
     });
     const c2 = [...makeSprigCluster(0, 3.7, 0, 2.0, 2.2, 0.5, 0.06, false)];
-    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.085, 5);
-    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 3), 2, 0.075, 4);
-    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 2), 1, 0.07, 4);
+    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.085, 5, 2.25, 0.15);
+    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 3), 2, 0.075, 4, 2.35, 0.12);
+    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 2), 1, 0.07, 4, 2.3, 0.1);
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),
@@ -955,9 +1004,9 @@ export function buildAllTreeLodGeometries(): {
       }
     });
     const c2 = [...makeSprigCluster(0, 12.2, 0, 5.8, 5.2, 0.3, 0.08, false)];
-    const winterCrown0 = makeBareBranchCrown(canopyPuffs, 3, 0.24, 5);
-    const winterCrown1 = makeBareBranchCrown(canopyPuffs.slice(0, 5), 2, 0.21, 4);
-    const winterCrown2 = makeBareBranchCrown(canopyPuffs.slice(0, 3), 1, 0.18, 4);
+    const winterCrown0 = makeBareBranchCrown(canopyPuffs, 3, 0.24, 5, 8.15, 0.16);
+    const winterCrown1 = makeBareBranchCrown(canopyPuffs.slice(0, 5), 2, 0.21, 4, 8.0, 0.14);
+    const winterCrown2 = makeBareBranchCrown(canopyPuffs.slice(0, 3), 1, 0.18, 4, 8.2, 0.08);
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),
@@ -1010,9 +1059,9 @@ export function buildAllTreeLodGeometries(): {
       if (idx < 7) c1.push(...makeSprigCluster(px, py, pz, r * 1.1, h * 1.1, idx * 0.85, 0.14, false));
     });
     const c2 = [...makeSprigCluster(0, 13.0, 0, 6.1, 5.6, 0.35, 0.08, false)];
-    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.26, 5);
-    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 5), 2, 0.22, 4);
-    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 3), 1, 0.19, 4);
+    const winterCrown0 = makeBareBranchCrown(lobes, 3, 0.26, 5, 8.75, 0.16);
+    const winterCrown1 = makeBareBranchCrown(lobes.slice(0, 5), 2, 0.22, 4, 8.45, 0.14);
+    const winterCrown2 = makeBareBranchCrown(lobes.slice(0, 3), 1, 0.19, 4, 8.7, 0.08);
     return {
       trunk0,
       crown0: mergeTreeGeometries(c0),

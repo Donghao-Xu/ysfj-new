@@ -358,11 +358,17 @@ export class SpatialCameraController {
     const moveX = clampLookDelta(e.movementX);
     const moveY = clampLookDelta(e.movementY);
     const pose = this.getPose();
-    const nextYaw = normalizeYawDeg(
-      pose.yawDeg - moveX * this.pointerLockSensitivity,
+    const nextYaw = computeHorizontalDragYawDeg(
+      pose.yawDeg,
+      moveX,
+      this.pointerLockSensitivity,
+      this.invertHorizontalDrag,
     );
-    const nextPitch = clampPitchDeg(
-      pose.pitchDeg - moveY * this.pointerLockSensitivity,
+    const nextPitch = computeVerticalDragPitchDeg(
+      pose.pitchDeg,
+      moveY,
+      this.pointerLockSensitivity,
+      this.invertVerticalDrag,
       this.pitchMinDeg,
       this.pitchMaxDeg,
     );

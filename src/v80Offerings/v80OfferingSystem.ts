@@ -87,8 +87,11 @@ type SmokeAnimNode = {
 type StationRuntime = {
   config: StationConfig;
   lampLit: boolean;
+  lampIgniteProgress: number;
   incenseCount: number;
+  incenseFadeProgress: number;
   flowersCount: number;
+  flowersScaleProgress: number;
   bowCount: number;
   lampVisualGroup: THREE.Group;
   incenseVisualGroup: THREE.Group;
@@ -148,30 +151,30 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   {
     hallId: "#05",
     hallName: "地藏殿",
-    playerCenter: [-21.1, 0.44, -14.5],
-    standPos: [-20.55, 0.44, -14.5],
-    triggerRadius: 5.8,
+    playerCenter: [-22.55, 0.44, -14.5],
+    standPos: [-22.85, 0.44, -14.5],
+    triggerRadius: 6.4,
     lamps: [
       {
-        pos: localToWorld(-0.74, 0.44 + 1.11, -0.62, { anchor: [-21.5, 0, -14.5], rotYDeg: 90 }),
+        pos: localToWorld(-0.74, 0.44 + 1.11, -1.45, { anchor: [-23.1, 0, -14.5], rotYDeg: 90 }),
         hasBuiltInStand: true,
       },
       {
-        pos: localToWorld(0.74, 0.44 + 1.11, -0.62, { anchor: [-21.5, 0, -14.5], rotYDeg: 90 }),
+        pos: localToWorld(0.74, 0.44 + 1.11, -1.45, { anchor: [-23.1, 0, -14.5], rotYDeg: 90 }),
         hasBuiltInStand: true,
       },
     ],
     incense: {
-      pos: localToWorld(0, 0.44 + 1.07, -0.62, { anchor: [-21.5, 0, -14.5], rotYDeg: 90 }),
+      pos: localToWorld(0, 0.44 + 1.07, -1.45, { anchor: [-23.1, 0, -14.5], rotYDeg: 90 }),
       hasBuiltInCenser: true,
     },
     flowers: [
       {
-        pos: localToWorld(-0.42, 0.44 + 1.08, -0.52, { anchor: [-21.5, 0, -14.5], rotYDeg: 90 }),
+        pos: localToWorld(-0.42, 0.44 + 1.08, -1.35, { anchor: [-23.1, 0, -14.5], rotYDeg: 90 }),
         hasBuiltInVase: true,
       },
       {
-        pos: localToWorld(0.42, 0.44 + 1.08, -0.52, { anchor: [-21.5, 0, -14.5], rotYDeg: 90 }),
+        pos: localToWorld(0.42, 0.44 + 1.08, -1.35, { anchor: [-23.1, 0, -14.5], rotYDeg: 90 }),
         hasBuiltInVase: true,
       },
     ],
@@ -179,23 +182,23 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   {
     hallId: "#02",
     hallName: "天王殿",
-    playerCenter: [0, 0.44, 26.2],
-    standPos: [0, 0.44, 26.55],
-    triggerRadius: 5.8,
+    playerCenter: [0, 0.46, 27.0],
+    standPos: [0, 0.46, 26.85],
+    triggerRadius: 6.0,
     dedicatedStandTable: {
-      pos: [0, 0.44, 25.32],
+      pos: [0, 0.46, 25.65],
       width: 1.48,
       height: 0.78,
       depth: 0.48,
     },
     lamps: [
-      { pos: [-0.56, 1.22, 25.32], hasBuiltInStand: false },
-      { pos: [0.56, 1.22, 25.32], hasBuiltInStand: false },
+      { pos: [-0.56, 1.24, 25.65], hasBuiltInStand: false },
+      { pos: [0.56, 1.24, 25.65], hasBuiltInStand: false },
     ],
-    incense: { pos: [0, 1.22, 25.32], hasBuiltInCenser: false },
+    incense: { pos: [0, 1.24, 25.65], hasBuiltInCenser: false },
     flowers: [
-      { pos: [-0.32, 1.22, 25.36], hasBuiltInVase: false },
-      { pos: [0.32, 1.22, 25.36], hasBuiltInVase: false },
+      { pos: [-0.32, 1.24, 25.69], hasBuiltInVase: false },
+      { pos: [0.32, 1.24, 25.69], hasBuiltInVase: false },
     ],
   },
   {
@@ -217,30 +220,30 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   {
     hallId: "#08",
     hallName: "药师殿",
-    playerCenter: [-28.0, 0.38, 3.0],
-    standPos: [-27.55, 0.38, 3.0],
-    triggerRadius: 5.5,
+    playerCenter: [-28.8, 0.38, 3.0],
+    standPos: [-29.45, 0.38, 3.0],
+    triggerRadius: 6.4,
     lamps: [
       {
-        pos: localToWorld(-0.74, 0.38 + 1.11, -0.62, { anchor: [-28.5, 0, 3.0], rotYDeg: 90 }),
+        pos: localToWorld(-0.74, 0.38 + 1.11, -1.45, { anchor: [-29.7, 0, 3.0], rotYDeg: 90 }),
         hasBuiltInStand: true,
       },
       {
-        pos: localToWorld(0.74, 0.38 + 1.11, -0.62, { anchor: [-28.5, 0, 3.0], rotYDeg: 90 }),
+        pos: localToWorld(0.74, 0.38 + 1.11, -1.45, { anchor: [-29.7, 0, 3.0], rotYDeg: 90 }),
         hasBuiltInStand: true,
       },
     ],
     incense: {
-      pos: localToWorld(0, 0.38 + 1.07, -0.62, { anchor: [-28.5, 0, 3.0], rotYDeg: 90 }),
+      pos: localToWorld(0, 0.38 + 1.07, -1.45, { anchor: [-29.7, 0, 3.0], rotYDeg: 90 }),
       hasBuiltInCenser: true,
     },
     flowers: [
       {
-        pos: localToWorld(-0.42, 0.38 + 1.08, -0.52, { anchor: [-28.5, 0, 3.0], rotYDeg: 90 }),
+        pos: localToWorld(-0.42, 0.38 + 1.08, -1.35, { anchor: [-29.7, 0, 3.0], rotYDeg: 90 }),
         hasBuiltInVase: true,
       },
       {
-        pos: localToWorld(0.42, 0.38 + 1.08, -0.52, { anchor: [-28.5, 0, 3.0], rotYDeg: 90 }),
+        pos: localToWorld(0.42, 0.38 + 1.08, -1.35, { anchor: [-29.7, 0, 3.0], rotYDeg: 90 }),
         hasBuiltInVase: true,
       },
     ],
@@ -248,30 +251,30 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   {
     hallId: "#16",
     hallName: "罗汉堂",
-    playerCenter: [26.0, 0.38, 20.0],
-    standPos: [25.55, 0.38, 20.0],
-    triggerRadius: 5.5,
+    playerCenter: [27.5, 0.38, 20.0],
+    standPos: [28.15, 0.38, 20.0],
+    triggerRadius: 6.4,
     lamps: [
       {
-        pos: localToWorld(-0.74, 0.38 + 1.11, -0.6, { anchor: [26.5, 0, 20.0], rotYDeg: -90 }),
+        pos: localToWorld(-0.74, 0.38 + 1.11, -1.45, { anchor: [28.4, 0, 20.0], rotYDeg: -90 }),
         hasBuiltInStand: true,
       },
       {
-        pos: localToWorld(0.74, 0.38 + 1.11, -0.6, { anchor: [26.5, 0, 20.0], rotYDeg: -90 }),
+        pos: localToWorld(0.74, 0.38 + 1.11, -1.45, { anchor: [28.4, 0, 20.0], rotYDeg: -90 }),
         hasBuiltInStand: true,
       },
     ],
     incense: {
-      pos: localToWorld(0, 0.38 + 1.07, -0.6, { anchor: [26.5, 0, 20.0], rotYDeg: -90 }),
+      pos: localToWorld(0, 0.38 + 1.07, -1.45, { anchor: [28.4, 0, 20.0], rotYDeg: -90 }),
       hasBuiltInCenser: true,
     },
     flowers: [
       {
-        pos: localToWorld(-0.42, 0.38 + 1.08, -0.5, { anchor: [26.5, 0, 20.0], rotYDeg: -90 }),
+        pos: localToWorld(-0.42, 0.38 + 1.08, -1.35, { anchor: [28.4, 0, 20.0], rotYDeg: -90 }),
         hasBuiltInVase: true,
       },
       {
-        pos: localToWorld(0.42, 0.38 + 1.08, -0.5, { anchor: [26.5, 0, 20.0], rotYDeg: -90 }),
+        pos: localToWorld(0.42, 0.38 + 1.08, -1.35, { anchor: [28.4, 0, 20.0], rotYDeg: -90 }),
         hasBuiltInVase: true,
       },
     ],
@@ -279,17 +282,17 @@ const STATION_CONFIGS: readonly StationConfig[] = [
   {
     hallId: "#20",
     hallName: "藏经阁",
-    playerCenter: [0, 1.67, -45.2],
-    standPos: [0, 1.67, -44.75],
-    triggerRadius: 6.2,
+    playerCenter: [0, 1.67, -45.0],
+    standPos: [0, 1.67, -46.35],
+    triggerRadius: 6.8,
     lamps: [
-      { pos: [-0.74, 1.67 + 1.11, -45.5 - 0.62], hasBuiltInStand: true },
-      { pos: [0.74, 1.67 + 1.11, -45.5 - 0.62], hasBuiltInStand: true },
+      { pos: [-0.74, 1.67 + 1.11, -48.05], hasBuiltInStand: true },
+      { pos: [0.74, 1.67 + 1.11, -48.05], hasBuiltInStand: true },
     ],
-    incense: { pos: [0, 1.67 + 1.07, -45.5 - 0.62], hasBuiltInCenser: true },
+    incense: { pos: [0, 1.67 + 1.07, -48.05], hasBuiltInCenser: true },
     flowers: [
-      { pos: [-0.42, 1.67 + 1.08, -45.5 - 0.52], hasBuiltInVase: true },
-      { pos: [0.42, 1.67 + 1.08, -45.5 - 0.52], hasBuiltInVase: true },
+      { pos: [-0.42, 1.67 + 1.08, -47.95], hasBuiltInVase: true },
+      { pos: [0.42, 1.67 + 1.08, -47.95], hasBuiltInVase: true },
     ],
   },
 ];
@@ -305,6 +308,11 @@ function createLatheProfile(
 export class V80OfferingSystem {
   public readonly group = new THREE.Group();
   private readonly stations = new Map<string, StationRuntime>();
+  private readonly cachedLampGlowEntries: Array<{
+    hallId: string;
+    pos: [number, number, number];
+    intensity: number;
+  }> = [];
   private readonly disposables: Array<{ dispose: () => void }> = [];
 
   private readonly outerFlameMat: THREE.MeshBasicMaterial;
@@ -822,14 +830,22 @@ export class V80OfferingSystem {
       this.stations.set(cfg.hallId, {
         config: cfg,
         lampLit: false,
+        lampIgniteProgress: 0,
         incenseCount: 0,
+        incenseFadeProgress: 0,
         flowersCount: 0,
+        flowersScaleProgress: 0,
         bowCount: 0,
         lampVisualGroup,
         incenseVisualGroup,
         flowersVisualGroup,
         flames,
         smokes,
+      });
+      this.cachedLampGlowEntries.push({
+        hallId: cfg.hallId,
+        pos: [cfg.incense.pos[0], cfg.incense.pos[1] + 0.65, cfg.incense.pos[2]],
+        intensity: 0,
       });
     }
   }
@@ -866,14 +882,20 @@ export class V80OfferingSystem {
     const st = this.stations.get(hallId);
     if (!st) return;
     if (action === "lamp") {
+      const wasLit = st.lampLit;
       st.lampLit = true;
       st.lampVisualGroup.visible = true;
+      st.lampIgniteProgress = wasLit ? Math.max(0.7, st.lampIgniteProgress) : 0.05;
     } else if (action === "incense") {
+      const first = st.incenseCount === 0;
       st.incenseCount += 1;
       st.incenseVisualGroup.visible = true;
+      if (first) st.incenseFadeProgress = 0.05;
     } else if (action === "flowers") {
+      const first = st.flowersCount === 0;
       st.flowersCount += 1;
       st.flowersVisualGroup.visible = true;
+      if (first) st.flowersScaleProgress = 0.22;
     } else {
       st.bowCount += 1;
     }
@@ -931,36 +953,71 @@ export class V80OfferingSystem {
     };
   }
 
-  public update(elapsedSec: number): void {
+  public update(elapsedSec: number, dtSec = 0.016): void {
+    const step = Math.max(0.001, Math.min(0.1, dtSec));
     for (const st of this.stations.values()) {
       if (st.lampLit) {
+        if (st.lampIgniteProgress < 1) {
+          st.lampIgniteProgress = Math.min(1, st.lampIgniteProgress + step * 1.65);
+        }
+        const ig = st.lampIgniteProgress;
+        const igEase = ig * ig * (3 - 2 * ig);
         for (const f of st.flames) {
           const pulse =
             1.0 +
             Math.sin(elapsedSec * 7.2 + f.phase) * 0.08 +
             Math.sin(elapsedSec * 12.7 + f.phase * 1.4) * 0.045;
           const sway = Math.sin(elapsedSec * 4.8 + f.phase) * 0.04;
-          f.outerFlame.scale.set(0.96 + (pulse - 1) * 0.45, pulse, 0.96 + (pulse - 1) * 0.45);
+          const flameMul = 0.1 + 0.9 * igEase;
+          f.outerFlame.scale.set(
+            (0.96 + (pulse - 1) * 0.45) * flameMul,
+            pulse * flameMul,
+            (0.96 + (pulse - 1) * 0.45) * flameMul,
+          );
           f.outerFlame.rotation.z = sway;
-          f.innerFlame.scale.set(0.98, 0.96 + (pulse - 1) * 0.65, 0.98);
+          f.innerFlame.scale.set(0.98 * flameMul, (0.96 + (pulse - 1) * 0.65) * flameMul, 0.98 * flameMul);
           f.innerFlame.rotation.z = sway * 0.7;
-          f.halo.scale.setScalar(0.95 + (pulse - 1) * 0.95);
-          f.halo.position.y = f.baseY + 0.036 + (pulse - 1) * 0.015;
+          f.halo.scale.setScalar((0.95 + (pulse - 1) * 0.95) * (0.2 + 0.8 * igEase));
+          f.halo.position.y = f.baseY + 0.036 * flameMul + (pulse - 1) * 0.015;
         }
       }
 
       if (st.incenseCount > 0) {
+        if (st.incenseFadeProgress < 1) {
+          st.incenseFadeProgress = Math.min(1, st.incenseFadeProgress + step * 1.85);
+        }
+        const fade = st.incenseFadeProgress;
         for (const s of st.smokes) {
           const cycle = (elapsedSec * 0.34 + s.phase) % 1;
-          const y = s.basePos[1] + cycle * s.heightSpan;
+          const y = s.basePos[1] + cycle * s.heightSpan * fade;
           const swayX = Math.sin(elapsedSec * 2.0 + s.phase * 5.2) * 0.035 * cycle * s.driftSign;
           const swayZ = Math.cos(elapsedSec * 1.6 + s.phase * 4.1) * 0.028 * cycle;
           s.mesh.position.set(s.basePos[0] + swayX, y, s.basePos[2] + swayZ);
-          const grow = 0.48 + cycle * 1.3;
+          const grow = (0.48 + cycle * 1.3) * (0.25 + 0.75 * fade);
           s.mesh.scale.set(grow, grow * 1.2, grow);
         }
       }
+
+      if (st.flowersCount > 0 && st.flowersScaleProgress < 1) {
+        st.flowersScaleProgress = Math.min(1, st.flowersScaleProgress + step * 2.1);
+        const fe = st.flowersScaleProgress;
+        const sc = 0.72 + 0.28 * (fe * fe * (3 - 2 * fe));
+        st.flowersVisualGroup.scale.set(1, sc, 1);
+      }
     }
+  }
+
+  public getLitLampGlowEntries(): ReadonlyArray<{
+    hallId: string;
+    pos: [number, number, number];
+    intensity: number;
+  }> {
+    for (let i = 0; i < this.cachedLampGlowEntries.length; i++) {
+      const entry = this.cachedLampGlowEntries[i];
+      const st = this.stations.get(entry.hallId);
+      entry.intensity = st && st.lampLit ? 2.15 * st.lampIgniteProgress : 0;
+    }
+    return this.cachedLampGlowEntries;
   }
 
   public getStationSnapshots(): Array<{

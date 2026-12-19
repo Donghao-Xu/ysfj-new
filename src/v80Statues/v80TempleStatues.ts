@@ -55,16 +55,37 @@ function wrapStatueWithLod(
 
   const lowGroup = new THREE.Group();
   lowGroup.name = `${name}-lod-far`;
-  const silGeo = new THREE.CylinderGeometry(0.32 * scale, 0.56 * scale, 1.85 * scale, 10).toNonIndexed();
-  silGeo.translate(0, 0.925 * scale, 0);
-  disposables.push(silGeo);
-  const silMesh = new THREE.Mesh(silGeo, mats.burnishedGilt);
-  silMesh.castShadow = false;
-  silMesh.receiveShadow = true;
-  lowGroup.add(silMesh);
+
+  // Multi-part recognizable low-poly statue silhouette (pedestal + draped robe + torso + head + mandorla ring)
+  const pedGeo = new THREE.CylinderGeometry(0.54 * scale, 0.68 * scale, 0.34 * scale, 10).toNonIndexed();
+  pedGeo.translate(0, 0.17 * scale, 0);
+  const lapGeo = new THREE.CylinderGeometry(0.42 * scale, 0.58 * scale, 0.42 * scale, 10).toNonIndexed();
+  lapGeo.scale(1.12, 1, 0.82);
+  lapGeo.translate(0, 0.52 * scale, 0.03 * scale);
+  const torsoGeo = new THREE.CylinderGeometry(0.28 * scale, 0.36 * scale, 0.62 * scale, 10).toNonIndexed();
+  torsoGeo.scale(1.06, 1, 0.76);
+  torsoGeo.translate(0, 1.02 * scale, 0);
+  const headGeo = new THREE.SphereGeometry(0.19 * scale, 8, 6).toNonIndexed();
+  headGeo.translate(0, 1.54 * scale, 0.02 * scale);
+  const haloGeo = new THREE.TorusGeometry(0.84 * scale, 0.045 * scale, 6, 18).toNonIndexed();
+  haloGeo.scale(1, 1.18, 1);
+  haloGeo.translate(0, 1.24 * scale, -0.34 * scale);
+
+  disposables.push(pedGeo, lapGeo, torsoGeo, headGeo, haloGeo);
+
+  const pedMesh = new THREE.Mesh(pedGeo, mats.antiqueBronze);
+  const lapMesh = new THREE.Mesh(lapGeo, mats.kasayaCrimson);
+  const torsoMesh = new THREE.Mesh(torsoGeo, mats.kasayaCrimson);
+  const headMesh = new THREE.Mesh(headGeo, mats.burnishedGilt);
+  const haloMesh = new THREE.Mesh(haloGeo, mats.burnishedGilt);
+  for (const m of [pedMesh, lapMesh, torsoMesh, headMesh, haloMesh]) {
+    m.castShadow = false;
+    m.receiveShadow = true;
+    lowGroup.add(m);
+  }
 
   lod.addLevel(highGroup, 0);
-  lod.addLevel(lowGroup, 24);
+  lod.addLevel(lowGroup, 48);
   return lod;
 }
 
@@ -529,10 +550,23 @@ export function buildV80StatueLOD(options: {
       arm.translate(sx * 0.16 * s, y0 + 0.88 * s, 0.16 * s);
       pushPart(buckets, "burnishedGilt", pauldron);
       pushPart(buckets, "armorSteel", arm);
+      addArticulatedHand(buckets, sx * 0.03 * s, y0 + 0.89 * s, 0.21 * s, s * 0.85, "anjali", sx < 0 ? "right" : "left", "skinGold");
     }
-    const pestle = new THREE.CylinderGeometry(0.025 * s, 0.025 * s, 1.32 * s, 8).toNonIndexed();
-    pestle.translate(0, y0 + 0.66 * s, 0.26 * s);
-    pushPart(buckets, "burnishedGilt", pestle);
+    // Authentic horizontal Vajra Pestle (降魔杵) cradled across Skanda's joined forearms
+    const pestleShaft = new THREE.CylinderGeometry(0.02 * s, 0.02 * s, 0.72 * s, 8).toNonIndexed();
+    pestleShaft.rotateZ(Math.PI * 0.5);
+    pestleShaft.translate(0, y0 + 0.86 * s, 0.22 * s);
+    const pestleGrip = new THREE.SphereGeometry(0.042 * s, 8, 6).toNonIndexed();
+    pestleGrip.scale(1.4, 0.85, 0.85);
+    pestleGrip.translate(0, y0 + 0.86 * s, 0.22 * s);
+    pushPart(buckets, "burnishedGilt", pestleShaft);
+    pushPart(buckets, "burnishedGilt", pestleGrip);
+    for (const sx of [-1, 1] as const) {
+      const tip = new THREE.ConeGeometry(0.036 * s, 0.14 * s, 6).toNonIndexed();
+      tip.rotateZ(-sx * Math.PI * 0.5);
+      tip.translate(sx * 0.42 * s, y0 + 0.86 * s, 0.22 * s);
+      pushPart(buckets, "burnishedGilt", tip);
+    }
     addContouredHead(buckets, 0, y0 + 1.28 * s, 0, 0.78 * s, "helmet", "skinGold", "hairDark", "armorSteel");
   } else if (
     archetype === "king-pipa" ||

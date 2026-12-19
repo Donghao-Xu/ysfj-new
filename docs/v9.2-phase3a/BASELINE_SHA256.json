@@ -1,0 +1,791 @@
+{
+  "schemaVersion": "v92-phase3a-baseline-sha256-r1",
+  "generatedAt": "2026-12-17T16:00:28.718Z",
+  "gitAvailable": false,
+  "totalProtectedFiles": 154,
+  "groupFileCounts": {
+    "v72_v73_frozen": 24,
+    "v74_v80_v82_protected": 83,
+    "core_explicit_protected": 20,
+    "v92_authoritative_frozen": 27
+  },
+  "minimalIncrementalObservedFiles": {
+    "src/App.tsx": {
+      "sha256PrePhase3A": "30f020a68a2b18b9867239fa4136947d1792ab2bdefafb7d24de100b7157c15b",
+      "bytesPrePhase3A": 6045,
+      "policy": "MINIMAL_APPEND_ONLY_FOR_V92_TEST_ROUTE"
+    }
+  },
+  "protectedFiles": {
+    "docs/V7_3_ACCEPTANCE_AND_CODE_FREEZE.md": {
+      "group": "v72_v73_frozen",
+      "sha256": "8a1edf307100371750dea626731f5aed97310c25ec4bcc5211f5f7856054e083",
+      "bytes": 5322
+    },
+    "src/aiTempleLab/aiTempleArchitecture.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "ecb19427a5f5beec95b44d56fd1bccc0d94f462d7eabba58fef67991659891ef",
+      "bytes": 121427
+    },
+    "src/aiTempleLab/aiTempleBuildingSlotManager.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "ca56930a368366fea99e8bae0312910d287935fc01722293b4dfcb9220e19103",
+      "bytes": 15120
+    },
+    "src/aiTempleLab/aiTempleEnvironmentEnrichments.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "cff05a6074d3afbc6c1f50b203b06cbe281b14347aaaa849d2a6c19d5c618c1e",
+      "bytes": 15521
+    },
+    "src/aiTempleLab/aiTempleExternalSlotAdapter.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "4249f5f440857a52d2229f89fd8ecf802d555a29d0d950ffb616739ef7b65c32",
+      "bytes": 41984
+    },
+    "src/aiTempleLab/aiTempleInteractions.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "86b2133a48408d13fa889eac60e23839a0d39eaf4c95dafc128fafa814a95d80",
+      "bytes": 14820
+    },
+    "src/aiTempleLab/aiTempleMaterials.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "31bee1cab61c7e27a08b85a877b9c005e23c99b20c96571e1963608fa4705077",
+      "bytes": 62649
+    },
+    "src/aiTempleLab/aiTemplePropModels.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "98ec1a569155c46d1439568db9710a288a74f445341d54f7b2460bd368a17f5e",
+      "bytes": 42221
+    },
+    "src/aiTempleLab/aiTempleShanmenSkin.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "077c428ab5dab15f16292533592d0e6d7ff2ca73e1568c73a34b9488532a4c35",
+      "bytes": 27938
+    },
+    "src/aiTempleLab/aiTempleSpatialConfig.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "0cac596b2164807f5faf3101b34a43ddb894753bace5e0ceec40961006a04d1c",
+      "bytes": 15978
+    },
+    "src/aiTempleLab/aiTempleSpatialZones.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "d64c58a2ba3b907cd4038b2d9b74eb6f3dfa7da28044e6511e1462d708cdc01f",
+      "bytes": 50713
+    },
+    "src/aiTempleLab/architecture/templeArchitectureRules.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "b3e807cd3ca11654815e2db89a573b2b17b860aa6abc99ada267726b093b5575",
+      "bytes": 27100
+    },
+    "src/aiTempleLab/architecture/templeArchitectureTypes.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "ea70e48d15f23a64532184bdceb72024ef5db8d07da611b2b080036a6b1b3abf",
+      "bytes": 7237
+    },
+    "src/aiTempleLab/architecture/templeBuildingAssembler.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "9b5d6bd45254656429722f6e9949d5ab4081ebd9dc151af7366b01994e776dd7",
+      "bytes": 31941
+    },
+    "src/aiTempleLab/architecture/templeRoofGenerator.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "3bdd2496871e28840a5238a3fc7d253dda2c224f5bc26e2e3094e73cf709c54d",
+      "bytes": 34021
+    },
+    "src/aiTempleLab/architecture/templeStructuralParts.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "225f54e098052ce5d84d91de4eb01bef0e682a8bbbbca3be4072142e8838d8e3",
+      "bytes": 29884
+    },
+    "src/aiTempleLab/assets/aiTempleAssetFallbacks.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "dbfe55faad445d484415c29384ef2d6e03c580e1034ba8f0f66474ccc20eb256",
+      "bytes": 2548
+    },
+    "src/aiTempleLab/assets/aiTempleAssetLoader.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "48a3677f06dceed73dba2146ecf0d2a6a6007c3b68f557b18822c40fa40958bc",
+      "bytes": 5310
+    },
+    "src/aiTempleLab/assets/aiTempleAssetNormalizer.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "ae3b85490196a00be700662bb177856254dee6c9bfe5930c2ff7a61b32ca0fbe",
+      "bytes": 9026
+    },
+    "src/aiTempleLab/assets/aiTempleAssetRegistry.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "76047f95d8c16babc2482f28d679a100e3048ca23239e4d2fe122ff9871a5f00",
+      "bytes": 24603
+    },
+    "src/aiTempleLab/assets/aiTempleAssetTypes.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "53201a59912c8bc35533eabfef52f3b862f7dbdf436884f4c19f935a9caa586e",
+      "bytes": 5316
+    },
+    "src/aiTempleLab/v73DualHallLayout.ts": {
+      "group": "v72_v73_frozen",
+      "sha256": "d3e0a287c8638e8a823cde9976a41602ebb54dd5b077e6f7423683cd426e6075",
+      "bytes": 31375
+    },
+    "src/components/AiTempleSceneRenderer.tsx": {
+      "group": "v72_v73_frozen",
+      "sha256": "84e5cdc69011a0e9778cdde0abe9ef54f606de954c66c096bec0093291bb7686",
+      "bytes": 57623
+    },
+    "src/pages/AiTempleLabPage.tsx": {
+      "group": "v72_v73_frozen",
+      "sha256": "782cfc025ffd632d3c6bd7e6d212c05f97498a8bb7c09641684d1e32fbad9b7b",
+      "bytes": 92333
+    },
+    "src/v74Temple/v74BaselineData.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "fc492f715eed0ea817698c46baf07ce7fe5f4032400a6f150f0ba000f8bb546b",
+      "bytes": 49352
+    },
+    "src/v74Temple/v74BuildingBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "10d694ef485a3f4338db8b8a47a5fce5cf4ba1d9e291a2231be661abffffb10f",
+      "bytes": 63552
+    },
+    "src/v74Temple/v74BuildingSpecs.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "a5024b8ed1dbc15d761a0887249ca8071eb4e54469ff291dcb6c242b82e6162e",
+      "bytes": 20421
+    },
+    "src/v74Temple/v74CollisionConfig.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "cd224a9a9ef20ad16d80c87b1acf36db19ae5c6e07ed1f12bd6100a1a79deb5d",
+      "bytes": 48064
+    },
+    "src/v74Temple/v74ForestBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "383a9374936e669c2805f3516d4c74391582b304ee1a165210ace3d3ef08daa6",
+      "bytes": 30934
+    },
+    "src/v74Temple/v74Materials.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "8e38f2e8cffa155050af220bc839e453a3412ce93fc66de319b0a4c9d832acee",
+      "bytes": 23129
+    },
+    "src/v74Temple/v74RoadBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2931e179b4891b756dc417538e072bef74bb47449d523dd1f4fe6d6e1fca2e1e",
+      "bytes": 26766
+    },
+    "src/v74Temple/v74RoofEnhancer.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "0c1c8305d3842cd1fcf1b3c1f0f5739e1e67698b57344e1f55266a2a57cfe0df",
+      "bytes": 62640
+    },
+    "src/v74Temple/v74SanctuaryProps.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "9dfccf93026dad483e746b4d358cb7125faf2d516bafd22092dd462269d019a4",
+      "bytes": 19719
+    },
+    "src/v74Temple/v74SculptedStatues.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "47a0300ed452a1ab2902e1e2bcca1c38253c4f8732a95a56db179d42c93a8506",
+      "bytes": 29176
+    },
+    "src/v74Temple/v74SnowBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2492012b1a054fb3675df013beff564149a44644eab9001de5f94c6c703fec78",
+      "bytes": 41455
+    },
+    "src/v74Temple/v74SnowShader.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "b93469dd3d239f73f9f5a22fcd7ca328acd7264058d1c840cd0e4112c6e98c5c",
+      "bytes": 8806
+    },
+    "src/v74Temple/v74StairBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "7c5d7fb6aa2baf64bc9f37e0f2cb59d922200b4cfd463b39d5e9486859eeb61a",
+      "bytes": 66904
+    },
+    "src/v74Temple/V74TemplePage.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "9463c528a1ea4b5864cb6c99a30030fa1a4d50f8918593e30bcee152e4c39af4",
+      "bytes": 48641
+    },
+    "src/v74Temple/V74TempleRenderer.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "24f9f2d43d0a47d14996dd2de4ef596b6727a30fe47a2eeb6f9c1636fceebd77",
+      "bytes": 74240
+    },
+    "src/v74Temple/v74TempleScene.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "69b2af6ca48e5bfbd5c3bfbcd497ca42ab578d8d616f9546b59cfe372a3b90c3",
+      "bytes": 39065
+    },
+    "src/v74Temple/v74TerrainBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "b3061bb2ea7d942d0d722be038dd8e75bfb4da4b740dcd4066ecf288602b05e7",
+      "bytes": 50078
+    },
+    "src/v74Temple/v74TreePrototypes.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "cf8e3f561cbcf205d59b6279e44d559863292d1e66e9776cd5722244e73370e2",
+      "bytes": 57930
+    },
+    "src/v80Audio/V80AudioMixerPanel.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "fa2e7acb89ef75e89584352423c6c57853b2fc0dfa8765e2b0cc964cb28e51c5",
+      "bytes": 7053
+    },
+    "src/v80Audio/v80AudioRegistry.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "ce649ed9ebb791b461d38d36ffb45000c62102c3ba673a40dcb30ae901f0706a",
+      "bytes": 6379
+    },
+    "src/v80Audio/v80SpatialAudioEngine.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "0dada13d4385254e2f3e9cea78dbf16eb0facdd26c9e4d31f6f613d536e0506d",
+      "bytes": 16781
+    },
+    "src/v80CloudRetreat/v80CloudRetreatEnhancer.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "e2ae252df62f7d89718cd710f411e82684f5f9b8e1abac463fe6d4df344d5b4b",
+      "bytes": 4879
+    },
+    "src/v80Entrance/v80EntranceRedesign.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "f26f2e1eefe2c29aa5ec87acc95d89bf72fbb8de542c5ab715a4c463f686f1a6",
+      "bytes": 9027
+    },
+    "src/v80Environment/V80EnvironmentPanel.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2d1f41a081b51af3cc6d1a64525b27b3e76ba5920b98fbd81be09d2517c0235b",
+      "bytes": 12425
+    },
+    "src/v80Environment/v80EnvironmentTypes.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "6a8684c45f1c7fc00389e31d798d9b4113e2db771b548ee46646925b44fa239e",
+      "bytes": 5339
+    },
+    "src/v80Environment/v80SolarAstronomy.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "f099b6b1fae368af6bc66553b604b314f9c445affd2af112e1b54a42411ef902",
+      "bytes": 14495
+    },
+    "src/v80Environment/v80WeatherFX.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "af62f7502b533654f063cd5689589b38a9eb8e085f3a1a36d036e9361356792b",
+      "bytes": 20917
+    },
+    "src/v80Meditation/v80MeditationAudio.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "3cc21f1ff295d7efd9766535bc7784c91d60da623e70ba0a433d2778cf9085d7",
+      "bytes": 16840
+    },
+    "src/v80Meditation/v80MeditationCompound.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "6de5812768e040d52367993deabf92309e530a0302b82ceb4e5539589f221f97",
+      "bytes": 64402
+    },
+    "src/v80Meditation/V80MeditationControlPanel.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "0dccd5f15a6e82c0d448653cb04c6907125f0d1cf477d496a0e893106fb1b950",
+      "bytes": 10772
+    },
+    "src/v80Multiplayer/v80PresenceClient.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "03e2a1b05c62af60e0760d7737e524ec38e3c10be5fdf0cfc3928f4fc21d0a0d",
+      "bytes": 13048
+    },
+    "src/v80Multiplayer/v80PresenceTypes.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "68882d076be770ba6ee360384d644731dc91b40d08a467f391fdd257dc126ad6",
+      "bytes": 2041
+    },
+    "src/v80Multiplayer/v80VisitorAvatars.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "36e038713173a38d0ac65faa13a6d93e28deddbef354e82f7e9b814c6cb5b2a7",
+      "bytes": 38099
+    },
+    "src/v80Offerings/v80OfferingSystem.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "95f2e576a9605b143f3dd23f06b28e0ff478b005fa3638a97c9e524b358a451b",
+      "bytes": 33455
+    },
+    "src/v80Statues/v80StatueMaterials.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "27f34e9289dd82ad1cbfda06de6238e9892e75c06a4fafcf3a4ba1547c3b6e38",
+      "bytes": 6223
+    },
+    "src/v80Statues/v80StatueSculptParts.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "983ac57b600585d93c3a890b7c33c41c757441025789864a74140fcc97c35e05",
+      "bytes": 16718
+    },
+    "src/v80Statues/v80TempleStatues.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2691bad779e787392512383f329429b891a02de6344e6a67d830b233e7069ba9",
+      "bytes": 35312
+    },
+    "src/v80Sutra/v80SutraCatalog.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "fbc7555c20d94ac74eb33fd1bf051cc333b14baf29bbdce95d299ec5a86e3b37",
+      "bytes": 9362
+    },
+    "src/v80Sutra/V80SutraReaderModal.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2f0c8fc14372d8ae5d77812f6aaa7c60d2253f4a8d977240e3f9e3da9aa67326",
+      "bytes": 12323
+    },
+    "src/v80Wishes/v80PrayerPavilion.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "9b54c2e79cd72893c92e277500c646caa45c163505dcea3ecae886a4a7870da6",
+      "bytes": 15646
+    },
+    "src/v80Wishes/V80PrayerPlaqueModal.tsx": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "21909a07a6a439e321a8d6239f5949493065815f093dba3b225fd690b3c3a8c5",
+      "bytes": 17348
+    },
+    "src/v80Wishes/v80WishTypes.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "4f4e426c16b3d08c1bc7898503597e9193b2960bc7cc973b1ff2f7fde2352172",
+      "bytes": 411
+    },
+    "src/v82Architecture/v82ShanmenBuilder.ts": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "5388fe86426bdc1d9d2c8c56fd66953b9421f4ba29680458adc73720831b78d2",
+      "bytes": 18162
+    },
+    "docs/v74-construction/V74_BUDDHA_ALTAR_AND_COLLISION_FIX.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "363dff524b538975a2957ed8fdc509b8e6498b76009aa604a831be159ff88eec",
+      "bytes": 2785
+    },
+    "docs/v74-construction/V74_BUILDING_IMPLEMENTATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "c4ec0c9fe152098f0903467e2a81cc2f7ce4e8d480af97557fde6cc20d5d1365",
+      "bytes": 5460
+    },
+    "docs/v74-construction/V74_BUILDING_QUALITY_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2e7fa19aa41de29bc7de63bf42cd43d5ea4c3cc582d9deda057a9908c3be285e",
+      "bytes": 3764
+    },
+    "docs/v74-construction/V74_BUILDING_WALL_AND_CLOUD_SUMMIT_ACCESS_FINAL_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "68dfd342726b327969c5e415e99d3da690d4622b054aac215a091da736476f40",
+      "bytes": 12712
+    },
+    "docs/v74-construction/V74_CLOUD_SUMMIT_AND_DEFECT_RECTIFICATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "3b17a242d09708919fe8c8ef915564b83426ab84cf4d91ddc4745786c3b66e82",
+      "bytes": 14055
+    },
+    "docs/v74-construction/V74_CLOUD_SUMMIT_FOREST_EXPANSION_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2bf7acd49daa32b7c65f3ef6e0919972dae701a8b2514a31448140b3837bad56",
+      "bytes": 6865
+    },
+    "docs/v74-construction/V74_COLLISION_AND_WALKABILITY_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "780840342712274a45d8d24a0455aacf8692b34884f59afb4ae12c144864f6c0",
+      "bytes": 2501
+    },
+    "docs/v74-construction/V74_CONSTRUCTION_SUMMARY.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "d40a3a68028449d29c485ba3c9a3a234f08083d9844c786f2f435c1cfce08b53",
+      "bytes": 3382
+    },
+    "docs/v74-construction/V74_ENVIRONMENT_ENRICHMENT_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "6cc2473ea56174dc400e368be52d6cdb1b2a7ca6dd0ca3649f1fac89da22363d",
+      "bytes": 2667
+    },
+    "docs/v74-construction/V74_FINAL_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "f878bc73583125dc3fecd91eb700f3d0c011e3119e0fddc629c7edc26130e598",
+      "bytes": 1764
+    },
+    "docs/v74-construction/V74_FINAL_QUALITY_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "8560ed39d659f45019333acfcf0479bb54090e4874fbd382cc2c86cf8bd3df9d",
+      "bytes": 2538
+    },
+    "docs/v74-construction/V74_FROZEN_MODULE_PROTECTION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "806db44b7b302fc3d1f06e21a042eba03690fbe03d910538c24a213eb03948f4",
+      "bytes": 4835
+    },
+    "docs/v74-construction/V74_GATEWAY_ARCHITECTURE_FIX.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "15b41bac0acb438da193fbf4367646dc7a798637280050ae79be8ad1c232c762",
+      "bytes": 2442
+    },
+    "docs/v74-construction/V74_GLOBAL_QUALITY_DIAGNOSIS.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "f981c9173f69d1fb0421a975d0b24ceab0e7b7e1cbad8df3acfd784fea446f41",
+      "bytes": 4310
+    },
+    "docs/v74-construction/V74_PERFORMANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "b9a33651eb9e65c87be29d6d9bfc90cf7856d1cad737c556d8c7ad3dfba7c540",
+      "bytes": 1609
+    },
+    "docs/v74-construction/V74_REAR_MOUNTAIN_IMPLEMENTATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "75215d8c75c84542e36580c3a07f3a31a4e0b9c82acd62962ab4d69d3e46bc66",
+      "bytes": 1928
+    },
+    "docs/v74-construction/V74_REAR_MOUNTAIN_PATH_FIX.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "388ccf382530ac17550d704487f1d8daeac6ea2013cfcead52ca6f0983f31700",
+      "bytes": 3786
+    },
+    "docs/v74-construction/V74_ROAD_FLICKER_FIX.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "bfd1626ea964aa576ff2523318c264bcfd4083a9740c62ce38c3c4e946909de9",
+      "bytes": 2618
+    },
+    "docs/v74-construction/V74_ROAD_IMPLEMENTATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2154b98481a8f11bc3e846037afa04b57141884b3692b71296f294ba5a17c3ad",
+      "bytes": 2674
+    },
+    "docs/v74-construction/V74_ROOF_STRUCTURE_FIX.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "37998cae0184fddb5ae1e5348bcb4199e799d668393d85eb7f08815066ad63b0",
+      "bytes": 3112
+    },
+    "docs/v74-construction/V74_RUNTIME_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "900d6a2b327489f37f6a9388113b43a05c47db3bf39ba7ea4c0332c0602031df",
+      "bytes": 3035
+    },
+    "docs/v74-construction/V74_RUNTIME_TEST_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "2d99e4f208d0767968baec229ad67851b43db63bcda67f5ad3d93b7e2ebc32fb",
+      "bytes": 3445
+    },
+    "docs/v74-construction/V74_STAIR_SYSTEM_RECTIFICATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "3489f9991a41b0acbea83dd95120e2291b3957349bebb31e61b92e363374f372",
+      "bytes": 8348
+    },
+    "docs/v74-construction/V74_TERRAIN_IMPLEMENTATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "c0fc73e0c13d72fcff8f7a612244bbac9ca22419577bc85a4192e049885ac1dc",
+      "bytes": 2275
+    },
+    "docs/v74-master-plan/V74_BUILDING_MASTER_TABLE.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "86359228f2440df2355ad830c4ae74f43536f07daccfd4accab2c2a2d2cf708e",
+      "bytes": 13761
+    },
+    "docs/v74-master-plan/V74_CHANGELOG.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "18e06d77027ca7294370da51eb3c75513430fd3c817d4b0561e29943dba3c592",
+      "bytes": 3951
+    },
+    "docs/v74-master-plan/V74_COLLISION_AND_WALKABILITY.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "169208e50283628b0b1c63677ecdb548256e8d29c340c16bd25b218a3310affb",
+      "bytes": 5681
+    },
+    "docs/v74-master-plan/V74_FINAL_BASELINE.json": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "25ebeadbffe391ebd9eef328d26f44df58604f9c860bce67d7c29589a811d687",
+      "bytes": 76552
+    },
+    "docs/v74-master-plan/V74_GLOBAL_VALIDATION_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "095b176413e58451efa9349b05ae8e8de3efbea5031104e10d70ef1f2e5a0949",
+      "bytes": 5551
+    },
+    "docs/v74-master-plan/V74_MASTER_SITE_PLAN.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "e9549738189497c7f0175630c500d81c3a1803ed64ee4300ce31439612c0df74",
+      "bytes": 9640
+    },
+    "docs/v74-master-plan/V74_REAR_MOUNTAIN_PLAN.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "397421325dc37d5af9a64da2baa6971ee1c6e79759fa1a1f0fd5b07d87fcf02d",
+      "bytes": 5668
+    },
+    "docs/v74-master-plan/V74_ROAD_NETWORK_MASTER.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "5741c1d8c738990dd92a7f6256f9e64b0489b6547de6db7f77c4e6fe9295d659",
+      "bytes": 11254
+    },
+    "docs/v74-master-plan/V74_SPATIAL_CONNECTION_GRAPH.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "97678ba33011e1e994ad74c7bd1a74e39a4ff49c50710fe6df27b1119e481ec6",
+      "bytes": 6361
+    },
+    "docs/v74-master-plan/V74_TERRAIN_ELEVATION_MASTER.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "1e91ebec37909ff0967f9963df1d17712d3a03b3015f7689e689d2ecc4d6ca0f",
+      "bytes": 4948
+    },
+    "docs/v80-construction/V80_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "fadf1a1128f0b768cc76e577dc577739b7e3c3037a8365d39bb2634274a5be23",
+      "bytes": 7952
+    },
+    "docs/v80-construction/V80_AUDIT_AND_MASTER_PLAN.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "837a6364d0ec693ad7c74cd89c4d8b2fe3195001fe1e6bd2e3e5c333658bb72c",
+      "bytes": 6028
+    },
+    "docs/v81-construction/V81_1_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "3af7898c79ffe31816361f1322db3a583e487c8e523ad6971595ffc595b0eabb",
+      "bytes": 4563
+    },
+    "docs/v81-construction/V81_2_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "4c5a63a54e84d5df16161914e144cef91066b0f3ac0ab51a3f8a1f80d428809f",
+      "bytes": 5596
+    },
+    "docs/v81-construction/V81_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "093805f654db0c2b3ecfc1a46a54066f8b5554280a441533e88e8ac32d19f748",
+      "bytes": 4561
+    },
+    "docs/v82-construction/V82_ACCEPTANCE_REPORT.md": {
+      "group": "v74_v80_v82_protected",
+      "sha256": "30c91d24d284d3267ddbbb69ef00a666c608f190ba90243f455d2600f17ec87f",
+      "bytes": 9029
+    },
+    "server.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "ec5920ca31a965e4ed2f8d0f4af40b63b93fe7034e9192561bdccc5fc8addfd0",
+      "bytes": 33430
+    },
+    "src/spatial/spatialAssetLoader.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "f5f1f3b241c06564f7fe01a85f4cdc07294b2eb1fb9ddda5504766cfea4b58fe",
+      "bytes": 13128
+    },
+    "src/spatial/spatialCameraController.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "1a0ad84b02c4cc8accaa7d292d202f9016cd8de7c679bb0818e999f5d3e1d2c5",
+      "bytes": 11930
+    },
+    "src/spatial/spatialCollisionConfig.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "e7848fe862bd76a7acfb85515fac71f59a1139d568883c793de6d611b267b033",
+      "bytes": 3952
+    },
+    "src/spatial/spatialCollisionDebug.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "44910714ac1c2d9c40c86230613231d59a8ee7e7f17ce4674e3174d801ad7e89",
+      "bytes": 10145
+    },
+    "src/spatial/spatialCollisionSystem.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "6241fe08284f6dd7d05e46eb64e5829be19effddab60aaedc2f3d5b15c711846",
+      "bytes": 24496
+    },
+    "src/spatial/spatialGroundDetector.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "9fd0ad43a70bdb09521ba2b710dabfcff6b4d7cc213e7b38c81249b99e83d397",
+      "bytes": 10590
+    },
+    "src/spatial/spatialInteractionLayer.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "a304587d1315e7500a94494a7be70a613d6124be15c776aed288012934cade56",
+      "bytes": 3989
+    },
+    "src/spatial/spatialNavigation.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "7bb52cd8238ba45cc67c284ebe31ab77cbb401125f31d692254c2289b94d7788",
+      "bytes": 6838
+    },
+    "src/spatial/spatialPerformance.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "88cfc57d01a227549f8154fa784054cc682717775b37d3835a8290598cb3eb4f",
+      "bytes": 13721
+    },
+    "src/spatial/spatialSceneConfig.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "f6712df5033a1e88adc76d15d6512d8d5f68e1bc763e8a621b3caabe0dec1476",
+      "bytes": 23784
+    },
+    "src/spatial/spatialWalkableArea.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "c893c70f3dd7ad31fbd6fc17664bd3287ea42fe58f41b3681b364d08ce2b3138",
+      "bytes": 8689
+    },
+    "src/spatial/xiaoxitianSceneConfig.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "fc87cbcf4e6f04f335262b3921a62e81c9c87ecffd00ce8c77a9763f578294bc",
+      "bytes": 12503
+    },
+    "package.json": {
+      "group": "core_explicit_protected",
+      "sha256": "2c0b54909279c39c8ebbcf2076fac5ec1521623d70389ce6bb8d4a9c09daf143",
+      "bytes": 1129
+    },
+    "tsconfig.json": {
+      "group": "core_explicit_protected",
+      "sha256": "cf73c066c67bd892538cf2fda1493be4dcaa359ae2766e6e3b74afa6fde604cf",
+      "bytes": 663
+    },
+    "vite.config.ts": {
+      "group": "core_explicit_protected",
+      "sha256": "b24976d0c7b383c4d6261f37455600172e682c9ae1a4861162a3a4cb78bbfa01",
+      "bytes": 4580
+    },
+    "index.html": {
+      "group": "core_explicit_protected",
+      "sha256": "794e1e8e47eef38395dad7018cea692f4532735d07b94158c29df0cac236e5bc",
+      "bytes": 1837
+    },
+    "metadata.json": {
+      "group": "core_explicit_protected",
+      "sha256": "cac2b5f6782f09e73aaf6e1ba66218beff71c523de160027e7b79da29d1429e3",
+      "bytes": 260
+    },
+    "eslint.config.mjs": {
+      "group": "core_explicit_protected",
+      "sha256": "e9d16626666dd434724f48f3c5a152302ab8032d8fe4457362833363b2393b2c",
+      "bytes": 204
+    },
+    ".env.example": {
+      "group": "core_explicit_protected",
+      "sha256": "82642c80bc99ba6d10fa89d4bdb71f802a37d60ffbf7760c07757a5f7563d1eb",
+      "bytes": 118
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/00_README_AND_SCOPE.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "90913eb2a3cb33313be329305ce3115fe7d3130f035e447692ed24b168378cb1",
+      "bytes": 5411
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/01_MASTER_BOUNDARY.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "1eb2ebca9193f0cacf57b417a61252443c56586edeca76579ac0620ee6d607c4",
+      "bytes": 4040
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/02_ZONES.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "daa5f7ffcc633846a8b1e2cae54d176a28b7269ad3c607c298c5ccf14066c30a",
+      "bytes": 4164
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/03_ENTITIES.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "e9b6ac204940f7d37f05001bc831788783937a5a0f997e06a4fadb2349e14b6d",
+      "bytes": 33244
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/04_ROADS.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "41570e75759c79467278c915784a1181496c3089ee1c9204a290cb2dac7e4014",
+      "bytes": 27598
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/05_CAPACITY_INPUTS.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "336286ebc02387cbe541114feef37a9ae00a2199491641e1114b13de31c976e5",
+      "bytes": 11525
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/06_CAPACITY_RESULTS.csv": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "6297303c5f7d8a4e04a9e82441490f7ac72ca70dd47ae3ef4807256e1a313a50",
+      "bytes": 6583
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/07_GEOMETRY_AUDIT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "7700ce6485a81e3a018d6995383fc28794113b5436415f5716a25bc568cdf45a",
+      "bytes": 8576
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/08_ROAD_NETWORK_AUDIT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "71296289eb47ebf8ccd38544b38a3270faf1a48f0f06fa603228d9f56ac8123d",
+      "bytes": 10300
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/09_CAPACITY_AUDIT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "58984b21a2220af96543ff8adc9969890f80867775d983e62ad5140a8988fe76",
+      "bytes": 7581
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/10_SPECIAL_ZONES_AUDIT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "6eb58313c3421116b26dd40d8bb7aee5dfd384fe7bc3e42d877c443be245b5c9",
+      "bytes": 5991
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/11_STATUS_MATRIX.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "625e3633351824889c149e4401859cc6de0ddd19ccdb176b0016f9d379801222",
+      "bytes": 4822
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/12_RECALCULATION_SCRIPTS/README.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "d17dd954b894d4e5f9d75d89a46e987a76d42f4566a8f1c910e29e78e89835c2",
+      "bytes": 1303
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/12_RECALCULATION_SCRIPTS/recalculate_all.ts": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "59e20a63733447bb8d1fb84dd732454f74a512f0a6a4067ab1fbf121835f3a5f",
+      "bytes": 33436
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/13_RAW_CALCULATION_LOGS/audit_run_log.txt": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "0a0ad317a6fe2afbc5bb93810ac4fa44b838be0cdb1bf0b339e38f99e4e1f0f6",
+      "bytes": 10947
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/14_CHANGELOG.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "284c99a585a7a5539fee763a949d5d716ced931b91af593d5b3d7f1fc4b1680d",
+      "bytes": 4582
+    },
+    "docs/v9.2-new-masterplan/review-round-02-20261217-0709/15_FINAL_REVIEW_REPORT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "1ae2601af30995bb49635cfc33d0b54145c5aea377ace4c473c5ae89c6ab1dbb",
+      "bytes": 11402
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/00_FREEZE_BASELINE_MANIFEST.json": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "31b942bb13842b424b4282fdf12fcfaea0c0e908567635ff0fe0c581734eaf6e",
+      "bytes": 2937
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/01_V92_FORMAL_FREEZE_BASELINE.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "93e34a65f959e0c20a937f86a8f52eb88651339aa1c55a731f62a3bc5e6dee66",
+      "bytes": 5083
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/02_B28M_OPTION_A_DECISION_RECORD.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "98c09a5da8156d6bab2eeceeb41631777f2e33041f88ed77a558f036a625a2ae",
+      "bytes": 2949
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/03_AUTHORITATIVE_DATASET_INDEX.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "c5270b3644c9c7e090704d402b237b05fee881e35f6d4a37dd56a0ad7e90eb65",
+      "bytes": 3927
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/04_CONTINUOUS_GEOMETRY_PROOF_AND_STATUS.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "15f782a73f51cc818eebb821a5ca7cbdecfbc4c8cb37555b7fcd437fcb0f588e",
+      "bytes": 4856
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/05_CAPACITY_UNIFIED_AND_ABC_CLASSIFICATION.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "41e3214dd431206dba428af65ad0e87ca01d556182ef8ea61f44ca8fb0eed5d6",
+      "bytes": 5289
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/06_PENDING_ITEMS_AND_ENGINEERING_RESTRICTIONS.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "2c23d2e6d922a39bded53ac6cd5f3a442e7860ebe28824aefc3217bd5e1deef4",
+      "bytes": 3477
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/07_FILE_CHANGE_INSPECTION_REPORT.md": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "d9af66f066ba6c31c39d893ba02291249b943f95c26cbec62dc063ace1fe9a89",
+      "bytes": 3891
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/logs/continuous_proof_log.txt": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "b0ac7693f785d2b417d1907879020238065fa440333f7fabbbe7df55cff6af65",
+      "bytes": 3628
+    },
+    "docs/v9.2-new-masterplan/v9.2-freeze-baseline-20261217-0735/scripts/prove_continuous_containment.ts": {
+      "group": "v92_authoritative_frozen",
+      "sha256": "f57f253d737fc729d511f3fe58e9623ef4c55f59aa880a2cc24890027a2b8f03",
+      "bytes": 10904
+    }
+  }
+}

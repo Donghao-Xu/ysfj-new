@@ -409,26 +409,33 @@ export function buildV74RoadNetwork(
         buildContinuousRibbonGeometry([[0, 0, 53.5], [0, 0, 51.5]], 5.2, Y_TIER_IMPERIAL),
       );
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[-7.4, 0, 51.5], [-7.4, 0, 56.5]], 3.0, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[7.4, 0, 51.5], [7.4, 0, 56.5]], 3.0, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-7.9, 0, 51.5], [-7.9, 0, 56.5]], 3.2, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[7.9, 0, 51.5], [7.9, 0, 56.5]], 3.2, Y_TIER_FLAGSTONE),
+      );
+      continue;
+    }
+
+    if (r.id === "R05-W" || r.id === "R05-E") {
+      bluestoneNSGeos.push(
+        buildContinuousRibbonGeometry(r.waypoints, r.width, Y_TIER_BLUESTONE_NS),
       );
       continue;
     }
 
     if (r.id === "R04") {
-      // Exact abutting joints matching #01 south (Z=51.5) & north (Z=40.5) stairs -> zero Z-fighting
+      // Exact abutting joints matching #01 north (Z=40.5) stairs & forecourt #10 plaza split (Z=38.2) -> zero Z-fighting
       flagstoneGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 40.5], [0, 0, 39.0]], 5.2, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[-7.4, 0, 40.5], [-7.4, 0, 39.6]], 3.0, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[7.4, 0, 40.5], [7.4, 0, 39.6]], 3.0, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[0, 0, 40.5], [0, 0, 38.2]], 5.2, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-7.9, 0, 40.5], [-7.9, 0, 39.6]], 3.2, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[7.9, 0, 40.5], [7.9, 0, 39.6]], 3.2, Y_TIER_FLAGSTONE),
       );
       continue;
     }
 
     if (r.id === "R05") {
       imperialGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 39.0], [0, 0, 31.3]], r.width, Y_TIER_IMPERIAL),
-        buildContinuousRibbonGeometry([[0, 0, 31.3], [0, 0, 30.2]], 4.88, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 33.6], [0, 0, 31.3]], r.width, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 31.3], [0, 0, 30.1]], 5.28, Y_TIER_IMPERIAL),
       );
       continue;
     }
@@ -439,7 +446,7 @@ export function buildV74RoadNetwork(
 
     if (r.id === "R08") {
       imperialGeos.push(
-        buildContinuousRibbonGeometry([[0, 0, 17.8], [0, 0, 16.7]], 4.88, Y_TIER_IMPERIAL),
+        buildContinuousRibbonGeometry([[0, 0, 17.9], [0, 0, 16.7]], 5.28, Y_TIER_IMPERIAL),
         buildContinuousRibbonGeometry([[0, 0, 16.7], [0, 0, -12.6]], r.width, Y_TIER_IMPERIAL),
         buildContinuousRibbonGeometry([[0, 0, -12.6], [0, 0, -15.66]], 5.4, Y_TIER_IMPERIAL),
       );
@@ -449,7 +456,7 @@ export function buildV74RoadNetwork(
     if (r.id === "R11-W") {
       flagstoneGeos.push(
         buildContinuousRibbonGeometry([[-2.7, 0, -14.5], [-13.5, 0, -14.5]], r.width, Y_TIER_FLAGSTONE),
-        buildContinuousRibbonGeometry([[-13.5, 0, -14.5], [-14.3, 0, -14.5]], 3.9, Y_TIER_FLAGSTONE),
+        buildContinuousRibbonGeometry([[-13.5, 0, -14.5], [-14.64, 0, -14.5]], 4.28, Y_TIER_FLAGSTONE),
       );
       continue;
     }
@@ -501,22 +508,20 @@ export function buildV74RoadNetwork(
     }
     if (r.id === "R10-MW") {
       cloisterGeos.push(
-        buildContinuousRibbonGeometry([[-7.6, 0, 13.4], [-7.6, 0, -4.1]], r.width, Y_TIER_CLOISTER),
-        buildContinuousRibbonGeometry([[-8.6, 0, 3.0], [-9.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
+        buildContinuousRibbonGeometry([[-6.5, 0, 13.4], [-6.5, 0, -4.1]], r.width, Y_TIER_CLOISTER),
       );
       continue;
     }
     if (r.id === "R10-ME") {
       cloisterGeos.push(
-        buildContinuousRibbonGeometry([[6.7, 0, 13.4], [6.7, 0, -4.1]], r.width, Y_TIER_CLOISTER),
-        buildContinuousRibbonGeometry([[7.7, 0, 3.0], [8.08, 0, 3.0]], 3.28, Y_TIER_CLOISTER),
+        buildContinuousRibbonGeometry([[5.6, 0, 13.4], [5.6, 0, -4.1]], r.width, Y_TIER_CLOISTER),
       );
       continue;
     }
     if (r.id === "R03-WS" || r.id === "R03-ES") {
       const sign = r.id === "R03-WS" ? -1 : 1;
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[sign * 1.8, 0, 56.5], [sign * 8.31, 0, 56.5]], 2.44, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[sign * 1.9, 0, 56.5], [sign * 8.31, 0, 56.5]], 2.44, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -543,7 +548,7 @@ export function buildV74RoadNetwork(
           2.08,
           Y_TIER_BLUESTONE_EW,
         ),
-        buildContinuousRibbonGeometry([[-14.8, 1.2, -43.5], [-15.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-14.8, 1.2, -43.5], [-15.64, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -554,21 +559,21 @@ export function buildV74RoadNetwork(
           2.08,
           Y_TIER_BLUESTONE_EW,
         ),
-        buildContinuousRibbonGeometry([[12.9, 1.2, -43.5], [13.78, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[12.9, 1.2, -43.5], [14.04, 1.2, -43.5]], 3.28, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R06-W") {
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[-1.8, 0, 36.5], [-5.5, 0, 36.5], [-5.5, 0, 32.4], [-12.9, 0, 32.4], [-12.9, 0, 36.5], [-21.4, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
-        buildContinuousRibbonGeometry([[-21.4, 0, 36.5], [-22.78, 0, 36.5]], 3.48, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-4.95, 0, 36.5], [-5.5, 0, 36.5], [-5.5, 0, 32.4], [-12.9, 0, 32.4], [-12.9, 0, 36.5], [-21.4, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-21.4, 0, 36.5], [-22.64, 0, 36.5]], 3.48, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
     if (r.id === "R06-E") {
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[1.8, 0, 36.5], [5.5, 0, 36.5], [5.5, 0, 32.4], [12.9, 0, 32.4], [12.9, 0, 36.5], [20.1, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
-        buildContinuousRibbonGeometry([[20.1, 0, 36.5], [21.18, 0, 36.5]], 3.08, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[4.95, 0, 36.5], [5.5, 0, 36.5], [5.5, 0, 32.4], [12.9, 0, 32.4], [12.9, 0, 36.5], [20.5, 0, 36.5]], r.width, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.5, 0, 36.5], [21.44, 0, 36.5]], 3.08, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -578,8 +583,8 @@ export function buildV74RoadNetwork(
         buildContinuousRibbonGeometry([[-11.5, 0, -6.3], [-11.5, 0, -13.4]], r.width, Y_TIER_BLUESTONE_NS),
       );
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[-21.9, 0, 20.0], [-22.98, 0, 20.0]], 3.28, Y_TIER_BLUESTONE_EW),
-        buildContinuousRibbonGeometry([[-21.9, 0, 3.0], [-22.78, 0, 3.0]], 3.48, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-22.4, 0, 20.0], [-22.64, 0, 20.0]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[-22.4, 0, 3.0], [-22.64, 0, 3.0]], 3.48, Y_TIER_BLUESTONE_EW),
       );
       continue;
     }
@@ -589,8 +594,8 @@ export function buildV74RoadNetwork(
         buildContinuousRibbonGeometry([[10.52, 0, -6.3], [10.52, 0, -13.4]], r.width, Y_TIER_BLUESTONE_NS),
       );
       bluestoneEWGeos.push(
-        buildContinuousRibbonGeometry([[20.3, 0, 20.0], [20.88, 0, 20.0]], 3.48, Y_TIER_BLUESTONE_EW),
-        buildContinuousRibbonGeometry([[20.3, 0, 3.0], [21.08, 0, 3.0]], 3.28, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.55, 0, 20.0], [21.14, 0, 20.0]], 3.48, Y_TIER_BLUESTONE_EW),
+        buildContinuousRibbonGeometry([[20.55, 0, 3.0], [21.24, 0, 3.0]], 3.28, Y_TIER_BLUESTONE_EW),
         buildContinuousRibbonGeometry([[20.3, 0, 12.0], [34.5, 0, 12.0]], 2.8, Y_TIER_BLUESTONE_EW),
       );
       continue;

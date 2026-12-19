@@ -1,0 +1,65 @@
+{
+  "version": "V9.2-Phase2",
+  "documentId": "V92-BOUNDARY-01",
+  "unit": "meter",
+  "coordinateSystem": {
+    "eastPositive": "+X",
+    "upPositive": "+Y",
+    "southPositive": "+Z",
+    "northPositive": "-Z",
+    "origin": [0, 0, 0]
+  },
+  "targetAreaSqm": 140000.0,
+  "vertexCount": 20,
+  "polygonType": "non-convex-simple-polygon",
+  "verticesXZ": [
+    { "id": "V00", "x": -60, "z": -290, "note": "北麓云巅西北角点" },
+    { "id": "V01", "x": 60, "z": -290, "note": "北麓云巅东北角点" },
+    { "id": "V02", "x": 78, "z": -220, "note": "东北高崖折点" },
+    { "id": "V03", "x": 108, "z": -172, "note": "东北松竹鞍部折点" },
+    { "id": "V04", "x": 166, "z": -135, "note": "东北莲园山肩折点" },
+    { "id": "V05", "x": 174, "z": -85, "note": "东麓莲池北界折点（与V07构成ΔZ=150m）" },
+    { "id": "V06", "x": 186.8667, "z": -10, "note": "最东端闭合平差顶点（4位小数舍入值；理论精确值 186.86666667 = 186 + 13/15）" },
+    { "id": "V07", "x": 174, "z": 65, "note": "东麓静修南界折点（与V05构成ΔZ=150m）" },
+    { "id": "V08", "x": 166, "z": 118, "note": "东南山林外肩折点" },
+    { "id": "V09", "x": 82, "z": 132, "note": "东南前院内凹山谷点（非凸凹点）" },
+    { "id": "V10", "x": 74, "z": 214, "note": "南门入口东南角点" },
+    { "id": "V11", "x": -74, "z": 214, "note": "南门入口西南角点" },
+    { "id": "V12", "x": -82, "z": 132, "note": "西南前院内凹山谷点（非凸凹点）" },
+    { "id": "V13", "x": -235, "z": 115, "note": "西南山脊突出肩点" },
+    { "id": "V14", "x": -148, "z": 48, "note": "西麓中段内凹山谷点（非凸凹点）" },
+    { "id": "V15", "x": -221, "z": -20, "note": "西麓主脊突出肩点" },
+    { "id": "V16", "x": -148, "z": -92, "note": "西北法堂内凹山谷点（非凸凹点）" },
+    { "id": "V17", "x": -194, "z": -155, "note": "西北塔林山脊突出肩点" },
+    { "id": "V18", "x": -96, "z": -212, "note": "西北林缘转折点" },
+    { "id": "V19", "x": -79, "z": -252, "note": "北麓云巅西北收口折点" }
+  ],
+  "exactTheoreticalV06X": 186.86666666666667,
+  "numericalVerification": {
+    "shoelaceRawFloatWith4DecV06Sqm": 140000.0025,
+    "shoelaceRounded2DecSqm": 140000.0,
+    "shoelaceWithExactV06Sqm": 140000.0,
+    "roundingResidualSqm": 0.0025,
+    "relativeErrorPct": 0.0000017857,
+    "perimeterM": 1715.4164,
+    "selfIntersections": 0,
+    "collinearVertices": 0
+  },
+  "terrainModel": {
+    "description": "连续分段山地地形标高基准函数 terrainY(x, z)：主谷地与东麓莲池静修区均为 Y=0.00m，北上院台地 Y=+2.40m，Z=-92..-145m 按 6.20% 缓坡抬升，Z=-145m 为山体坡度转折线（北侧转 12.2667%）",
+    "segments": [
+      { "name": "南门至三殿平坪（Z >= -42）", "xRange": [-300, 300], "zMin": -42, "zMax": 220, "slopeZPct": 0.0, "yAtZMax": 0.0, "yAtZMin": 0.0 },
+      { "name": "东北莲池静修谷地（X >= 65, Z >= -92）", "xRange": [65, 300], "zMin": -92, "zMax": -42, "slopeZPct": 0.0, "yAtZMax": 0.0, "yAtZMin": 0.0 },
+      { "name": "北上院台地南坡阶过渡带（X < 65, Z ∈ [-49, -42]）", "xRange": [-300, 65], "zMin": -49, "zMax": -42, "slopeZPct": 34.285714, "yAtZMax": 0.0, "yAtZMin": 2.4 },
+      { "name": "北上院法堂藏经平台（X < 65, Z ∈ [-92, -49]）", "xRange": [-300, 65], "zMin": -92, "zMax": -49, "slopeZPct": 0.0, "yAtZMax": 2.4, "yAtZMin": 2.4 },
+      { "name": "后山塔林缓坡林带（Z ∈ [-145, -92]，6.20% 基准坡率）", "xRange": [-300, 300], "zMin": -145, "zMax": -92, "slopeZPct": 6.2, "yAtZMax": 2.4, "yAtZMin": 5.686 },
+      { "name": "高海拔陡坡云径山体（Z < -145，坡度转折带，12.2667% 坡率）", "xRange": [-300, 300], "zMin": -300, "zMax": -145, "slopeZPct": 12.266667, "yAtZMax": 5.686, "yAtZMin": 24.7 }
+    ],
+    "cloudSummitPlatformOverride": {
+      "platformId": "PLAT01",
+      "xRange": [-18, 18],
+      "zRange": [-232, -204],
+      "elevationY": 28.2
+    }
+  }
+}

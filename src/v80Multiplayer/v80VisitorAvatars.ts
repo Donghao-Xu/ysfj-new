@@ -36,13 +36,18 @@ interface AvatarSharedAssets {
   lowBodyGeo: THREE.BufferGeometry;
   lowHeadGeo: THREE.BufferGeometry;
   miniLampGeo: THREE.BufferGeometry;
+  miniLampCupGeo: THREE.BufferGeometry;
   miniFlameGeo: THREE.BufferGeometry;
   miniIncenseGeo: THREE.BufferGeometry;
+  miniIncenseEmberGeo: THREE.BufferGeometry;
   miniLotusGeo: THREE.BufferGeometry;
+  miniLotusLeafGeo: THREE.BufferGeometry;
   propGoldMat: THREE.MeshStandardMaterial;
   propFlameMat: THREE.MeshBasicMaterial;
   propIncenseMat: THREE.MeshStandardMaterial;
+  propEmberMat: THREE.MeshBasicMaterial;
   propLotusMat: THREE.MeshStandardMaterial;
+  propLeafMat: THREE.MeshStandardMaterial;
 }
 
 function createAvatarSharedAssets(): AvatarSharedAssets {
@@ -106,13 +111,26 @@ function createAvatarSharedAssets(): AvatarSharedAssets {
     color: 0x8d4222,
     roughness: 0.72,
   });
+  const propEmberMat = new THREE.MeshBasicMaterial({ color: 0xff6a24 });
   const propLotusMat = new THREE.MeshStandardMaterial({
     color: 0xf4c8d4,
     roughness: 0.44,
     emissive: 0x3b1822,
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.24,
   });
-  ownedMaterials.push(propGoldMat, propFlameMat, propIncenseMat, propLotusMat);
+  const propLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e38,
+    roughness: 0.58,
+    side: THREE.DoubleSide,
+  });
+  ownedMaterials.push(
+    propGoldMat,
+    propFlameMat,
+    propIncenseMat,
+    propEmberMat,
+    propLotusMat,
+    propLeafMat,
+  );
 
   // Articulated proportions: feet at Y = 0, pelvis at Y = 0.78, shoulders at Y = 1.29, head center at Y = 1.49
   const torsoGeo = new THREE.CylinderGeometry(0.155, 0.185, 0.56, 12);
@@ -171,11 +189,15 @@ function createAvatarSharedAssets(): AvatarSharedAssets {
   lowHeadGeo.translate(0, 1.46, 0);
 
   // Small ritual handheld offering props
-  const miniLampGeo = new THREE.CylinderGeometry(0.052, 0.03, 0.04, 10);
-  const miniFlameGeo = new THREE.ConeGeometry(0.014, 0.042, 7);
-  const miniIncenseGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.19, 6);
-  const miniLotusGeo = new THREE.SphereGeometry(0.042, 8, 6);
-  miniLotusGeo.scale(1.0, 0.72, 1.0);
+  const miniLampGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.032, 12);
+  const miniLampCupGeo = new THREE.CylinderGeometry(0.064, 0.034, 0.044, 12);
+  const miniFlameGeo = new THREE.ConeGeometry(0.015, 0.048, 8);
+  const miniIncenseGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.21, 6);
+  const miniIncenseEmberGeo = new THREE.SphereGeometry(0.0068, 6, 5);
+  const miniLotusGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  miniLotusGeo.scale(1.0, 0.78, 1.0);
+  const miniLotusLeafGeo = new THREE.CircleGeometry(0.046, 10);
+  miniLotusLeafGeo.rotateX(-Math.PI * 0.42);
 
   disposables.push(
     torsoGeo,
@@ -196,9 +218,12 @@ function createAvatarSharedAssets(): AvatarSharedAssets {
     lowBodyGeo,
     lowHeadGeo,
     miniLampGeo,
+    miniLampCupGeo,
     miniFlameGeo,
     miniIncenseGeo,
+    miniIncenseEmberGeo,
     miniLotusGeo,
+    miniLotusLeafGeo,
   );
 
   return {
@@ -223,13 +248,18 @@ function createAvatarSharedAssets(): AvatarSharedAssets {
     lowBodyGeo,
     lowHeadGeo,
     miniLampGeo,
+    miniLampCupGeo,
     miniFlameGeo,
     miniIncenseGeo,
+    miniIncenseEmberGeo,
     miniLotusGeo,
+    miniLotusLeafGeo,
     propGoldMat,
     propFlameMat,
     propIncenseMat,
+    propEmberMat,
     propLotusMat,
+    propLeafMat,
   };
 }
 
@@ -361,34 +391,46 @@ function buildArticulatedHierarchy(
   const leftArm = makeArm(-0.195);
   const rightArm = makeArm(0.195);
 
-  // Small ritual handheld props held between palms during offering actions
+  // Sculpted ritual handheld props tracked directly between both palms
   const handPropLamp = new THREE.Group();
-  const lpBase = new THREE.Mesh(assets.miniLampGeo, assets.propGoldMat);
+  const lpPedestal = new THREE.Mesh(assets.miniLampGeo, assets.propGoldMat);
+  const lpCup = new THREE.Mesh(assets.miniLampCupGeo, assets.propGoldMat);
+  lpCup.position.y = 0.032;
   const lpFlame = new THREE.Mesh(assets.miniFlameGeo, assets.propFlameMat);
-  lpFlame.position.y = 0.032;
-  handPropLamp.add(lpBase, lpFlame);
-  handPropLamp.position.set(0, 0.42, -0.36);
+  lpFlame.position.y = 0.068;
+  handPropLamp.add(lpPedestal, lpCup, lpFlame);
+  handPropLamp.position.set(0, 0.44, -0.36);
   handPropLamp.visible = false;
   torsoGroup.add(handPropLamp);
 
   const handPropIncense = new THREE.Group();
-  for (const ix of [-0.012, 0, 0.012]) {
+  for (const ix of [-0.014, 0, 0.014]) {
     const st = new THREE.Mesh(assets.miniIncenseGeo, assets.propIncenseMat);
-    st.position.set(ix, 0.06, 0);
-    st.rotation.z = ix * 1.4;
-    handPropIncense.add(st);
+    st.position.set(ix, 0.075, 0);
+    st.rotation.z = -ix * 1.4;
+    const em = new THREE.Mesh(assets.miniIncenseEmberGeo, assets.propEmberMat);
+    em.position.set(ix + Math.sin(ix * 1.4) * 0.1, 0.178, 0);
+    handPropIncense.add(st, em);
   }
   handPropIncense.position.set(0, 0.46, -0.32);
-  handPropIncense.rotation.x = 0.35;
+  handPropIncense.rotation.x = 0.24;
   handPropIncense.visible = false;
   torsoGroup.add(handPropIncense);
 
   const handPropLotus = new THREE.Group();
-  const ltStem = new THREE.Mesh(assets.miniIncenseGeo, assets.propIncenseMat);
-  ltStem.rotation.x = 0.4;
+  const ltStem = new THREE.Mesh(assets.miniIncenseGeo, assets.propLeafMat);
+  ltStem.scale.set(1.3, 0.44, 1.3);
+  ltStem.position.set(0, 0.038, -0.01);
+  ltStem.rotation.x = 0.25;
+  const ltLeafL = new THREE.Mesh(assets.miniLotusLeafGeo, assets.propLeafMat);
+  ltLeafL.position.set(-0.028, 0.055, -0.012);
+  ltLeafL.rotation.y = 0.4;
+  const ltLeafR = new THREE.Mesh(assets.miniLotusLeafGeo, assets.propLeafMat);
+  ltLeafR.position.set(0.028, 0.055, -0.012);
+  ltLeafR.rotation.y = -0.4;
   const ltHead = new THREE.Mesh(assets.miniLotusGeo, assets.propLotusMat);
-  ltHead.position.set(0, 0.08, -0.04);
-  handPropLotus.add(ltStem, ltHead);
+  ltHead.position.set(0, 0.105, -0.024);
+  handPropLotus.add(ltStem, ltLeafL, ltLeafR, ltHead);
   handPropLotus.position.set(0, 0.42, -0.34);
   handPropLotus.visible = false;
   torsoGroup.add(handPropLotus);
@@ -435,6 +477,12 @@ function buildArticulatedHierarchy(
   };
 }
 
+const _fkQuatA = new THREE.Quaternion();
+const _fkQuatB = new THREE.Quaternion();
+const _fkElbow = new THREE.Vector3();
+const _fkHandL = new THREE.Vector3();
+const _fkHandR = new THREE.Vector3();
+
 function solveArticulatedPosture(
   j: ArticulatedJoints,
   posture: V80Posture,
@@ -443,6 +491,7 @@ function solveArticulatedPosture(
   elapsedSec: number,
   phaseOffset: number,
   ritualProgress = 1.0,
+  isFirstPerson = false,
 ): void {
   const t = elapsedSec * 5.6 + phaseOffset;
   const p = THREE.MathUtils.clamp(ritualProgress, 0, 1);
@@ -487,83 +536,109 @@ function solveArticulatedPosture(
   let rThighX = 0;
   let rShinX = 0;
 
-  j.handPropLamp.visible = posture === "lamp" && p < 0.62;
-  j.handPropIncense.visible = posture === "incense" && p < 0.62;
-  j.handPropLotus.visible = posture === "flowers" && p < 0.62;
+  const propFadeScale = p < 0.55 ? smoothSegment(p, 0, 0.14) : 1 - smoothSegment(p, 0.55, 0.61);
+  const showOfferingProp = propFadeScale > 0.02;
+  j.handPropLamp.visible = posture === "lamp" && showOfferingProp;
+  j.handPropIncense.visible = posture === "incense" && showOfferingProp;
+  j.handPropLotus.visible = posture === "flowers" && showOfferingProp;
+  if (showOfferingProp) {
+    j.handPropLamp.scale.setScalar(propFadeScale);
+    j.handPropIncense.scale.setScalar(propFadeScale);
+    j.handPropLotus.scale.setScalar(propFadeScale);
+  }
 
   if (posture === "bow") {
-    // Stage 1: join palms at chest -> Stage 2: deep waist bow -> Stage 3: hold -> Stage 4: rise smoothly
+    // Stage 1: join palms chest-high -> Stage 2: deep waist & neck bow -> Stage 3: hold -> Stage 4: rise smoothly
     const join = smoothSegment(p, 0, 0.22);
-    const bowIn = smoothSegment(p, 0.2, 0.52);
-    const riseOut = smoothSegment(p, 0.72, 1.0);
+    const bowIn = smoothSegment(p, 0.22, 0.52);
+    const riseOut = smoothSegment(p, 0.74, 1.0);
     const bowAmt = bowIn * (1 - riseOut);
     const palmAmt = join * (1 - smoothSegment(p, 0.84, 1.0));
-    torsoPitch = -0.56 * bowAmt;
-    headPitch = -0.22 * bowAmt;
-    lUpperX = THREE.MathUtils.lerp(0.04, 0.78, palmAmt) + 0.08 * bowAmt;
-    lUpperY = -0.36 * palmAmt;
-    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.12, palmAmt);
-    lForeX = THREE.MathUtils.lerp(0.14, 1.28, palmAmt);
-    lForeZ = 0.58 * palmAmt;
+    standPelvisY = 0.78 - (isFirstPerson ? 0.01 : 0.045) * bowAmt;
+    torsoPitch = (isFirstPerson ? -0.08 : -0.58) * bowAmt;
+    headPitch = -0.24 * bowAmt;
+    lUpperX = THREE.MathUtils.lerp(0.04, isFirstPerson ? 1.28 : 1.08, palmAmt) + (isFirstPerson ? 0.05 : 0.14) * bowAmt;
+    lUpperY = (isFirstPerson ? -0.26 : -0.34) * palmAmt;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.09, palmAmt);
+    lForeX = THREE.MathUtils.lerp(0.14, isFirstPerson ? 1.22 : 1.38, palmAmt);
+    lForeZ = (isFirstPerson ? 0.44 : 0.56) * palmAmt;
     rUpperX = lUpperX;
-    rUpperY = 0.36 * palmAmt;
+    rUpperY = -lUpperY;
     rUpperZ = -lUpperZ;
     rForeX = lForeX;
-    rForeZ = -0.58 * palmAmt;
-    lThighX = 0.08 * bowAmt;
-    lShinX = -0.14 * bowAmt;
-    rThighX = 0.08 * bowAmt;
-    rShinX = -0.14 * bowAmt;
+    rForeZ = -lForeZ;
+    lThighX = 0.1 * bowAmt;
+    lShinX = -0.18 * bowAmt;
+    rThighX = 0.1 * bowAmt;
+    rShinX = -0.18 * bowAmt;
   } else if (posture === "lamp") {
-    // Stage 1: cup lotus lamp to chest -> Stage 2: extend forward to altar -> Stage 3: retract hands cleanly
-    const liftIn = smoothSegment(p, 0, 0.28);
+    // Stage 1: cup lotus lamp chest-high -> Stage 2: extend smoothly to altar & place -> Stage 3: brief anjali -> retract
+    const liftIn = smoothSegment(p, 0, 0.26);
     const extend = smoothSegment(p, 0.26, 0.58) * (1 - smoothSegment(p, 0.62, 0.92));
-    const settleOut = smoothSegment(p, 0.64, 1.0);
+    const settleOut = smoothSegment(p, 0.76, 1.0);
     const holdAmt = liftIn * (1 - settleOut);
-    torsoPitch = -0.16 * extend - 0.04 * holdAmt;
-    headPitch = -0.08 * (extend + holdAmt * 0.5);
-    lUpperX = THREE.MathUtils.lerp(0.04, 0.86, holdAmt) + 0.34 * extend;
-    lUpperY = -0.24 * holdAmt;
+    const postAnjali = smoothSegment(p, 0.58, 0.72) * (1 - smoothSegment(p, 0.78, 1.0));
+    standPelvisY = 0.78 - (isFirstPerson ? 0.012 : 0.025) * extend;
+    torsoPitch = (-0.18 * extend - 0.05 * holdAmt) * (isFirstPerson ? 0.42 : 1);
+    headPitch = -0.09 * (extend + holdAmt * 0.5);
+    lUpperX = THREE.MathUtils.lerp(0.04, 1.16, holdAmt) + 0.34 * extend - 0.08 * postAnjali;
+    lUpperY = -0.26 * holdAmt - 0.08 * postAnjali;
     lUpperZ = THREE.MathUtils.lerp(-0.05, -0.08, holdAmt);
-    lForeX = THREE.MathUtils.lerp(0.14, 0.78, holdAmt) - 0.26 * extend;
-    lForeZ = 0.38 * holdAmt;
+    lForeX = THREE.MathUtils.lerp(0.14, 1.14, holdAmt) - 0.58 * extend + 0.24 * postAnjali;
+    lForeZ = 0.42 * holdAmt + 0.14 * postAnjali;
     rUpperX = lUpperX;
-    rUpperY = 0.24 * holdAmt;
+    rUpperY = -lUpperY;
     rUpperZ = -lUpperZ;
     rForeX = lForeX;
-    rForeZ = -0.38 * holdAmt;
+    rForeZ = -lForeZ;
+    lThighX = 0.05 * extend;
+    lShinX = -0.09 * extend;
+    rThighX = 0.05 * extend;
+    rShinX = -0.09 * extend;
   } else if (posture === "incense") {
-    // Stage 1: raise three incense sticks to brow -> Stage 2: incline forward to plant sticks -> Stage 3: retract
-    const browIn = smoothSegment(p, 0, 0.3) * (1 - smoothSegment(p, 0.64, 1.0));
-    const plant = smoothSegment(p, 0.28, 0.58) * (1 - smoothSegment(p, 0.6, 0.94));
-    torsoPitch = -0.22 * plant - 0.06 * browIn;
-    headPitch = -0.14 * browIn;
-    lUpperX = THREE.MathUtils.lerp(0.04, 1.38, browIn) - 0.24 * plant;
-    lUpperY = -0.28 * browIn;
-    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.1, browIn);
-    lForeX = THREE.MathUtils.lerp(0.14, 1.12, browIn) - 0.38 * plant;
-    lForeZ = 0.48 * browIn;
+    // Stage 1: raise three incense sticks to brow salute (举香齐眉) -> Stage 2: plant into censer -> Stage 3: brief anjali -> retract
+    const browIn = smoothSegment(p, 0, 0.3) * (1 - smoothSegment(p, 0.76, 1.0));
+    const plant = smoothSegment(p, 0.4, 0.6) * (1 - smoothSegment(p, 0.64, 0.94));
+    const postAnjali = smoothSegment(p, 0.58, 0.72) * (1 - smoothSegment(p, 0.78, 1.0));
+    standPelvisY = 0.78 - (isFirstPerson ? 0.015 : 0.03) * plant;
+    torsoPitch = (-0.24 * plant - 0.06 * browIn) * (isFirstPerson ? 0.42 : 1);
+    headPitch = -0.16 * browIn;
+    lUpperX = THREE.MathUtils.lerp(0.04, isFirstPerson ? 1.38 : 1.54, browIn) - 0.22 * plant - 0.36 * postAnjali;
+    lUpperY = -0.26 * browIn - 0.08 * postAnjali;
+    lUpperZ = THREE.MathUtils.lerp(-0.05, -0.09, browIn);
+    lForeX = THREE.MathUtils.lerp(0.14, isFirstPerson ? 1.12 : 1.34, browIn) - 0.62 * plant + 0.08 * postAnjali;
+    lForeZ = 0.46 * browIn + 0.1 * postAnjali;
     rUpperX = lUpperX;
-    rUpperY = 0.28 * browIn;
+    rUpperY = -lUpperY;
     rUpperZ = -lUpperZ;
     rForeX = lForeX;
-    rForeZ = -0.48 * browIn;
+    rForeZ = -lForeZ;
+    lThighX = 0.06 * plant;
+    lShinX = -0.1 * plant;
+    rThighX = 0.06 * plant;
+    rShinX = -0.1 * plant;
   } else if (posture === "flowers") {
-    // Stage 1: hold celadon vase/lotus with both palms -> Stage 2: place gently onto altar -> Stage 3: retract
-    const cupIn = smoothSegment(p, 0, 0.3) * (1 - smoothSegment(p, 0.64, 1.0));
-    const place = smoothSegment(p, 0.28, 0.6) * (1 - smoothSegment(p, 0.62, 0.94));
-    torsoPitch = -0.18 * place - 0.05 * cupIn;
+    // Stage 1: cup blooming lotus with both palms -> Stage 2: offer onto altar -> Stage 3: brief anjali -> retract
+    const cupIn = smoothSegment(p, 0, 0.28) * (1 - smoothSegment(p, 0.76, 1.0));
+    const place = smoothSegment(p, 0.28, 0.6) * (1 - smoothSegment(p, 0.64, 0.94));
+    const postAnjali = smoothSegment(p, 0.58, 0.72) * (1 - smoothSegment(p, 0.78, 1.0));
+    standPelvisY = 0.78 - (isFirstPerson ? 0.012 : 0.025) * place;
+    torsoPitch = (-0.2 * place - 0.05 * cupIn) * (isFirstPerson ? 0.42 : 1);
     headPitch = -0.1 * cupIn;
-    lUpperX = THREE.MathUtils.lerp(0.04, 0.88, cupIn) + 0.28 * place;
-    lUpperY = -0.25 * cupIn;
+    lUpperX = THREE.MathUtils.lerp(0.04, 1.14, cupIn) + 0.32 * place - 0.06 * postAnjali;
+    lUpperY = -0.26 * cupIn - 0.08 * postAnjali;
     lUpperZ = THREE.MathUtils.lerp(-0.05, -0.08, cupIn);
-    lForeX = THREE.MathUtils.lerp(0.14, 0.82, cupIn) - 0.28 * place;
-    lForeZ = 0.4 * cupIn;
+    lForeX = THREE.MathUtils.lerp(0.14, 1.16, cupIn) - 0.56 * place + 0.22 * postAnjali;
+    lForeZ = 0.42 * cupIn + 0.14 * postAnjali;
     rUpperX = lUpperX;
-    rUpperY = 0.25 * cupIn;
+    rUpperY = -lUpperY;
     rUpperZ = -lUpperZ;
     rForeX = lForeX;
-    rForeZ = -0.4 * cupIn;
+    rForeZ = -lForeZ;
+    lThighX = 0.05 * place;
+    lShinX = -0.09 * place;
+    rThighX = 0.05 * place;
+    rShinX = -0.09 * place;
   } else if (s < 0.15 && (posture === "walk" || speed > 0.2)) {
     const amp = Math.min(0.48, 0.24 + speed * 0.07);
     const stride = Math.sin(t) * amp;
@@ -611,10 +686,17 @@ function solveArticulatedPosture(
   // Subtle robe apron spread over knees when seated
   j.robeApronMesh.scale.set(1 + s * 0.45, 1 - s * 0.48, 1 + s * 0.52);
 
+  const isRitualPose =
+    posture === "bow" ||
+    posture === "lamp" ||
+    posture === "incense" ||
+    posture === "flowers";
+  const armRate = isRitualPose ? (dtSec >= 0.06 ? 38 : 26) : 12;
+
   j.torsoGroup.rotation.x = THREE.MathUtils.damp(
     j.torsoGroup.rotation.x,
     THREE.MathUtils.lerp(torsoPitch, sitTorsoPitch, s),
-    10,
+    isRitualPose ? armRate : 10,
     dtSec,
   );
   j.headGroup.rotation.x = THREE.MathUtils.damp(
@@ -628,62 +710,62 @@ function solveArticulatedPosture(
   j.leftUpperArmPivot.rotation.x = THREE.MathUtils.damp(
     j.leftUpperArmPivot.rotation.x,
     THREE.MathUtils.lerp(lUpperX, sitUpperX, s),
-    12,
+    armRate,
     dtSec,
   );
   j.leftUpperArmPivot.rotation.y = THREE.MathUtils.damp(
     j.leftUpperArmPivot.rotation.y,
     THREE.MathUtils.lerp(lUpperY, sitUpperY, s),
-    12,
+    armRate,
     dtSec,
   );
   j.leftUpperArmPivot.rotation.z = THREE.MathUtils.damp(
     j.leftUpperArmPivot.rotation.z,
     THREE.MathUtils.lerp(lUpperZ, sitUpperZ, s),
-    12,
+    armRate,
     dtSec,
   );
   j.leftForearmPivot.rotation.x = THREE.MathUtils.damp(
     j.leftForearmPivot.rotation.x,
     THREE.MathUtils.lerp(lForeX, sitForeX, s),
-    12,
+    armRate,
     dtSec,
   );
   j.leftForearmPivot.rotation.z = THREE.MathUtils.damp(
     j.leftForearmPivot.rotation.z,
     THREE.MathUtils.lerp(lForeZ, sitForeZ, s),
-    12,
+    armRate,
     dtSec,
   );
 
   j.rightUpperArmPivot.rotation.x = THREE.MathUtils.damp(
     j.rightUpperArmPivot.rotation.x,
     THREE.MathUtils.lerp(rUpperX, sitUpperX, s),
-    12,
+    armRate,
     dtSec,
   );
   j.rightUpperArmPivot.rotation.y = THREE.MathUtils.damp(
     j.rightUpperArmPivot.rotation.y,
     THREE.MathUtils.lerp(rUpperY, -sitUpperY, s),
-    12,
+    armRate,
     dtSec,
   );
   j.rightUpperArmPivot.rotation.z = THREE.MathUtils.damp(
     j.rightUpperArmPivot.rotation.z,
     THREE.MathUtils.lerp(rUpperZ, -sitUpperZ, s),
-    12,
+    armRate,
     dtSec,
   );
   j.rightForearmPivot.rotation.x = THREE.MathUtils.damp(
     j.rightForearmPivot.rotation.x,
     THREE.MathUtils.lerp(rForeX, sitForeX, s),
-    12,
+    armRate,
     dtSec,
   );
   j.rightForearmPivot.rotation.z = THREE.MathUtils.damp(
     j.rightForearmPivot.rotation.z,
     THREE.MathUtils.lerp(rForeZ, -sitForeZ, s),
-    12,
+    armRate,
     dtSec,
   );
 
@@ -740,6 +822,35 @@ function solveArticulatedPosture(
 
   j.lowBodyMesh.position.y = s > 0.5 ? -0.48 : 0;
   j.lowHeadMesh.position.y = s > 0.5 ? -0.48 : 0;
+
+  if (showOfferingProp) {
+    // Compute exact midpoint of left & right palms inside torsoGroup space (zero allocations)
+    _fkQuatA.setFromEuler(j.leftUpperArmPivot.rotation);
+    _fkElbow.set(0, -0.23, 0).applyQuaternion(_fkQuatA).add(j.leftUpperArmPivot.position);
+    _fkQuatB.setFromEuler(j.leftForearmPivot.rotation).premultiply(_fkQuatA);
+    _fkHandL.set(0, -0.24, -0.02).applyQuaternion(_fkQuatB).add(_fkElbow);
+
+    _fkQuatA.setFromEuler(j.rightUpperArmPivot.rotation);
+    _fkElbow.set(0, -0.23, 0).applyQuaternion(_fkQuatA).add(j.rightUpperArmPivot.position);
+    _fkQuatB.setFromEuler(j.rightForearmPivot.rotation).premultiply(_fkQuatA);
+    _fkHandR.set(0, -0.24, -0.02).applyQuaternion(_fkQuatB).add(_fkElbow);
+
+    const midX = (_fkHandL.x + _fkHandR.x) * 0.5;
+    const midY = (_fkHandL.y + _fkHandR.y) * 0.5;
+    const midZ = (_fkHandL.z + _fkHandR.z) * 0.5;
+    if (j.handPropLamp.visible) {
+      j.handPropLamp.position.set(midX, midY - 0.015, midZ - 0.025);
+      j.handPropLamp.rotation.x = -j.torsoGroup.rotation.x * 0.88;
+    }
+    if (j.handPropIncense.visible) {
+      j.handPropIncense.position.set(midX, midY - 0.01, midZ - 0.02);
+      j.handPropIncense.rotation.x = -j.torsoGroup.rotation.x * 0.72 + 0.18;
+    }
+    if (j.handPropLotus.visible) {
+      j.handPropLotus.position.set(midX, midY - 0.02, midZ - 0.025);
+      j.handPropLotus.rotation.x = -j.torsoGroup.rotation.x * 0.85 + 0.08;
+    }
+  }
 }
 
 /**
@@ -791,6 +902,16 @@ export class V80LocalPlayerAvatar {
         params.posture === "standing_up";
       this.joints.leftThighPivot.visible = showLegs;
       this.joints.rightThighPivot.visible = showLegs;
+      const isRitual1p =
+        params.posture === "bow" ||
+        params.posture === "lamp" ||
+        params.posture === "incense" ||
+        params.posture === "flowers";
+      this.joints.highBodyPivot.position.set(
+        0,
+        isRitual1p ? 0.08 : 0,
+        isRitual1p ? 0.06 : 0,
+      );
     } else {
       this.group.visible = true;
       this.joints.headGroup.visible = true;
@@ -798,6 +919,7 @@ export class V80LocalPlayerAvatar {
       this.joints.robeApronMesh.visible = true;
       this.joints.leftThighPivot.visible = true;
       this.joints.rightThighPivot.visible = true;
+      this.joints.highBodyPivot.position.set(0, 0, 0);
     }
 
     this.group.position.set(params.feetX, params.feetY, params.feetZ);
@@ -811,6 +933,7 @@ export class V80LocalPlayerAvatar {
       params.elapsedSec,
       0,
       params.ritualProgress ?? 1.0,
+      params.cameraMode === "1p",
     );
   }
 
@@ -835,6 +958,8 @@ interface RemoteAvatarRig {
   targetZ: number;
   targetYawRad: number;
   posture: V80Posture;
+  prevPosture: V80Posture;
+  ritualStartedSec: number;
   speed: number;
   phaseOffset: number;
 }
@@ -899,6 +1024,8 @@ export class V80VisitorAvatarManager {
       targetZ: state.z,
       targetYawRad: yawRad,
       posture: state.posture,
+      prevPosture: state.posture,
+      ritualStartedSec: -10,
       speed: state.speed,
       phaseOffset: (state.id.charCodeAt(state.id.length - 1) || 1) * 0.7,
     };
@@ -994,6 +1121,21 @@ export class V80VisitorAvatarManager {
       rig.lod.position.set(rig.curX, rig.curY, rig.curZ);
       rig.lod.rotation.y = rig.curYawRad;
 
+      const isRitual =
+        rig.posture === "bow" ||
+        rig.posture === "lamp" ||
+        rig.posture === "incense" ||
+        rig.posture === "flowers";
+      let ritualProgress = 1.0;
+      if (isRitual) {
+        if (rig.prevPosture !== rig.posture || elapsedSec - rig.ritualStartedSec > 2.8) {
+          rig.ritualStartedSec = elapsedSec;
+        }
+        const dur = rig.posture === "bow" ? 2.4 : 2.2;
+        ritualProgress = THREE.MathUtils.clamp((elapsedSec - rig.ritualStartedSec) / dur, 0, 1);
+      }
+      rig.prevPosture = rig.posture;
+
       solveArticulatedPosture(
         rig.joints,
         rig.posture,
@@ -1001,6 +1143,7 @@ export class V80VisitorAvatarManager {
         dtSec,
         elapsedSec,
         rig.phaseOffset,
+        ritualProgress,
       );
       rig.lod.update(camera);
     }

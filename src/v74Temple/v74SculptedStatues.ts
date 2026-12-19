@@ -528,8 +528,9 @@ export function createSculptedSkanda(x: number, baseY: number, z: number): THREE
     arm.translate(x + sx * 0.16, y0 + 0.88, z - 0.16);
     parts.push(pauldron, arm);
   }
-  const pestle = new THREE.CylinderGeometry(0.025, 0.025, 1.32, 8).toNonIndexed();
-  pestle.translate(x, y0 + 0.66, z - 0.26);
+  const pestle = new THREE.CylinderGeometry(0.02 * 1, 0.02 * 1, 0.72, 8).toNonIndexed();
+  pestle.rotateZ(Math.PI * 0.5);
+  pestle.translate(x, y0 + 0.86, z - 0.22);
 
   parts.push(skirt, cuirass, pestle);
   parts.push(createSculptedHeadAndEars(x, y0 + 1.28, z, 0.78, "helmet").rotateY(Math.PI));

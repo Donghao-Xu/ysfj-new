@@ -230,8 +230,8 @@ export const V80_SOLO_COTTAGE_SEEDS: readonly V80SoloCottageSeed[] = [
   },
 ] as const;
 
-const COTTAGE_HALF_W = 2.8; // 5.6m interior width
-const COTTAGE_HALF_D = 2.4; // 4.8m interior depth => 26.88 m²
+const COTTAGE_HALF_W = 3.1; // 6.2m interior width
+const COTTAGE_HALF_D = 2.65; // 5.3m interior depth => 32.86 m²
 
 function distToSegXZ(
   px: number,
@@ -272,8 +272,8 @@ export function getV80EasternWoodlandTerrainY(x: number, z: number, fallbackY: n
   // Flatten smoothly around each scattered solo cottage plinth
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
-    const dx = Math.max(0, Math.abs(lx) - 3.9);
-    const dz = Math.max(0, Math.max(-3.4 - lz, lz - 5.2));
+    const dx = Math.max(0, Math.abs(lx) - 4.2);
+    const dz = Math.max(0, Math.max(-3.7 - lz, lz - 5.6));
     const d = Math.hypot(dx, dz);
     if (d < 3.4) {
       const w = 1 - smoothstep01(0.0, 3.4, d);
@@ -301,7 +301,7 @@ export function getV80EasternWoodlandTerrainY(x: number, z: number, fallbackY: n
   return fallbackY + (targetY - fallbackY) * edgeFade;
 }
 
-function cottageApproachPt(seed: V80SoloCottageSeed, lz = 5.95): [number, number, number] {
+function cottageApproachPt(seed: V80SoloCottageSeed, lz = 6.25): [number, number, number] {
   const [wx, wz] = localToWorldXZ(0, lz, seed.centerXZ, seed.rotYDeg);
   return [wx, Number((seed.padY + 0.02).toFixed(3)), wz];
 }
@@ -317,42 +317,42 @@ export const V80_FOREST_FOOTPATH_POLYLINES: readonly (readonly [number, number, 
   [
     [49.6, 0.58, 19.6],
     [49.6, 0.54, 21.2],
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 6.25),
     woodlandWaypoint(55.0, 23.6),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[2], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[2], 6.25),
     woodlandWaypoint(64.6, 23.6),
     [64.6, 0.54, 21.2],
     [64.6, 0.58, 19.6],
   ],
   // 2. Outer Southern Woodland Loop (Cottage 01 -> 02 -> 04 -> 06 -> 10)
   [
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[0], 6.25),
     woodlandWaypoint(43.4, 25.6),
     woodlandWaypoint(42.0, 31.4),
     woodlandWaypoint(43.8, 36.8),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[1], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[1], 6.25),
     woodlandWaypoint(57.0, 38.4),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[3], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[3], 6.25),
     woodlandWaypoint(71.2, 38.2),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[5], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[5], 6.25),
     woodlandWaypoint(84.2, 35.0),
     woodlandWaypoint(88.8, 29.4),
     woodlandWaypoint(91.6, 23.6),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 6.25),
   ],
   // 3. Central Cross-Link (SE Gate Junction -> Cottage 05 -> Cottage 04/06 Ridge Junction)
   [
     woodlandWaypoint(64.6, 23.6),
     woodlandWaypoint(69.6, 24.4),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 6.25),
     woodlandWaypoint(71.4, 30.8),
     woodlandWaypoint(71.2, 38.2),
   ],
   // 4. Mid-East Woodland Connector (Cottage 05 -> Cottage 07 -> East Gate)
   [
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 6.25),
     woodlandWaypoint(75.0, 17.0),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[6], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[6], 6.25),
     woodlandWaypoint(76.2, 5.8),
     woodlandWaypoint(74.4, 2.4),
     [72.4, 0.56, 2.4],
@@ -362,27 +362,27 @@ export const V80_FOREST_FOOTPATH_POLYLINES: readonly (readonly [number, number, 
   [
     woodlandWaypoint(74.4, 2.4),
     woodlandWaypoint(76.8, -1.4),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[7], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[7], 6.25),
     woodlandWaypoint(86.8, -1.8),
     woodlandWaypoint(92.0, 0.2),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 6.25),
     woodlandWaypoint(92.2, 7.6),
     woodlandWaypoint(91.8, 13.4),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 6.25),
   ],
   // 6. Inner East Glade Chord (East Gate Mid -> Cottage 09)
   [
     woodlandWaypoint(76.2, 5.8),
     woodlandWaypoint(83.2, 4.8),
     woodlandWaypoint(89.6, 3.0),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[8], 6.25),
   ],
   // 7. South-East Glade Chord (Cottage 05 -> Cottage 10)
   [
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[4], 6.25),
     woodlandWaypoint(81.6, 20.4),
     woodlandWaypoint(87.6, 19.4),
-    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 5.95),
+    cottageApproachPt(V80_SOLO_COTTAGE_SEEDS[9], 6.25),
   ],
 ];
 
@@ -399,16 +399,16 @@ const BUILT_SOLO_ROOMS: V80MeditationRoomSpec[] = V80_SOLO_COTTAGE_SEEDS.map((se
     id: seed.id,
     name: seed.name,
     kind: "solo-room",
-    areaSqm: 26.9,
-    capacityLabel: "林间独修 · 26.9m² + 木廊",
+    areaSqm: 32.9,
+    capacityLabel: "林间独修 · 32.9m² + 阔木廊",
     boundsXZ,
     centerXZ: seed.centerXZ,
     halfSizeXZ: [COTTAGE_HALF_W, COTTAGE_HALF_D],
     rotYDeg: seed.rotYDeg,
     floorY: Number((seed.padY + 0.45).toFixed(3)),
     doorCenterXZ: localToWorldXZ(0, COTTAGE_HALF_D + 0.14, seed.centerXZ, seed.rotYDeg),
-    doorWidth: 1.6,
-    outsideSpawnXZ: localToWorldXZ(0, COTTAGE_HALF_D + 3.2, seed.centerXZ, seed.rotYDeg),
+    doorWidth: 1.8,
+    outsideSpawnXZ: localToWorldXZ(0, COTTAGE_HALF_D + 3.4, seed.centerXZ, seed.rotYDeg),
     audioMode: "independent",
   };
 });
@@ -534,9 +534,9 @@ export function isPointClearOfMeditationCottagesAndPaths(
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const [lx, lz] = worldToLocalXZ(x, z, seed.centerXZ, seed.rotYDeg);
     if (
-      Math.abs(lx) <= 4.1 + cottageMargin &&
-      lz >= -(3.8 + cottageMargin) &&
-      lz <= 5.6 + cottageMargin
+      Math.abs(lx) <= 4.4 + cottageMargin &&
+      lz >= -(4.1 + cottageMargin) &&
+      lz <= 5.9 + cottageMargin
     ) {
       return false;
     }
@@ -757,8 +757,8 @@ export function buildV80MeditationCollisionData(): {
 } {
   const proxies: CollisionProxy[] = [];
   const baseY = V80_MEDITATION_BOUNDS.plinthY;
-  const wallCenterY = baseY + 1.65;
-  const wallH = 3.3;
+  const wallCenterY = baseY + 1.825;
+  const wallH = 3.65;
   const t = 0.28;
 
   const pushWall = (id: string, label: string, x0: number, x1: number, z0: number, z1: number) => {
@@ -894,7 +894,7 @@ export function buildV80MeditationCollisionData(): {
   const groundSurfaces: GroundSurfaceZone[] = [];
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const floorY = Number((seed.padY + 0.45).toFixed(3));
-    const wallY = seed.padY + 1.5;
+    const wallY = seed.padY + 1.775;
 
     const pushLocalBox = (
       id: string,
@@ -928,29 +928,29 @@ export function buildV80MeditationCollisionData(): {
         center: [wx, wz],
         radius: r,
         minY: seed.padY,
-        maxY: seed.padY + 3.2,
+        maxY: seed.padY + 3.65,
         isTestProxy: false,
       });
     };
 
-    // Cabin perimeter walls (interior 5.6m x 4.8m, 1.6m front doorway at lx in [-0.8, +0.8], lz = +2.54)
-    pushLocalBox(`m28-cottage-${seed.code}-n`, `${seed.plaqueTitle}背墙`, "building", 0, wallY, -2.54, [5.88, 3.0, 0.28]);
-    pushLocalBox(`m28-cottage-${seed.code}-w`, `${seed.plaqueTitle}西墙`, "building", -2.8, wallY, 0, [0.28, 3.0, 5.08]);
-    pushLocalBox(`m28-cottage-${seed.code}-e`, `${seed.plaqueTitle}东墙`, "building", 2.8, wallY, 0, [0.28, 3.0, 5.08]);
-    pushLocalBox(`m28-cottage-${seed.code}-fl`, `${seed.plaqueTitle}前左墙`, "building", -1.87, wallY, 2.54, [2.14, 3.0, 0.28]);
-    pushLocalBox(`m28-cottage-${seed.code}-fr`, `${seed.plaqueTitle}前右墙`, "building", 1.87, wallY, 2.54, [2.14, 3.0, 0.28]);
-    // Veranda railings flanking 2.3m clear stair entry (lx in [-1.15, 1.15])
-    pushLocalBox(`m28-cottage-${seed.code}-rail-l`, `${seed.plaqueTitle}木廊左栏`, "wall", -1.92, seed.padY + 0.9, 3.86, [1.52, 0.9, 0.16]);
-    pushLocalBox(`m28-cottage-${seed.code}-rail-r`, `${seed.plaqueTitle}木廊右栏`, "wall", 1.92, seed.padY + 0.9, 3.86, [1.52, 0.9, 0.16]);
+    // Cabin perimeter walls (interior 6.2m x 5.3m, 1.8m front doorway at lx in [-0.9, +0.9], lz = +2.79)
+    pushLocalBox(`m28-cottage-${seed.code}-n`, `${seed.plaqueTitle}背墙`, "building", 0, wallY, -2.79, [6.48, 3.55, 0.28]);
+    pushLocalBox(`m28-cottage-${seed.code}-w`, `${seed.plaqueTitle}西墙`, "building", -3.1, wallY, 0, [0.28, 3.55, 5.58]);
+    pushLocalBox(`m28-cottage-${seed.code}-e`, `${seed.plaqueTitle}东墙`, "building", 3.1, wallY, 0, [0.28, 3.55, 5.58]);
+    pushLocalBox(`m28-cottage-${seed.code}-fl`, `${seed.plaqueTitle}前左墙`, "building", -2.07, wallY, 2.79, [2.34, 3.55, 0.28]);
+    pushLocalBox(`m28-cottage-${seed.code}-fr`, `${seed.plaqueTitle}前右墙`, "building", 2.07, wallY, 2.79, [2.34, 3.55, 0.28]);
+    // Veranda railings flanking 2.44m clear stair entry (lx in [-1.22, 1.22])
+    pushLocalBox(`m28-cottage-${seed.code}-rail-l`, `${seed.plaqueTitle}木廊左栏`, "wall", -2.1, seed.padY + 0.9, 4.11, [1.56, 0.9, 0.16]);
+    pushLocalBox(`m28-cottage-${seed.code}-rail-r`, `${seed.plaqueTitle}木廊右栏`, "wall", 2.1, seed.padY + 0.9, 4.11, [1.56, 0.9, 0.16]);
     // Step cheeks flanking front granite steps
-    pushLocalBox(`m28-cottage-${seed.code}-chk-l`, `${seed.plaqueTitle}石阶左垂带`, "wall", -1.22, seed.padY + 0.3, 4.55, [0.2, 0.6, 1.25]);
-    pushLocalBox(`m28-cottage-${seed.code}-chk-r`, `${seed.plaqueTitle}石阶右垂带`, "wall", 1.22, seed.padY + 0.3, 4.55, [0.2, 0.6, 1.25]);
+    pushLocalBox(`m28-cottage-${seed.code}-chk-l`, `${seed.plaqueTitle}石阶左垂带`, "wall", -1.26, seed.padY + 0.3, 4.8, [0.2, 0.6, 1.25]);
+    pushLocalBox(`m28-cottage-${seed.code}-chk-r`, `${seed.plaqueTitle}石阶右垂带`, "wall", 1.26, seed.padY + 0.3, 4.8, [0.2, 0.6, 1.25]);
     // Veranda corner posts & zen desk
-    pushLocalCol(`m28-cottage-${seed.code}-p1`, `${seed.plaqueTitle}廊柱`, -2.68, 3.86, 0.15);
-    pushLocalCol(`m28-cottage-${seed.code}-p2`, `${seed.plaqueTitle}廊柱`, 2.68, 3.86, 0.15);
-    pushLocalCol(`m28-cottage-${seed.code}-p3`, `${seed.plaqueTitle}廊柱`, -1.16, 3.86, 0.14);
-    pushLocalCol(`m28-cottage-${seed.code}-p4`, `${seed.plaqueTitle}廊柱`, 1.16, 3.86, 0.14);
-    pushLocalBox(`m28-cottage-${seed.code}-desk`, `${seed.plaqueTitle}禅案`, "obstacle", 0, floorY + 0.32, -1.85, [1.22, 0.64, 0.52]);
+    pushLocalCol(`m28-cottage-${seed.code}-p1`, `${seed.plaqueTitle}廊柱`, -2.98, 4.11, 0.15);
+    pushLocalCol(`m28-cottage-${seed.code}-p2`, `${seed.plaqueTitle}廊柱`, 2.98, 4.11, 0.15);
+    pushLocalCol(`m28-cottage-${seed.code}-p3`, `${seed.plaqueTitle}廊柱`, -1.22, 4.11, 0.14);
+    pushLocalCol(`m28-cottage-${seed.code}-p4`, `${seed.plaqueTitle}廊柱`, 1.22, 4.11, 0.14);
+    pushLocalBox(`m28-cottage-${seed.code}-desk`, `${seed.plaqueTitle}禅案`, "obstacle", 0, floorY + 0.32, -2.05, [1.26, 0.64, 0.54]);
 
     // Rotated walkable polygon covering interior + veranda + steps + approach apron
     walkableRegions.push({
@@ -959,15 +959,15 @@ export function buildV80MeditationCollisionData(): {
       kind: "courtyard",
       shape: "polygon",
       points: [
-        localToWorldXZ(-3.1, -2.7, seed.centerXZ, seed.rotYDeg),
-        localToWorldXZ(3.1, -2.7, seed.centerXZ, seed.rotYDeg),
-        localToWorldXZ(3.1, 5.8, seed.centerXZ, seed.rotYDeg),
-        localToWorldXZ(-3.1, 5.8, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(-3.4, -2.95, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(3.4, -2.95, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(3.4, 6.1, seed.centerXZ, seed.rotYDeg),
+        localToWorldXZ(-3.4, 6.1, seed.centerXZ, seed.rotYDeg),
       ],
     });
 
     // Fallback ground surface for cottage interior & veranda
-    const roomAabb = rotatedRectAABB(-2.8, 2.8, -2.4, 4.0, seed.centerXZ, seed.rotYDeg);
+    const roomAabb = rotatedRectAABB(-3.1, 3.1, -2.65, 4.25, seed.centerXZ, seed.rotYDeg);
     groundSurfaces.push({
       id: `fb-solo-cottage-${seed.code}`,
       label: seed.name,
@@ -1229,7 +1229,7 @@ export function buildV80MeditationCompound(
   // 2. East Wing: Large Public Meditation Hall (144 m²: X in [58, 70], Z in [6, 18])
   addWallSegment(58.0, 58.28, 6.1, 10.5, 3.8);
   addWallSegment(58.0, 58.28, 13.5, 17.9, 3.8);
-  addDoorLintel(58.0, 58.28, 10.5, 13.5, 3.8, 2.85);
+  addDoorLintel(58.0, 58.28, 10.5, 13.5, 3.8, 3.0);
   addWallSegment(58.0, 70.0, 5.96, 6.24, 3.8);
   addWallSegment(58.0, 70.0, 17.76, 18.04, 3.8);
   addWallSegment(69.72, 70.0, 6.1, 17.9, 3.8);
@@ -1289,7 +1289,8 @@ export function buildV80MeditationCompound(
     new THREE.CylinderGeometry(0.16, 0.11, 0.24, 12).toNonIndexed().translate(66.15, floorY + 0.98, 12.0),
     new THREE.SphereGeometry(0.16, 12, 10).toNonIndexed().scale(1.15, 0.85, 1.0).translate(65.4, floorY + 0.68, 10.6),
   );
-  for (const cx of [60.2, 62.0, 63.8]) {
+
+  for (const cx of [61.2, 62.8, 64.4]) {
     for (const cz of [7.6, 9.0, 10.2, 13.8, 15.0, 16.4]) {
       cushionGeos.push(new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed().translate(cx, floorY + 0.04, cz));
     }
@@ -1302,22 +1303,22 @@ export function buildV80MeditationCompound(
     decay: 1.3,
   });
 
-  // 3. North Wing: 4 Group Meditation Rooms (X in [42..70], Z in [-7.5..-1.0], 45.5m² each)
+  // 3. North Wing: 4 Group Meditation Rooms (X in [42..70], Z in [-7.5..-1.0], 45.5m² each, V8.2 3.60m clear height)
   const groupNames = ["清风共修室", "澄怀共修室", "竹韵共修室", "云水共修室"];
-  timberDarkGeos.push(boxGeo(28.28, 0.1, 6.72, 56.0, baseY + 3.16, -4.32));
-  timberCrimsonGeos.push(boxGeo(28.28, 0.22, 0.22, 56.0, baseY + 3.12, -0.05));
+  timberDarkGeos.push(boxGeo(28.28, 0.1, 6.72, 56.0, baseY + 3.54, -4.32));
+  timberCrimsonGeos.push(boxGeo(28.28, 0.22, 0.22, 56.0, baseY + 3.5, -0.05));
   for (let i = 0; i < 4; i++) {
     const x0 = 42.0 + i * 7.0;
     const x1 = x0 + 7.0;
     const cx = (x0 + x1) * 0.5;
-    addWallSegment(x0 - 0.14, x0 + 0.14, -7.62, -1.02, 3.2);
-    addWallSegment(x0 + 0.04, cx - 1.0, -1.14, -0.86, 3.2);
-    addWallSegment(cx + 1.0, x1 - 0.04, -1.14, -0.86, 3.2);
-    addDoorLintel(cx - 1.0, cx + 1.0, -1.14, -0.86, 3.2, 2.45);
-    if (i === 3) addWallSegment(x1 - 0.14, x1 + 0.14, -7.62, -1.02, 3.2);
+    addWallSegment(x0 - 0.14, x0 + 0.14, -7.62, -1.02, 3.6);
+    addWallSegment(x0 + 0.04, cx - 1.0, -1.14, -0.86, 3.6);
+    addWallSegment(cx + 1.0, x1 - 0.04, -1.14, -0.86, 3.6);
+    addDoorLintel(cx - 1.0, cx + 1.0, -1.14, -0.86, 3.6, 2.65);
+    if (i === 3) addWallSegment(x1 - 0.14, x1 + 0.14, -7.62, -1.02, 3.6);
 
-    timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.05, 8).toNonIndexed().translate(x0, baseY + 1.525, -0.05));
-    if (i === 3) timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.05, 8).toNonIndexed().translate(x1, baseY + 1.525, -0.05));
+    timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.45, 8).toNonIndexed().translate(x0, baseY + 1.725, -0.05));
+    if (i === 3) timberCrimsonGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 3.45, 8).toNonIndexed().translate(x1, baseY + 1.725, -0.05));
 
     timberDarkGeos.push(boxGeo(1.45, 0.82, 0.62, cx, floorY + 0.41, -6.75));
     bronzeGeos.push(new THREE.SphereGeometry(0.12, 10, 8).toNonIndexed().translate(cx + 0.35, floorY + 0.9, -6.75));
@@ -1326,21 +1327,21 @@ export function buildV80MeditationCompound(
         cushionGeos.push(new THREE.CylinderGeometry(0.3, 0.33, 0.08, 12).toNonIndexed().translate(cx + dx, floorY + 0.04, dz));
       }
     }
-    group.add(createRoomPlaque(groupNames[i], 1.75, 0.44, cx, baseY + 2.82, -0.78, 0, materials, disposables));
+    group.add(createRoomPlaque(groupNames[i], 1.75, 0.44, cx, baseY + 3.05, -0.78, 0, materials, disposables));
     lightAnchors.push({
-      worldPos: [cx, floorY + 2.6, -4.2],
+      worldPos: [cx, floorY + 2.85, -4.2],
       color: 0xffdfb4,
-      intensity: 1.35,
-      distance: 10,
-      decay: 1.5,
+      intensity: 1.45,
+      distance: 11,
+      decay: 1.45,
     });
   }
   const northRoof = createCurvedXieshanRoof({
     style: "xuanshan",
     spanWidth: 30.2,
     spanDepth: 9.0,
-    eaveY: baseY + 3.22,
-    ridgeY: baseY + 4.85,
+    eaveY: baseY + 3.62,
+    ridgeY: baseY + 5.25,
     feiyanLift: 0.3,
     juzheSag: 0.24,
     withChiwen: true,
@@ -1355,7 +1356,7 @@ export function buildV80MeditationCompound(
   goldGeos.push(northRoof.goldGeo);
   if (northRoof.gableGeo) wallGeos.push(northRoof.gableGeo);
 
-  // 4. Scattered Woodland Solo Meditation Cottages (10 independent forest cabins >= 14m apart)
+  // 4. Scattered Woodland Solo Meditation Cottages (10 independent forest cabins >= 14m apart, V8.2 6.2m×5.3m×3.03m clear height)
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const rotRad = (seed.rotYDeg * Math.PI) / 180;
     const [cx, cz] = seed.centerXZ;
@@ -1369,7 +1370,7 @@ export function buildV80MeditationCompound(
       return g;
     };
 
-    const addLocalWall = (lx0: number, lx1: number, lz0: number, lz1: number, h = 3.0) => {
+    const addLocalWall = (lx0: number, lx1: number, lz0: number, lz1: number, h = 3.55) => {
       const w = Math.max(0.18, lx1 - lx0);
       const d = Math.max(0.18, lz1 - lz0);
       const mx = (lx0 + lx1) * 0.5;
@@ -1378,68 +1379,68 @@ export function buildV80MeditationCompound(
       wallGeos.push(placeLocal(boxGeo(w, h - 0.68, d, mx, py + 0.68 + (h - 0.68) * 0.5, mz)));
     };
 
-    // Granite plinth under cabin & veranda (localZ in [-2.85..+4.15], localX in [-3.15..+3.15])
-    graniteGeos.push(placeLocal(boxGeo(6.4, 0.56, 7.0, 0, py + 0.16, 0.65)));
+    // Granite plinth under cabin & veranda (localZ in [-3.10..+4.40], localX in [-3.45..+3.45])
+    graniteGeos.push(placeLocal(boxGeo(6.9, 0.56, 7.5, 0, py + 0.16, 0.65)));
     // Interior timber floor + front wooden veranda deck
     interiorFloorGeos.push(
-      placeLocal(boxGeo(5.6, 0.04, 4.8, 0, cFloorY - 0.015, 0)),
-      placeLocal(boxGeo(5.6, 0.04, 1.5, 0, cFloorY - 0.015, 3.15)),
+      placeLocal(boxGeo(6.2, 0.04, 5.3, 0, cFloorY - 0.015, 0)),
+      placeLocal(boxGeo(6.2, 0.04, 1.5, 0, cFloorY - 0.015, 3.4)),
     );
-    // 3 Granite approach steps at front (lz in [+3.95..+5.15], lx in [-1.12..+1.12])
+    // 3 Granite approach steps at front (lz in [+4.20..+5.40], lx in [-1.16..+1.16])
     for (let s = 0; s < 3; s++) {
       const stepH = (s + 1) * 0.15;
-      const stepLz = 4.95 - s * 0.4;
-      graniteGeos.push(placeLocal(boxGeo(2.24, stepH, 0.42, 0, py + stepH * 0.5, stepLz)));
+      const stepLz = 5.2 - s * 0.4;
+      graniteGeos.push(placeLocal(boxGeo(2.32, stepH, 0.42, 0, py + stepH * 0.5, stepLz)));
     }
     // Step cheeks
     graniteGeos.push(
-      placeLocal(boxGeo(0.18, 0.52, 1.24, -1.21, py + 0.26, 4.55)),
-      placeLocal(boxGeo(0.18, 0.52, 1.24, 1.21, py + 0.26, 4.55)),
+      placeLocal(boxGeo(0.18, 0.52, 1.24, -1.25, py + 0.26, 4.8)),
+      placeLocal(boxGeo(0.18, 0.52, 1.24, 1.25, py + 0.26, 4.8)),
     );
 
-    // Cabin walls (overlapped cleanly at corners) + 1.6m front doorway
-    addLocalWall(-2.94, 2.94, -2.68, -2.4, 3.0);
-    addLocalWall(-2.94, -2.66, -2.52, 2.52, 3.0);
-    addLocalWall(2.66, 2.94, -2.52, 2.52, 3.0);
-    addLocalWall(-2.94, -0.8, 2.4, 2.68, 3.0);
-    addLocalWall(0.8, 2.94, 2.4, 2.68, 3.0);
-    // Doorway lintel & timber jambs
-    wallGeos.push(placeLocal(boxGeo(1.6, 0.62, 0.28, 0, py + 2.69, 2.54)));
+    // Cabin walls (overlapped cleanly at corners) + 1.8m × 2.50m front doorway
+    addLocalWall(-3.24, 3.24, -2.93, -2.65, 3.55);
+    addLocalWall(-3.24, -2.96, -2.77, 2.77, 3.55);
+    addLocalWall(2.96, 3.24, -2.77, 2.77, 3.55);
+    addLocalWall(-3.24, -0.9, 2.65, 2.93, 3.55);
+    addLocalWall(0.9, 3.24, 2.65, 2.93, 3.55);
+    // Doorway lintel & timber jambs (lintel bottom at cFloorY + 2.50 = py + 2.95)
+    wallGeos.push(placeLocal(boxGeo(1.8, 0.6, 0.28, 0, py + 3.25, 2.79)));
     timberDarkGeos.push(
-      placeLocal(boxGeo(1.76, 0.14, 0.34, 0, py + 2.38, 2.54)),
-      placeLocal(boxGeo(0.1, 2.36, 0.34, -0.78, py + 1.18, 2.54)),
-      placeLocal(boxGeo(0.1, 2.36, 0.34, 0.78, py + 1.18, 2.54)),
+      placeLocal(boxGeo(1.96, 0.14, 0.34, 0, py + 2.95, 2.79)),
+      placeLocal(boxGeo(0.1, 2.93, 0.34, -0.88, py + 1.465, 2.79)),
+      placeLocal(boxGeo(0.1, 2.93, 0.34, 0.88, py + 1.465, 2.79)),
     );
-    interiorGraniteGeos.push(placeLocal(boxGeo(1.52, 0.04, 0.32, 0, cFloorY + 0.012, 2.54)));
+    interiorGraniteGeos.push(placeLocal(boxGeo(1.72, 0.04, 0.32, 0, cFloorY + 0.012, 2.79)));
 
     // Veranda columns, eaves lintel, & low timber balustrade
-    for (const px of [-2.68, -1.16, 1.16, 2.68]) {
+    for (const px of [-2.98, -1.22, 1.22, 2.98]) {
       postBucket.push(
-        placeLocal(new THREE.CylinderGeometry(0.1, 0.115, 2.52, 8).toNonIndexed().translate(px, cFloorY + 1.26, 3.86)),
+        placeLocal(new THREE.CylinderGeometry(0.11, 0.125, 3.06, 8).toNonIndexed().translate(px, cFloorY + 1.53, 4.11)),
       );
-      graniteGeos.push(placeLocal(boxGeo(0.28, 0.08, 0.28, px, cFloorY + 0.04, 3.86)));
+      graniteGeos.push(placeLocal(boxGeo(0.3, 0.08, 0.3, px, cFloorY + 0.04, 4.11)));
     }
     postBucket.push(
-      placeLocal(boxGeo(5.6, 0.18, 0.18, 0, py + 2.96, 3.86)),
-      placeLocal(boxGeo(0.16, 0.16, 1.32, -2.68, py + 2.96, 3.2)),
-      placeLocal(boxGeo(0.16, 0.16, 1.32, 2.68, py + 2.96, 3.2)),
+      placeLocal(boxGeo(6.2, 0.18, 0.18, 0, py + 3.5, 4.11)),
+      placeLocal(boxGeo(0.16, 0.16, 1.32, -2.98, py + 3.45, 3.45)),
+      placeLocal(boxGeo(0.16, 0.16, 1.32, 2.98, py + 3.45, 3.45)),
     );
     timberDarkGeos.push(
-      placeLocal(boxGeo(1.44, 0.1, 0.1, -1.92, cFloorY + 0.72, 3.86)),
-      placeLocal(boxGeo(1.44, 0.1, 0.1, 1.92, cFloorY + 0.72, 3.86)),
-      placeLocal(boxGeo(1.44, 0.26, 0.06, -1.92, cFloorY + 0.22, 3.86)),
-      placeLocal(boxGeo(1.44, 0.26, 0.06, 1.92, cFloorY + 0.22, 3.86)),
+      placeLocal(boxGeo(1.5, 0.1, 0.1, -2.1, cFloorY + 0.72, 4.11)),
+      placeLocal(boxGeo(1.5, 0.1, 0.1, 2.1, cFloorY + 0.72, 4.11)),
+      placeLocal(boxGeo(1.5, 0.26, 0.06, -2.1, cFloorY + 0.22, 4.11)),
+      placeLocal(boxGeo(1.5, 0.26, 0.06, 2.1, cFloorY + 0.22, 4.11)),
     );
 
-    // Sealed interior coffered ceiling + baseboard + zen desk + bronze bowl + cushion
+    // Sealed interior coffered ceiling (3.03m clear headroom) + baseboard + zen desk + bronze bowl + cushion
     timberDarkGeos.push(
-      placeLocal(boxGeo(5.66, 0.1, 5.04, 0, py + 2.94, 0)),
-      placeLocal(boxGeo(5.32, 0.12, 0.14, 0, py + 2.86, 0)),
-      placeLocal(boxGeo(5.32, 0.08, 0.06, 0, cFloorY + 0.04, -2.37)),
-      placeLocal(boxGeo(1.18, 0.62, 0.48, 0, cFloorY + 0.31, -1.85)),
+      placeLocal(boxGeo(6.26, 0.1, 5.54, 0, py + 3.48, 0)),
+      placeLocal(boxGeo(5.92, 0.12, 0.14, 0, py + 3.4, 0)),
+      placeLocal(boxGeo(5.92, 0.08, 0.06, 0, cFloorY + 0.04, -2.62)),
+      placeLocal(boxGeo(1.22, 0.62, 0.5, 0, cFloorY + 0.31, -2.05)),
     );
     bronzeGeos.push(
-      placeLocal(new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(0.28, cFloorY + 0.69, -1.85)),
+      placeLocal(new THREE.SphereGeometry(0.11, 10, 8).toNonIndexed().translate(0.28, cFloorY + 0.69, -2.05)),
     );
     cushionGeos.push(
       placeLocal(new THREE.CylinderGeometry(0.34, 0.37, 0.08, 12).toNonIndexed().translate(0, cFloorY + 0.04, -0.35)),
@@ -1448,14 +1449,14 @@ export function buildV80MeditationCompound(
     // Overhanging curved cottage roof spanning both cabin & front veranda
     const cRoof = createCurvedXieshanRoof({
       style: seed.roofStyle,
-      spanWidth: 7.4,
-      spanDepth: 7.9,
-      eaveY: py + 3.04,
-      ridgeY: py + 4.46,
-      feiyanLift: 0.26,
-      juzheSag: 0.2,
+      spanWidth: 7.9,
+      spanDepth: 8.4,
+      eaveY: py + 3.58,
+      ridgeY: py + 5.05,
+      feiyanLift: 0.28,
+      juzheSag: 0.22,
       withChiwen: true,
-      chiwenScale: 0.56,
+      chiwenScale: 0.58,
     });
     for (const g of [cRoof.tileGeo, cRoof.soffitGeo, cRoof.ridgeGeo, cRoof.goldGeo, cRoof.gableGeo]) {
       g?.translate(0, 0, 0.6);
@@ -1468,14 +1469,14 @@ export function buildV80MeditationCompound(
     goldGeos.push(cRoof.goldGeo);
     if (cRoof.gableGeo) wallGeos.push(cRoof.gableGeo);
 
-    const [plx, plz] = localToWorldXZ(0, 3.96, seed.centerXZ, seed.rotYDeg);
+    const [plx, plz] = localToWorldXZ(0, 4.21, seed.centerXZ, seed.rotYDeg);
     group.add(
       createRoomPlaque(
         seed.plaqueTitle,
-        1.28,
-        0.38,
+        1.32,
+        0.4,
         plx,
-        py + 2.74,
+        py + 3.22,
         plz,
         rotRad,
         materials,
@@ -1483,11 +1484,11 @@ export function buildV80MeditationCompound(
       ),
     );
     lightAnchors.push({
-      worldPos: [cx, cFloorY + 2.35, cz],
+      worldPos: [cx, cFloorY + 2.65, cz],
       color: 0xffdfb4,
-      intensity: 1.35,
-      distance: 11,
-      decay: 1.45,
+      intensity: 1.45,
+      distance: 12,
+      decay: 1.4,
     });
   }
 
@@ -1599,7 +1600,7 @@ export function buildV80MeditationCompound(
       if (mx >= 39.8 && mx <= 72.1 && mz >= -8.0 && mz <= 20.6) return true;
       for (const seed of V80_SOLO_COTTAGE_SEEDS) {
         const [lx, lz] = worldToLocalXZ(mx, mz, seed.centerXZ, seed.rotYDeg);
-        if (Math.abs(lx) <= 1.48 && lz >= 3.7 && lz <= 5.65) return true;
+        if (Math.abs(lx) <= 1.54 && lz >= 3.9 && lz <= 5.95) return true;
       }
       return false;
     };
@@ -1664,7 +1665,7 @@ export function buildV80MeditationCompound(
   // Flush welcome stone landing aprons bridging the main loop directly under every cottage's bottom step
   for (const seed of V80_SOLO_COTTAGE_SEEDS) {
     const rotRad = (seed.rotYDeg * Math.PI) / 180;
-    const apron = boxGeo(2.26, 0.12, 1.15, 0, seed.padY - 0.036, 5.42);
+    const apron = boxGeo(2.36, 0.12, 1.25, 0, seed.padY - 0.036, 5.67);
     apron.rotateY(rotRad);
     apron.translate(seed.centerXZ[0], 0, seed.centerXZ[1]);
     bluestonePathGeos.push(apron);
@@ -1679,8 +1680,8 @@ export function buildV80MeditationCompound(
   ]) {
     graniteGeos.push(
       boxGeo(2.1, 0.34, 2.1, ix, baseY + 0.17, iz),
-      new THREE.DodecahedronGeometry(0.4, 0).toNonIndexed().scale(1.15, 0.85, 0.92).translate(ix - 0.3, baseY + 0.56, iz + 0.18),
-      new THREE.DodecahedronGeometry(0.28, 0).toNonIndexed().scale(0.95, 1.35, 0.88).translate(ix + 0.24, baseY + 0.62, iz - 0.2),
+      new THREE.DodecahedronGeometry(0.4, 0).scale(1.15, 0.85, 0.92).translate(ix - 0.3, baseY + 0.56, iz + 0.18),
+      new THREE.DodecahedronGeometry(0.28, 0).scale(0.95, 1.35, 0.88).translate(ix + 0.24, baseY + 0.62, iz - 0.2),
     );
     const stalkOffsets: Array<[number, number, number, number]> = [
       [-0.42, -0.32, 2.55, 0.04],

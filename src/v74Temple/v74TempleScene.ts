@@ -91,8 +91,8 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     title: "天王殿 · 弥勒前礼",
     actionLabel: "合十礼敬",
     buildingId: "#02",
-    pos: [0.0, 0.42, 26.8],
-    radius: 4.5,
+    pos: [0.0, 0.46, 27.0],
+    radius: 4.8,
     feedbackText: "瞻礼弥勒慈颜，愿大肚能容、笑口常开。",
     tone: "chime",
   },
@@ -121,8 +121,8 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     title: "地藏殿 · 宝珠燃灯",
     actionLabel: "供奉祈愿灯",
     buildingId: "#05",
-    pos: [-21.5, 0.44, -14.5],
-    radius: 5.5,
+    pos: [-23.1, 0.44, -14.5],
+    radius: 6.4,
     feedbackText: "西院地藏殿金灯长明，慈悲宏愿护持诸方。",
     tone: "chime",
   },
@@ -151,8 +151,8 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     title: "藏经阁西经橱 · 阅经礼卷",
     actionLabel: "开启藏经阅览",
     buildingId: "#20",
-    pos: [-4.4, 1.67, -46.5],
-    radius: 2.5,
+    pos: [-5.6, 1.67, -46.8],
+    radius: 2.8,
     feedbackText: "步至藏经阁西侧红木经橱前，汉传典籍陈列案中，敬请展卷静阅。",
     tone: "chime",
     modalAction: "sutra-library",
@@ -162,8 +162,8 @@ export const V74_INTERACTION_ANCHORS: readonly V74InteractionAnchor[] = [
     title: "藏经阁东经橱 · 阅经礼卷",
     actionLabel: "开启藏经阅览",
     buildingId: "#20",
-    pos: [4.4, 1.67, -46.5],
-    radius: 2.5,
+    pos: [5.6, 1.67, -46.8],
+    radius: 2.8,
     feedbackText: "步至藏经阁东侧红木经橱前，汉传典籍陈列案中，敬请展卷静阅。",
     tone: "chime",
     modalAction: "sutra-library",
@@ -464,8 +464,8 @@ export function buildV74TempleScene({
     const goldParts: THREE.BufferGeometry[] = [];
     const greenParts: THREE.BufferGeometry[] = [];
 
-    // Twin octagonal Sutra Pillars (石刻经幢) outside forecourt walkways at [±14.6, 0, 42.6] clear of #01 side stairs & R06 loops
-    for (const sx of [-14.6, 14.6] as const) {
+    // Twin octagonal Sutra Pillars (石刻经幢) outside forecourt walkways at [±16.4, 0, 42.6] clear of #01 stylobate/eaves & R06 loops
+    for (const sx of [-16.4, 16.4] as const) {
       stoneParts.push(
         new THREE.BoxGeometry(0.95, 0.24, 0.95).toNonIndexed().translate(sx, 0.12, 42.6),
         new THREE.CylinderGeometry(0.32, 0.38, 0.34, 8).toNonIndexed().translate(sx, 0.41, 42.6),
@@ -488,12 +488,12 @@ export function buildV74TempleScene({
       );
     }
 
-    // Twin Merit Steles (功德碑) on Upper Dharma Terrace at [±9.8, 1.2, -40.5]
-    for (const mx of [-9.8, 9.8] as const) {
+    // Twin Merit Steles (功德碑) on Upper Dharma Terrace clear of #20 stylobate & R15/R16 roads
+    for (const mx of [-15.6, 15.2] as const) {
       stoneParts.push(
-        new THREE.BoxGeometry(1.1, 0.36, 0.68).toNonIndexed().translate(mx, 1.38, -40.5),
-        new THREE.BoxGeometry(0.78, 1.45, 0.22).toNonIndexed().translate(mx, 2.28, -40.5),
-        new THREE.CylinderGeometry(0.42, 0.42, 0.24, 12).toNonIndexed().rotateX(Math.PI * 0.5).translate(mx, 3.04, -40.5),
+        new THREE.BoxGeometry(1.1, 0.36, 0.68).toNonIndexed().translate(mx, 1.38, -52.0),
+        new THREE.BoxGeometry(0.78, 1.45, 0.22).toNonIndexed().translate(mx, 2.28, -52.0),
+        new THREE.CylinderGeometry(0.42, 0.42, 0.24, 12).toNonIndexed().rotateX(Math.PI * 0.5).translate(mx, 3.04, -52.0),
       );
     }
 
@@ -519,7 +519,17 @@ export function buildV74TempleScene({
     ...roads.walkableRoadMeshes,
   ];
 
-  // Pooled dynamic interior/summit/lantern point-light rig (4 nearest lights within 52m)
+  const offeringGlowAnchors: V74WorldLightAnchor[] = offeringSystem
+    .getLitLampGlowEntries()
+    .map((entry) => ({
+      pos: entry.pos,
+      color: 0xffb85c,
+      intensity: entry.intensity,
+      distance: 11.5,
+      decay: 1.45,
+    }));
+
+  // Pooled dynamic interior/summit/lantern/offering point-light rig (4 nearest lights within 52m)
   const allLightAnchors: V74WorldLightAnchor[] = [
     ...buildings.lightAnchors,
     ...V74_COURTYARD_LANTERN_POSITIONS.map(([lx, ly, lz]) => ({
@@ -536,6 +546,7 @@ export function buildV74TempleScene({
       distance: 15,
       decay: 1.45,
     })),
+    ...offeringGlowAnchors,
   ];
 
   const pooledLights = [
@@ -837,7 +848,7 @@ export function buildV74TempleScene({
 
     terrain.updateCloudShaderTime(elapsedSec, cloudSeaDense, currentCloudTintHex);
     cloudRetreatEnhancer.update(elapsedSec);
-    offeringSystem.update(elapsedSec);
+    offeringSystem.update(elapsedSec, dtSec);
     buildings.updatePrayerPavilion(elapsedSec);
     buildings.updateBellAndLanterns(
       Date.now() + serverTimeOffsetMs,
@@ -855,9 +866,13 @@ export function buildV74TempleScene({
       }
     }
 
-    // Update 4 nearest pooled interior/summit/lantern lights (throttled ~12 Hz, zero allocations)
+    // Update 4 nearest pooled interior/summit/lantern/offering lights (throttled ~12 Hz, zero allocations)
     if (elapsedSec - lastLightUpdateElapsed >= 0.085 && allLightAnchors.length > 0) {
       lastLightUpdateElapsed = elapsedSec;
+      const glowEntries = offeringSystem.getLitLampGlowEntries();
+      for (let gi = 0; gi < glowEntries.length; gi++) {
+        offeringGlowAnchors[gi].intensity = glowEntries[gi].intensity;
+      }
       const cx = camera.position.x;
       const cy = camera.position.y;
       const cz = camera.position.z;
@@ -866,6 +881,7 @@ export function buildV74TempleScene({
       const bestDistSq = [maxDistSq, maxDistSq, maxDistSq, maxDistSq];
 
       for (let i = 0; i < allLightAnchors.length; i++) {
+        if (allLightAnchors[i].intensity <= 0.01) continue;
         const p = allLightAnchors[i].pos;
         const dx = p[0] - cx;
         const dy = p[1] - cy;

@@ -40,8 +40,34 @@ function spatialSplatMimePlugin(): Plugin {
   };
 }
 
+function disableViteClientHmrSocketPlugin(): Plugin {
+  let hmrDisabled = false;
+  return {
+    name: "disable-vite-client-hmr-socket",
+    apply: "serve",
+    enforce: "post",
+    configResolved(config) {
+      hmrDisabled = config.server.hmr === false || config.server.ws === false;
+    },
+    transform(code, id) {
+      if (!hmrDisabled) return null;
+      const cleanId = id.split("?")[0].replace(/\\/g, "/");
+      if (!cleanId.endsWith("/vite/dist/client/client.mjs")) return null;
+      if (!code.includes("transport.connect(")) return null;
+      return {
+        code: code.replace(
+          "transport.connect(createHMRHandler(handleMessage));",
+          "/* HMR disabled: skipped transport.connect */",
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    disableViteClientHmrSocketPlugin(),
     spatialSplatMimePlugin(),
     react(),
     tailwindcss(),
@@ -134,6 +160,8 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 3000,
     allowedHosts: true,
+    hmr: false,
+    ws: false,
   },
   preview: {
     host: "0.0.0.0",

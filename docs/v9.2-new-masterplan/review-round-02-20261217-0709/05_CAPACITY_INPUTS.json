@@ -1,0 +1,81 @@
+{
+  "version": "V9.2-Phase2",
+  "documentId": "V92-CAPACITY-INPUTS-05",
+  "targets": {
+    "dailyNormalTarget": 3000,
+    "peakSimultaneousTarget": 5000
+  },
+  "historicalComparisonNote": {
+    "phase1ProseTypo": 3209,
+    "phase1ComputedCore17Sum": 3149,
+    "deltaFromProseTypo": -60,
+    "phase1LumpedIndoorSum": 4158,
+    "phase1WithTurnoverSum": 4646,
+    "phase2Corrections": [
+      "修正第一阶段报告文字笔误 '3,209' -> 实算 '3,149'（Δ=-60）。",
+      "问题C修正：#28M 静修主院内净面积 807.04㎡ 拆分为大禅堂 440㎡(88席)+4共修室 256㎡(40席)+走廊墙体 111.04㎡，#28 复合体总容量由 154 调平为 138（128+10）。",
+      "严禁混入非访客空间：将 #17 云水僧寮、#22 大寮、#32/#33/#34 公共净房、#42 巡护驿站从 Part A 访客礼佛容量中彻底剔除，单列为 NonVisitorService。",
+      "严格隔离 Part C 翻台设施（#16 五观堂 360席、#35 莲苑茶寮 128席）及全寺交通道路走廊面积，不在 Part B 户外广场滞留面积中重复计入。"
+    ]
+  },
+  "partA_visitorIndoorHalls": [
+    { "id": "#01", "name": "山门殿", "group": "A1-Core17", "netAreaSqm": 360.0, "sqmPerPerson": 2.7692, "capacity": 130, "activity": "入山敬香礼参通行" },
+    { "id": "#02", "name": "天王殿", "group": "A1-Core17", "netAreaSqm": 400.0, "sqmPerPerson": 1.6, "capacity": 250, "activity": "礼拜弥勒韦驮四大天王" },
+    { "id": "#03", "name": "大雄宝殿", "group": "A1-Core17", "netAreaSqm": 790.0, "sqmPerPerson": 1.2742, "capacity": 620, "activity": "大型法会共修瞻礼" },
+    { "id": "#04", "name": "观音殿", "group": "A1-Core17", "netAreaSqm": 280.0, "sqmPerPerson": 1.4, "capacity": 200, "activity": "礼拜观音大士" },
+    { "id": "#05", "name": "地藏殿", "group": "A1-Core17", "netAreaSqm": 280.0, "sqmPerPerson": 1.4, "capacity": 200, "activity": "礼拜地藏菩萨" },
+    { "id": "#06", "name": "祖师殿", "group": "A1-Core17", "netAreaSqm": 182.0, "sqmPerPerson": 1.3, "capacity": 140, "activity": "瞻礼祖师堂" },
+    { "id": "#07", "name": "伽蓝殿", "group": "A1-Core17", "netAreaSqm": 182.0, "sqmPerPerson": 1.3, "capacity": 140, "activity": "瞻礼伽蓝殿" },
+    { "id": "#08", "name": "药师殿", "group": "A1-Core17", "netAreaSqm": 148.0, "sqmPerPerson": 1.3455, "capacity": 110, "activity": "祈福消灾礼拜" },
+    { "id": "#09", "name": "普贤殿", "group": "A1-Core17", "netAreaSqm": 148.0, "sqmPerPerson": 1.3455, "capacity": 110, "activity": "礼拜普贤大士" },
+    { "id": "#12", "name": "禅修堂（西）", "group": "A1-Core17", "netAreaSqm": 126.0, "sqmPerPerson": 1.3125, "capacity": 96, "activity": "日常止观念佛" },
+    { "id": "#18", "name": "法堂（演法大讲堂）", "group": "A1-Core17", "netAreaSqm": 475.0, "sqmPerPerson": 1.8269, "capacity": 260, "activity": "讲经开示座席" },
+    { "id": "#19", "name": "藏经阁（上下两层）", "group": "A1-Core17", "netAreaSqm": 1100.0, "sqmPerPerson": 2.6190, "capacity": 420, "activity": "阅经瞻仰经藏" },
+    { "id": "#20", "name": "方丈禅院（参访厅）", "group": "A1-Core17", "netAreaSqm": 220.0, "sqmPerPerson": 1.8333, "capacity": 120, "activity": "参学问道会客" },
+    { "id": "#13", "name": "延寿客堂", "group": "A1-Core17", "netAreaSqm": 126.0, "sqmPerPerson": 1.3125, "capacity": 96, "activity": "来客登记知客接待" },
+    { "id": "#14", "name": "罗汉堂", "group": "A1-Core17", "netAreaSqm": 148.0, "sqmPerPerson": 1.1385, "capacity": 130, "activity": "瞻仰尊者塑像" },
+    { "id": "#15", "name": "祖堂", "group": "A1-Core17", "netAreaSqm": 126.0, "sqmPerPerson": 1.3263, "capacity": 95, "activity": "瞻礼参拜" },
+    { "id": "#23", "name": "莲池水榭", "group": "A1-Core17", "netAreaSqm": 112.0, "sqmPerPerson": 3.5, "capacity": 32, "activity": "观莲静歇品水韵" },
+
+    { "id": "#10", "name": "鼓楼", "group": "A1-Secondary12", "netAreaSqm": 110.0, "sqmPerPerson": 3.1429, "capacity": 35, "activity": "一层瞻仰参观" },
+    { "id": "#11", "name": "钟楼", "group": "A1-Secondary12", "netAreaSqm": 110.0, "sqmPerPerson": 3.1429, "capacity": 35, "activity": "一层撞钟祈福" },
+    { "id": "#21", "name": "戒堂（念佛净院）", "group": "A1-Secondary12", "netAreaSqm": 168.0, "sqmPerPerson": 1.4, "capacity": 120, "activity": "受戒念佛共修" },
+    { "id": "#24", "name": "后山门", "group": "A1-Secondary12", "netAreaSqm": 40.0, "sqmPerPerson": 1.6667, "capacity": 24, "activity": "穿门过廊驻足" },
+    { "id": "#25", "name": "祖师主塔", "group": "A1-Secondary12", "netAreaSqm": 78.0, "sqmPerPerson": 1.8571, "capacity": 42, "activity": "首层绕塔礼佛" },
+    { "id": "#26", "name": "东山舍利塔", "group": "A1-Secondary12", "netAreaSqm": 28.0, "sqmPerPerson": 1.75, "capacity": 16, "activity": "首层礼塔瞻仰" },
+    { "id": "#37", "name": "西山高僧塔", "group": "A1-Secondary12", "netAreaSqm": 28.0, "sqmPerPerson": 1.75, "capacity": 16, "activity": "首层礼塔瞻仰" },
+    { "id": "#27", "name": "东山竹影亭", "group": "A1-Secondary12", "netAreaSqm": 20.0, "sqmPerPerson": 1.4286, "capacity": 14, "activity": "观景休憩" },
+    { "id": "#36", "name": "西山松风亭", "group": "A1-Secondary12", "netAreaSqm": 20.0, "sqmPerPerson": 1.4286, "capacity": 14, "activity": "观景休憩" },
+    { "id": "#29", "name": "云巅佛阁", "group": "A1-Secondary12", "netAreaSqm": 88.0, "sqmPerPerson": 2.0465, "capacity": 43, "activity": "登巅礼佛观云" },
+    { "id": "#30", "name": "东碑亭", "group": "A1-Secondary12", "netAreaSqm": 16.0, "sqmPerPerson": 2.6667, "capacity": 6, "activity": "观碑读铭" },
+    { "id": "#31", "name": "西碑亭", "group": "A1-Secondary12", "netAreaSqm": 16.0, "sqmPerPerson": 2.6667, "capacity": 6, "activity": "观碑读铭" },
+
+    { "id": "#28M-MainHall", "name": "静修主院·大禅堂", "group": "A2-Meditation", "netAreaSqm": 440.0, "sqmPerPerson": 5.0, "capacity": 88, "activity": "打坐禅修单人蒲团区" },
+    { "id": "#28M-Group4", "name": "静修主院·4间共修室", "group": "A2-Meditation", "netAreaSqm": 256.0, "sqmPerPerson": 6.4, "capacity": 40, "activity": "4×64㎡分组静修共修（每室10席）" },
+    { "id": "#28M-LobbyWalls", "name": "静修主院·门厅走廊与墙体占用", "group": "A2-Meditation-NonSeat", "netAreaSqm": 111.04, "sqmPerPerson": 0, "capacity": 0, "activity": "过渡走廊、门厅与内墙扣除（不计席位）" },
+    { "id": "#28S01..10", "name": "10座独栋林间静修精舍", "group": "A2-Meditation", "netAreaSqm": 320.0, "sqmPerPerson": 32.0, "capacity": 10, "activity": "一人一舍单人排他闭关静修（与server.ts 10锁一致）" }
+  ],
+  "partA_nonVisitorServiceSupport": [
+    { "id": "#17", "name": "云水僧寮", "category": "Monastic-Dorm", "netAreaSqm": 164.0, "serviceSlots": 48, "countedInVisitorCapacity": false, "note": "常住与挂单僧众起居区，严禁计入访客礼佛容量" },
+    { "id": "#22", "name": "大寮（香积后厨）", "category": "Kitchen-Utility", "netAreaSqm": 142.0, "serviceSlots": 28, "countedInVisitorCapacity": false, "note": "寺院灶房后勤，严禁访客滞留" },
+    { "id": "#32", "name": "南麓东净房", "category": "Restroom-Utility", "netAreaSqm": 38.0, "serviceSlots": 24, "countedInVisitorCapacity": false, "note": "卫生间仅统计瞬时如厕保障位数，严禁计入礼佛容量" },
+    { "id": "#33", "name": "中庭西净房", "category": "Restroom-Utility", "netAreaSqm": 38.0, "serviceSlots": 24, "countedInVisitorCapacity": false, "note": "卫生间服务位" },
+    { "id": "#34", "name": "北苑东净房", "category": "Restroom-Utility", "netAreaSqm": 38.0, "serviceSlots": 24, "countedInVisitorCapacity": false, "note": "卫生间服务位" },
+    { "id": "#42", "name": "后山塔林巡护驿站", "category": "Ranger-Utility", "netAreaSqm": 22.0, "serviceSlots": 6, "countedInVisitorCapacity": false, "note": "安全值守站" }
+  ],
+  "partB_outdoorStayPlazas": [
+    { "id": "V92-P01", "zoneId": "V92-Z01", "name": "南麓牌坊碑亭迎宾广场", "zoneGrossSqm": 6820, "deductBuildingsSqm": 216.28, "deductWaterSqm": 0, "deductRoadsSqm": 1047.00, "sqmPerPerson": 5.0, "activity": "集散迎宾、入山候入（台基216.28㎡+区内部道路及消防通道1047.00㎡实测全额扣除）" },
+    { "id": "V92-P02", "zoneId": "V92-Z02", "name": "山门前院及钟鼓楼礼仪广场", "zoneGrossSqm": 6500, "deductBuildingsSqm": 1321.92, "deductWaterSqm": 0, "deductRoadsSqm": 984.00, "sqmPerPerson": 4.5, "activity": "前院拜台、钟鼓瞻礼、绕壁观光（台基1321.92㎡+道路984.00㎡全额扣除）" },
+    { "id": "V92-P03", "zoneId": "V92-Z03", "name": "中庭天王殿暨东西配殿庭院", "zoneGrossSqm": 10140, "deductBuildingsSqm": 2853.80, "deductWaterSqm": 0, "deductRoadsSqm": 1934.00, "sqmPerPerson": 4.5, "activity": "东西庭院焚香敬献、游憩（台基2853.80㎡+道路1934.00㎡全额扣除）" },
+    { "id": "V92-P04", "zoneId": "V92-Z04", "name": "大雄宝殿丹陛月台及三殿圣境广场", "zoneGrossSqm": 6760, "deductBuildingsSqm": 2308.00, "deductWaterSqm": 0, "deductRoadsSqm": 1486.00, "sqmPerPerson": 3.5, "activity": "大型祈福法会露天月台立席（台基2308.00㎡+道路1486.00㎡全额扣除）" },
+    { "id": "V92-P05", "zoneId": "V92-Z05", "name": "北上院法堂藏经台地广场", "zoneGrossSqm": 6500, "deductBuildingsSqm": 2850.56, "deductWaterSqm": 0, "deductRoadsSqm": 942.50, "sqmPerPerson": 4.5, "activity": "候斋候法、上院平台眺望（台基2850.56㎡+道路942.50㎡全额扣除）" },
+    { "id": "V92-P06", "zoneId": "V92-Z06", "name": "东北放生莲池亲水驳岸广场（已全额扣除POND01及道路）", "zoneGrossSqm": 6400, "deductBuildingsSqm": 432.92, "deductWaterSqm": 3053.00, "deductRoadsSqm": 625.00, "sqmPerPerson": 4.0, "activity": "亲水驳岸、品茗观荷（台基432.92㎡+POND01 43×71m=3053.00㎡+道路625.00㎡全额扣除）" },
+    { "id": "V92-P07", "zoneId": "V92-Z07", "name": "东麓静修禅院枯山水与林间庭院", "zoneGrossSqm": 9000, "deductBuildingsSqm": 1661.60, "deductWaterSqm": 0, "deductRoadsSqm": 840.50, "sqmPerPerson": 12.0, "activity": "高净静行禅、禁止喧哗聚众（台基1661.60㎡+道路840.50㎡全额扣除，从严按12㎡/人计）" },
+    { "id": "V92-P08", "zoneId": "V92-Z08", "name": "祖师塔林松竹林间广场", "zoneGrossSqm": 9100, "deductBuildingsSqm": 558.40, "deductWaterSqm": 0, "deductRoadsSqm": 1658.25, "sqmPerPerson": 8.0, "activity": "礼塔经行、松风竹影歇脚（台基558.40㎡+道路1658.25㎡全额扣除）" },
+    { "id": "V92-P09", "zoneId": "V92-Z09", "name": "云海静修台顶观景台地（PLAT01净留空）", "zoneGrossSqm": 7200, "deductBuildingsSqm": 154.00, "deductWaterSqm": 0, "deductRoadsSqm": 225.00, "deductSlopeNonStayableSqm": 5967.00, "sqmPerPerson": 3.5, "activity": "仅计PLAT01台顶可站立观云面积 854.00㎡（陡坡山体5967.00㎡+道路225.00㎡全额扣除）" }
+  ],
+  "partC_rotationalTurnoverFacilities": [
+    { "id": "#16", "name": "五观堂（大型素斋堂）", "seatsPerBatch": 360, "turnoversPerDay": 3, "dailyTurnoverCapacity": 1080, "note": "仅作分批就餐翻台计入，不计入静态同时礼佛基数" },
+    { "id": "#35", "name": "莲苑茶寮（松竹茶室）", "seatsPerBatch": 128, "turnoversPerDay": 4, "dailyTurnoverCapacity": 512, "note": "分时品茗翻台计入" }
+  ]
+}

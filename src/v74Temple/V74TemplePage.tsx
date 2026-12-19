@@ -74,8 +74,8 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   },
   {
     id: "spawn-open-gate",
-    label: "南麓开阔山门御道",
-    subtitle: "Z01 · Y=0.00m 无遮挡御道直望大殿",
+    label: "南麓山门御道（迎山门）",
+    subtitle: "Z01 · Y=0.00m 开阔直轴御道 · 仰望重檐大山门",
     position: [0.0, 1.62, 76.0],
     yawDeg: 0,
     pitchDeg: -1,
@@ -83,10 +83,10 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "shanmen",
     label: "#01 大山门殿外",
-    subtitle: "Z02 · Y=0.72m 三门并立 · 21.2m重檐歇山大山门",
-    position: [0.0, 1.62, 52.8],
+    subtitle: "Z02 · Y=0.76m 三门并立 · 26.0m重檐歇山大山门",
+    position: [0.0, 1.62, 53.5],
     yawDeg: 0,
-    pitchDeg: 3,
+    pitchDeg: 4,
   },
   {
     id: "bell-tower",
@@ -99,8 +99,8 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "tianwang",
     label: "#02 天王殿",
-    subtitle: "Z03 · Y=0.42m 弥勒韦驮双向穿殿",
-    position: [0.0, 1.62, 31.5],
+    subtitle: "Z03 · Y=0.44m 弥勒韦驮阔殿双侧通道",
+    position: [0.0, 1.62, 32.2],
     yawDeg: 0,
     pitchDeg: 1,
   },
@@ -130,9 +130,9 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   },
   {
     id: "dizang-hall",
-    label: "#05 地藏殿（V7.4西移）",
-    subtitle: "Z05 · 西院 [-21.5, 0, -14.5]",
-    position: [-12.0, 1.62, -14.5],
+    label: "#05 地藏殿（V8.2.1扩建）",
+    subtitle: "Z05 · 西院 [-23.1, 0, -14.5]",
+    position: [-12.5, 1.62, -14.5],
     yawDeg: 90,
     pitchDeg: 2,
   },
@@ -147,8 +147,8 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "upper-library",
     label: "#20 重楼藏经阁",
-    subtitle: "Z07 · Y=+1.64m 北上院高阁",
-    position: [0.0, 2.82, -41.0],
+    subtitle: "Z07 · Y=+1.67m 北上院阔朗重楼经阁",
+    position: [0.0, 2.82, -37.2],
     yawDeg: 0,
     pitchDeg: 5,
   },
@@ -211,8 +211,8 @@ const V74_LANDMARK_PRESETS: readonly V74LandmarkPreset[] = [
   {
     id: "meditation-solo",
     label: "#28 个人静修精室",
-    subtitle: "Z11 · 东麓林间十座独修精舍（26.9m²/座）",
-    position: [48.0, 2.04, 23.4],
+    subtitle: "Z11 · 东麓林间十座独修精舍（32.9m²/座）",
+    position: [48.0, 2.04, 22.8],
     yawDeg: 180,
     pitchDeg: -2,
   },
@@ -238,7 +238,7 @@ export function V74TemplePage() {
 
   const [status, setStatus] = useState<V74RendererStatus>({
     state: "loading",
-    message: "正在初始化云上梵境 V8.1.2 全寺三维空间…",
+    message: "正在初始化云上梵境 V8.2 全寺三维空间…",
   });
   const [metrics, setMetrics] = useState<V74RenderMetrics | null>(null);
   const [medAudioState, setMedAudioState] = useState<V80RoomAudioState | null>(null);
@@ -270,8 +270,8 @@ export function V74TemplePage() {
   const [lodEnabled, setLodEnabled] = useState(true);
   const [qualityProfile, setQualityProfile] = useState<V74QualityProfile>("auto");
   const [debugCollision, setDebugCollision] = useState(false);
-  const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(false);
-  const [invertVerticalDrag, setInvertVerticalDrag] = useState(false);
+  const [invertHorizontalDrag, setInvertHorizontalDrag] = useState(true);
+  const [invertVerticalDrag, setInvertVerticalDrag] = useState(true);
 
   const [cloudSeaDense, setCloudSeaDense] = useState(false);
   const [seatedMeditation, setSeatedMeditation] = useState(false);
@@ -462,7 +462,7 @@ export function V74TemplePage() {
               云上梵境 · 实景工程
             </p>
             <h1 className="mt-2 text-lg font-medium text-[#f4ead7]">
-              V8.1.2 全寺山林寺院三维空间
+              V8.2 全寺山林寺院三维空间
             </h1>
             <p className="mt-3 text-xs leading-relaxed text-[#bfb29b]">
               {status.message}
@@ -503,57 +503,58 @@ export function V74TemplePage() {
       {/* Main minimalist Zen HUD */}
       {status.state === "ready" && !zenHudHidden && (
         <>
-          {/* Top-left location & elevation badge */}
-          <div className="pointer-events-none absolute left-4 top-4 z-20 flex max-w-[360px] flex-col gap-2">
-            <div className="pointer-events-auto border border-[#c9a86a]/30 bg-[#16120e]/92 px-3.5 py-2.5">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <Mountain className="h-4 w-4 text-[#d5b372]" />
-                  <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
-                    云上梵境 V8.1.2
+          {/* Responsive top HUD row: info card + compact action bar (zero overlap on mobile & narrow desktop) */}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col gap-2 sm:inset-x-4 sm:top-4 md:flex-row md:items-start md:justify-between">
+            <div className="flex w-full flex-col gap-2 md:max-w-[340px]">
+              <div className="pointer-events-auto border border-[#c9a86a]/30 bg-[#16120e]/92 px-3 py-2 sm:px-3.5 sm:py-2.5">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <Mountain className="h-4 w-4 text-[#d5b372]" />
+                    <span className="text-sm font-medium tracking-wide text-[#f4ead7]">
+                      云上梵境 V8.2
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[#cbb68d]">
+                    海拔 {metrics ? `${metrics.feetY >= 0 ? "+" : ""}${metrics.feetY.toFixed(2)}m` : "+0.00m"}
                   </span>
                 </div>
-                <span className="text-[11px] text-[#cbb68d]">
-                  海拔 {metrics ? `${metrics.feetY >= 0 ? "+" : ""}${metrics.feetY.toFixed(2)}m` : "+0.00m"}
-                </span>
-              </div>
 
-              <div className="mt-1.5 text-xs text-[#d8ccb7]">
-                {currentMedRoom
-                  ? `静修院 · ${currentMedRoom.name}`
-                  : (metrics?.currentZone.name ?? "南麓入山与御道入口区")}
-              </div>
-
-              {metrics?.nearestBuilding && (
-                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#bfa982]">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  <span>
-                    {metrics.nearestBuilding.isInside ? "殿内 · " : "邻近 · "}
-                    {metrics.nearestBuilding.building.id}{" "}
-                    {metrics.nearestBuilding.building.name}
-                    {!metrics.nearestBuilding.isInside
-                      ? ` (${metrics.nearestBuilding.distanceMeters.toFixed(1)}m)`
-                      : ""}
-                  </span>
+                <div className="mt-1 text-xs text-[#d8ccb7]">
+                  {currentMedRoom
+                    ? `静修院 · ${currentMedRoom.name}`
+                    : (metrics?.currentZone.name ?? "南麓入山与御道入口区")}
                 </div>
-              )}
 
-              <div className="mt-1 text-[10px] text-[#9e8e72]">
-                {metrics?.wsConnected
-                  ? `静默同游 · 全寺 ${metrics.onlineTotalCount} 人 · 本区 ${metrics.zoneVisitorCount} 人`
-                  : "单人静修模式（同游服务未连接）"}
-              </div>
+                {metrics?.nearestBuilding && (
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#bfa982]">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    <span className="truncate">
+                      {metrics.nearestBuilding.isInside ? "殿内 · " : "邻近 · "}
+                      {metrics.nearestBuilding.building.id}{" "}
+                      {metrics.nearestBuilding.building.name}
+                      {!metrics.nearestBuilding.isInside
+                        ? ` (${metrics.nearestBuilding.distanceMeters.toFixed(1)}m)`
+                        : ""}
+                    </span>
+                  </div>
+                )}
 
-              {metrics?.boundaryNotice && (
-                <div className="mt-1.5 border-t border-[#c9a86a]/20 pt-1 text-[11px] text-[#e1b878]">
-                  {metrics.boundaryNotice}
+                <div className="mt-1 text-[10px] text-[#9e8e72]">
+                  {metrics?.wsConnected
+                    ? `静默同游 · 全寺 ${metrics.onlineTotalCount} 人 · 本区 ${metrics.zoneVisitorCount} 人`
+                    : "单人静修模式（同游服务未连接）"}
                 </div>
-              )}
+
+                {metrics?.boundaryNotice && (
+                  <div className="mt-1.5 border-t border-[#c9a86a]/20 pt-1 text-[11px] text-[#e1b878]">
+                    {metrics.boundaryNotice}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Top-right compact actions */}
-          <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center justify-end gap-1.5">
+            {/* Top-right compact actions */}
+            <div className="pointer-events-auto flex flex-wrap items-center justify-start gap-1.5 md:justify-end">
             <button
               type="button"
               onClick={() => {
@@ -677,6 +678,7 @@ export function V74TemplePage() {
             >
               <EyeOff className="h-3.5 w-3.5" />
             </button>
+            </div>
           </div>
 
           {showEnvironmentPanel && (
@@ -970,7 +972,7 @@ export function V74TemplePage() {
           )}
 
           {/* Contextual interaction / Summit meditation bar */}
-          <div className="pointer-events-none absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2 xl:bottom-5">
+          <div className="pointer-events-none absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
             {feedbackToast && (
               <div className="border border-[#d5b372]/50 bg-[#1a150f]/95 px-4 py-2 text-xs text-[#f6e8c8] shadow-lg">
                 {feedbackToast}
@@ -1109,8 +1111,8 @@ export function V74TemplePage() {
           {/* Bottom-right independent / collective meditation audio panel inside #28 */}
           {currentMedRoom && medAudioState && (
             <div
-              className={`pointer-events-none absolute right-4 z-20 max-h-[65vh] overflow-y-auto ${
-                showTouchPad ? "bottom-44" : "bottom-4"
+              className={`pointer-events-none absolute right-4 z-20 max-h-[62vh] overflow-y-auto ${
+                showTouchPad ? "bottom-44" : "bottom-4 sm:bottom-14"
               }`}
             >
               <V80MeditationControlPanel

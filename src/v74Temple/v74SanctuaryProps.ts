@@ -246,10 +246,10 @@ export function buildV74HallSanctuaryProps(
       rot: number;
       arch: "king-pipa" | "king-sword" | "king-dragon" | "king-umbrella";
     }> = [
-      { x: -6.2, z: 2.0, rot: Math.PI * 0.5, arch: "king-pipa" },
-      { x: -6.2, z: -2.0, rot: Math.PI * 0.5, arch: "king-sword" },
-      { x: 6.2, z: 2.0, rot: -Math.PI * 0.5, arch: "king-umbrella" },
-      { x: 6.2, z: -2.0, rot: -Math.PI * 0.5, arch: "king-dragon" },
+      { x: -8.35, z: 2.1, rot: Math.PI * 0.5, arch: "king-pipa" },
+      { x: -8.35, z: -2.1, rot: Math.PI * 0.5, arch: "king-sword" },
+      { x: 8.35, z: 2.1, rot: -Math.PI * 0.5, arch: "king-umbrella" },
+      { x: 8.35, z: -2.1, rot: -Math.PI * 0.5, arch: "king-dragon" },
     ];
     for (const kc of kingConfigs) {
       kingStone.push(box(0.88, 0.48, 1.25, kc.x, floorOffsetY + 0.24, kc.z));
@@ -269,25 +269,25 @@ export function buildV74HallSanctuaryProps(
     addMesh(mergeSafe(kingStone), materials.interiorGranite, "tianwang-four-kings-pedestals");
 
     lightAnchors.push({
-      localPos: [0, floorOffsetY + 3.0, 0.9],
+      localPos: [0, floorOffsetY + 3.4, 0.9],
       color: 0xffe1b5,
-      intensity: 2.05,
-      distance: 14,
+      intensity: 2.15,
+      distance: 16,
       decay: 1.35,
     });
   } else if (buildingId === "#14") {
-    // 五观堂（斋堂）：长列素斋原木长桌、条凳与斋碗
+    // 五观堂（斋堂）：长列素斋原木长桌、条凳与斋碗（V8.2.1 优化桌列间距：中轴净宽 2.84m，行间通道 1.24m）
     const tables: THREE.BufferGeometry[] = [];
     const bowls: THREE.BufferGeometry[] = [];
-    for (const tx of [-3.8, -2.1, 2.1, 3.8]) {
+    for (const tx of [-4.85, -2.15, 2.15, 4.85]) {
       tables.push(
-        box(0.76, 0.07, 4.4, tx, floorOffsetY + 0.74, 0),
-        box(0.1, 0.72, 0.1, tx, floorOffsetY + 0.36, -1.9),
-        box(0.1, 0.72, 0.1, tx, floorOffsetY + 0.36, 1.9),
-        box(0.3, 0.42, 4.2, tx - 0.58, floorOffsetY + 0.21, 0),
-        box(0.3, 0.42, 4.2, tx + 0.58, floorOffsetY + 0.21, 0),
+        box(0.76, 0.07, 5.2, tx, floorOffsetY + 0.74, 0),
+        box(0.1, 0.72, 0.1, tx, floorOffsetY + 0.36, -2.2),
+        box(0.1, 0.72, 0.1, tx, floorOffsetY + 0.36, 2.2),
+        box(0.3, 0.42, 5.0, tx - 0.58, floorOffsetY + 0.21, 0),
+        box(0.3, 0.42, 5.0, tx + 0.58, floorOffsetY + 0.21, 0),
       );
-      for (const bz of [-1.5, -0.5, 0.5, 1.5]) {
+      for (const bz of [-1.8, -0.6, 0.6, 1.8]) {
         bowls.push(new THREE.CylinderGeometry(0.08, 0.04, 0.06, 10).toNonIndexed().translate(tx, floorOffsetY + 0.8, bz));
       }
     }
@@ -301,25 +301,26 @@ export function buildV74HallSanctuaryProps(
       decay: 1.5,
     });
   } else if (buildingId === "#23") {
-    // 莲池水榭：临水紫檀茶几、青铜茶壶茶盏与两侧长椅
+    // 莲池水榭：临水紫檀茶几、青铜茶壶茶盏与北侧及东西环座长椅（正门入口完全留空）
     const furniture = mergeSafe([
-      box(1.5, 0.07, 0.9, 0, floorOffsetY + 0.56, 0),
-      box(0.1, 0.54, 0.1, -0.62, floorOffsetY + 0.27, -0.34),
-      box(0.1, 0.54, 0.1, 0.62, floorOffsetY + 0.27, -0.34),
-      box(0.1, 0.54, 0.1, -0.62, floorOffsetY + 0.27, 0.34),
-      box(0.1, 0.54, 0.1, 0.62, floorOffsetY + 0.27, 0.34),
-      box(2.2, 0.42, 0.48, 0, floorOffsetY + 0.21, -1.35),
-      box(2.2, 0.42, 0.48, 0, floorOffsetY + 0.21, 1.35),
+      box(1.4, 0.07, 0.85, 0, floorOffsetY + 0.56, -0.1),
+      box(0.1, 0.54, 0.1, -0.58, floorOffsetY + 0.27, -0.42),
+      box(0.1, 0.54, 0.1, 0.58, floorOffsetY + 0.27, -0.42),
+      box(0.1, 0.54, 0.1, -0.58, floorOffsetY + 0.27, 0.22),
+      box(0.1, 0.54, 0.1, 0.58, floorOffsetY + 0.27, 0.22),
+      box(2.2, 0.42, 0.48, 0, floorOffsetY + 0.21, -1.4),
+      box(0.48, 0.42, 1.8, -1.45, floorOffsetY + 0.21, -0.1),
+      box(0.48, 0.42, 1.8, 1.45, floorOffsetY + 0.21, -0.1),
     ]);
     addMesh(furniture, materials.base.timberDark, "waterside-tea-furniture");
     const teaSet = mergeSafe([
-      new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10).toNonIndexed().translate(0, floorOffsetY + 0.665, 0),
-      new THREE.CylinderGeometry(0.035, 0.025, 0.045, 8).toNonIndexed().translate(-0.24, floorOffsetY + 0.618, 0.1),
-      new THREE.CylinderGeometry(0.035, 0.025, 0.045, 8).toNonIndexed().translate(0.24, floorOffsetY + 0.618, -0.1),
+      new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10).toNonIndexed().translate(0, floorOffsetY + 0.665, -0.1),
+      new THREE.CylinderGeometry(0.035, 0.025, 0.045, 8).toNonIndexed().translate(-0.24, floorOffsetY + 0.618, 0.0),
+      new THREE.CylinderGeometry(0.035, 0.025, 0.045, 8).toNonIndexed().translate(0.24, floorOffsetY + 0.618, -0.2),
     ]);
     addMesh(teaSet, materials.base.bronze, "waterside-tea-set", false);
   } else if (buildingId === "#16") {
-    // 罗汉堂：主佛座 + 6 尊姿容各异、各执不同法器的精雕罗汉立像
+    // 罗汉堂：主佛座 + 6 尊姿容各异、各执不同法器的精雕罗汉立像（V8.2.1 外拓至 ±5.35m 留宽朗拜佛空间）
     addPedestalBackingAndAltar({
       group,
       materials,
@@ -327,21 +328,21 @@ export function buildV74HallSanctuaryProps(
       disposables,
       lodNodes,
       baseY: floorOffsetY,
-      statueZ: -1.9,
-      altarZ: -0.6,
-      cushionZ: 0.6,
+      statueZ: -2.95,
+      altarZ: -1.45,
+      cushionZ: 0.15,
       archetype: "shakyamuni-abhaya",
-      scale: 0.94,
+      scale: 0.96,
     });
 
     const arhatPedestals: THREE.BufferGeometry[] = [];
     const arhatPlacements: Array<{ x: number; z: number; rotY: number; arch: V80StatueArchetypeId }> = [
-      { x: -4.4, z: -1.8, rotY: Math.PI * 0.42, arch: "arhat-dragon-tamer" },
-      { x: -4.4, z: 0.0, rotY: Math.PI * 0.48, arch: "arhat-long-brow" },
-      { x: -4.4, z: 1.8, rotY: Math.PI * 0.56, arch: "arhat-stupa-bearer" },
-      { x: 4.4, z: -1.8, rotY: -Math.PI * 0.42, arch: "arhat-tiger-tamer" },
-      { x: 4.4, z: 0.0, rotY: -Math.PI * 0.48, arch: "arhat-sutra-reader" },
-      { x: 4.4, z: 1.8, rotY: -Math.PI * 0.56, arch: "arhat-alms-bowl" },
+      { x: -5.35, z: -2.45, rotY: Math.PI * 0.42, arch: "arhat-dragon-tamer" },
+      { x: -5.35, z: -0.25, rotY: Math.PI * 0.48, arch: "arhat-long-brow" },
+      { x: -5.35, z: 1.95, rotY: Math.PI * 0.56, arch: "arhat-stupa-bearer" },
+      { x: 5.35, z: -2.45, rotY: -Math.PI * 0.42, arch: "arhat-tiger-tamer" },
+      { x: 5.35, z: -0.25, rotY: -Math.PI * 0.48, arch: "arhat-sutra-reader" },
+      { x: 5.35, z: 1.95, rotY: -Math.PI * 0.56, arch: "arhat-alms-bowl" },
     ];
     for (const ap of arhatPlacements) {
       arhatPedestals.push(box(0.76, 0.55, 0.76, ap.x, floorOffsetY + 0.275, ap.z));
@@ -349,7 +350,7 @@ export function buildV74HallSanctuaryProps(
         archetype: ap.arch,
         pos: [ap.x, floorOffsetY + 0.55, ap.z],
         rotY: ap.rotY,
-        scale: 0.8,
+        scale: 0.82,
         mats: materials.statues,
         castShadow,
         disposables,
@@ -361,11 +362,11 @@ export function buildV74HallSanctuaryProps(
     addMesh(mergeSafe(arhatPedestals), materials.interiorGranite, "arhat-pedestals");
 
     lightAnchors.push({
-      localPos: [0, floorOffsetY + 2.6, -0.4],
+      localPos: [0, floorOffsetY + 2.9, -0.4],
       color: 0xffdfb4,
-      intensity: 1.8,
-      distance: 11,
-      decay: 1.45,
+      intensity: 1.9,
+      distance: 13,
+      decay: 1.4,
     });
   } else {
     // Dedicated unique V8.0 archetypes for #05, #06, #07, #08, #13, #15, #17, #20, #21, #22, #24
@@ -373,6 +374,17 @@ export function buildV74HallSanctuaryProps(
     const isLibrary = buildingId === "#20";
     const isPagoda = buildingId === "#24";
     const isMeditationHall = buildingId === "#13";
+    const deepHall =
+      buildingId === "#05" ||
+      buildingId === "#08" ||
+      buildingId === "#15" ||
+      buildingId === "#17" ||
+      buildingId === "#21" ||
+      buildingId === "#22";
+
+    const statueZ = isPagoda ? -1.75 : isLibrary ? -3.55 : deepHall || isMeditationHall ? -2.95 : -2.65;
+    const altarZ = isPagoda ? -0.55 : isLibrary ? -1.85 : deepHall || isMeditationHall ? -1.45 : -1.25;
+    const cushionZ = isPagoda ? 0.55 : isLibrary ? -0.15 : 0.15;
 
     addPedestalBackingAndAltar({
       group,
@@ -381,9 +393,9 @@ export function buildV74HallSanctuaryProps(
       disposables,
       lodNodes,
       baseY: floorOffsetY,
-      statueZ: isPagoda ? -0.65 : isLibrary ? -2.2 : -1.85,
-      altarZ: isPagoda ? 0.25 : -0.62,
-      cushionZ: isPagoda ? 1.0 : isLibrary ? 0.9 : 0.55,
+      statueZ,
+      altarZ,
+      cushionZ,
       archetype: cfg.archetype,
       scale: cfg.scale,
       withDharmaCanopy: isLibrary,
@@ -478,13 +490,13 @@ export function buildV74HallSanctuaryProps(
         }
       };
 
-      for (const sx of [-5.8, 5.8] as const) {
-        for (const sz of [-2.4, 0.4] as const) {
+      for (const sx of [-7.15, 7.15] as const) {
+        for (const sz of [-2.6, 0.8] as const) {
           addBookcase(sx, sz, true);
         }
       }
-      for (const bx of [-3.6, 3.6] as const) {
-        addBookcase(bx, -3.2, false);
+      for (const bx of [-4.2, 4.2] as const) {
+        addBookcase(bx, -4.55, false);
       }
 
       addMesh(mergeSafe(caseFrames), materials.base.timberDark, "library-sutra-shelves");
@@ -495,8 +507,8 @@ export function buildV74HallSanctuaryProps(
 
     if (isMeditationHall) {
       const cushions: THREE.BufferGeometry[] = [];
-      for (const cx of [-3.3, -2.1, 2.1, 3.3]) {
-        for (const cz of [-1.2, 0.4, 1.8]) {
+      for (const cx of [-3.8, -2.4, 2.4, 3.8]) {
+        for (const cz of [-1.8, -0.3, 1.2]) {
           const c = new THREE.CylinderGeometry(0.32, 0.35, 0.08, 12).toNonIndexed();
           c.translate(cx, floorOffsetY + 0.04, cz);
           cushions.push(c);
@@ -506,10 +518,10 @@ export function buildV74HallSanctuaryProps(
     }
 
     lightAnchors.push({
-      localPos: [0, floorOffsetY + (isLibrary ? 3.2 : 2.5), isPagoda ? 0.1 : -0.4],
+      localPos: [0, floorOffsetY + (isLibrary ? 3.5 : 2.8), isPagoda ? 0.1 : -0.4],
       color: buildingId === "#08" ? 0xd9ecff : 0xffdfb4,
-      intensity: isLibrary ? 2.2 : 1.75,
-      distance: isLibrary ? 14 : 10,
+      intensity: isLibrary ? 2.3 : 1.85,
+      distance: isLibrary ? 16 : 12,
       decay: 1.4,
     });
   }
