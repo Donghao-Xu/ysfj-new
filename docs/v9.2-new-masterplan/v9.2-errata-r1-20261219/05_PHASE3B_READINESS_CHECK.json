@@ -1,0 +1,52 @@
+{
+  "checkedAt": "2026-12-19T17:11:47.709Z",
+  "baselineComparison": {
+    "preConstructionTotalFiles": 703,
+    "modifiedCount": 0,
+    "deletedCount": 0,
+    "addedFiles": [
+      "docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/00_PRE_CONSTRUCTION_SHA256_BASELINE.json",
+      "docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/01_FORMAL_DECISION_REGISTER.md",
+      "docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/02_ERRATA_CHANGELOG.json",
+      "docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/03_ROADS_ERRATA_OVERLAY.json",
+      "docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/04_ENTITIES_PORTALS_OVERLAY.json"
+    ],
+    "phase3AProtectedTotal": 154,
+    "phase3AViolationsCount": 0
+  },
+  "targetedClearancesM": {
+    "vr17eSeg0ToHash30": 0.05,
+    "vr17eSeg1ToHash32": 0.55,
+    "vr02RestToHash30X": 1.5,
+    "vr02RestToHash30Z": 1.5,
+    "vr02RestToHash32": 0,
+    "vr17eB1SlopePct": 6
+  },
+  "navGraphActiveRoads": 60,
+  "navGraphTotalNodes": 54,
+  "navGraphReachableNodes": 54,
+  "checks": {
+    "baselineSha256Created": true,
+    "preConstruction703FilesUnchanged": true,
+    "phase3A154ProtectedFilesUnchanged": true,
+    "onlyNewErrataDirAdded": true,
+    "d05UnifiedAtMinus2": true,
+    "vr07StepCountZero": true,
+    "vr17eStartsAt18AndClears30": true,
+    "vr17eSeg1At170Clears32": true,
+    "vr17eB1Is6PctAtZ32To72": true,
+    "vr17ePondJunctionPreserved": true,
+    "vr02RestClears30AndJoins32ZeroGap": true,
+    "p24NorthAndSouthContinuous": true,
+    "vr18LinkArchivedAndGraphConnected": true
+  },
+  "allTargetedChecksPassed": true,
+  "genuineBlockersBeforePhase3B": [],
+  "nonBlockingFollowUpsDuringPhase3B": [
+    "54座实体与#02/#24/#29/#32内部净空须在Phase 3B/3D构建真实3D模型时同步验证（当前0/54 GLB）。",
+    "Phase 3B读取数据须接入 v9.2-errata-r1-20261219/ 的 03/04 overlay 文件（保留原冻结 01..06 不变）。",
+    "VR17E X=65.00~66.50 地形顶点过渡与护栏碰撞体在 Phase 3B 地形网格化阶段一并落地。"
+  ],
+  "phase3bReady": "TRUE",
+  "rollbackCommand": "rm -rf docs/v9.2-new-masterplan/v9.2-errata-r1-20261219"
+}

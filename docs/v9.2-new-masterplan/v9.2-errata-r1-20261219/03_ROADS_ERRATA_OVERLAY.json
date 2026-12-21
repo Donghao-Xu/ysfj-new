@@ -1,0 +1,2508 @@
+{
+  "version": "V9.2-Phase2",
+  "documentId": "V92-ROADS-04",
+  "totalRoads": 61,
+  "roadTaxonomyCategories": [
+    "imperial-axis",
+    "courtyard-cross",
+    "wing-corridor",
+    "fire-lane",
+    "garden-waterfront",
+    "meditation-link",
+    "rear-mountain-trail",
+    "cloud-summit-stair"
+  ],
+  "bfsStartNodeId": "N-ENTRY-SOUTH",
+  "bfsStartPos": [
+    0,
+    0,
+    198
+  ],
+  "note": "严格拆分为61条独立道路实体记录（严禁合并 VR16-B15..B17、VR17-B31/B34、VR20R1-S1..S5、VR20R2-S6..S10 等分支），全部采用统一三维节点ID构成单连通无孤立图。",
+  "roads": [
+    {
+      "id": "VR01",
+      "name": "南麓入山牌坊御道（经#39中门至碑亭广场）",
+      "category": "imperial-axis",
+      "zoneId": "V92-Z01",
+      "startNodeId": "N-ENTRY-SOUTH",
+      "endNodeId": "N-STELE-CROSS",
+      "waypoints": [
+        [
+          0,
+          0,
+          198
+        ],
+        [
+          0,
+          0,
+          178
+        ],
+        [
+          0,
+          0,
+          158
+        ]
+      ],
+      "widthM": 6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [
+        "#39"
+      ],
+      "connectedBuildings": [
+        "#39"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR02",
+      "name": "碑亭广场至山门南阶御道",
+      "category": "imperial-axis",
+      "zoneId": "V92-Z01",
+      "startNodeId": "N-STELE-CROSS",
+      "endNodeId": "N-SHANMEN-S",
+      "waypoints": [
+        [
+          0,
+          0,
+          158
+        ],
+        [
+          0,
+          0,
+          135
+        ]
+      ],
+      "widthM": 8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#01"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR04",
+      "name": "穿山门殿三门中轴通道至照壁南端",
+      "category": "imperial-axis",
+      "zoneId": "V92-Z02",
+      "startNodeId": "N-SHANMEN-S",
+      "endNodeId": "N-WALL-S",
+      "waypoints": [
+        [
+          0,
+          0,
+          135
+        ],
+        [
+          0,
+          0,
+          117
+        ],
+        [
+          0,
+          0,
+          111.3
+        ]
+      ],
+      "widthM": 5.4,
+      "stepCount": 8,
+      "landingCount": 1,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [
+        "#01"
+      ],
+      "connectedBuildings": [
+        "#01",
+        "#38"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR07",
+      "name": "照壁北御道暨穿天王殿中轴通道",
+      "category": "imperial-axis",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-WALL-N",
+      "endNodeId": "N-TIANWANG-N",
+      "waypoints": [
+        [
+          0,
+          0,
+          108.7
+        ],
+        [
+          0,
+          0,
+          85
+        ],
+        [
+          0,
+          0,
+          63
+        ]
+      ],
+      "widthM": 5,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [
+        "#02"
+      ],
+      "connectedBuildings": [
+        "#38",
+        "#02"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING",
+      "errataRef": "ERR-AP05-VR07"
+    },
+    {
+      "id": "VR08",
+      "name": "中庭中轴至大雄宝殿丹陛御道（穿中庭轴心十字广场Z=33）",
+      "category": "imperial-axis",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-TIANWANG-N",
+      "endNodeId": "N-AXIS-CORE",
+      "waypoints": [
+        [
+          0,
+          0,
+          63
+        ],
+        [
+          0,
+          0,
+          33
+        ],
+        [
+          0,
+          0,
+          -2
+        ]
+      ],
+      "widthM": 6.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#02",
+        "#03"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING",
+      "errataRef": "ERR-D05"
+    },
+    {
+      "id": "VR02-W",
+      "name": "西碑亭接驳横道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z01",
+      "startNodeId": "N-STELE-CROSS",
+      "endNodeId": "N-STELE-W",
+      "waypoints": [
+        [
+          0,
+          0,
+          158
+        ],
+        [
+          -20.8,
+          0,
+          158
+        ]
+      ],
+      "widthM": 3.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#31"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR02-E",
+      "name": "东碑亭暨南麓净房接驳横道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z01",
+      "startNodeId": "N-STELE-CROSS",
+      "endNodeId": "N-STELE-E",
+      "waypoints": [
+        [
+          0,
+          0,
+          158
+        ],
+        [
+          20.8,
+          0,
+          158
+        ]
+      ],
+      "widthM": 3.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#30"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR02-REST",
+      "name": "南麓东净房专道（绕避#30东碑亭南缘）",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z01",
+      "startNodeId": "N-STELE-E-BRANCH-18",
+      "endNodeId": "N-REST-S",
+      "waypoints": [
+        [
+          18,
+          0,
+          158
+        ],
+        [
+          18,
+          0,
+          164
+        ],
+        [
+          40.3,
+          0,
+          164
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#32"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING",
+      "capType": "FLAT_BUTT",
+      "renderPavingFrom": [
+        20.75,
+        0,
+        164
+      ],
+      "sharedCorridorNote": "X=18.0, Z=158→164 共线区铺面与碰撞由 VR17E 独占；VR02-REST 独立路面自 X=20.75 起至 X=40.30 平头止于 #32 台基西缘，避免重复铺面与碰撞。",
+      "errataRef": "ERR-T05-AP08"
+    },
+    {
+      "id": "VR05-W",
+      "name": "南山照壁西侧绕壁青石道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z02",
+      "startNodeId": "N-WALL-S",
+      "endNodeId": "N-WALL-N",
+      "waypoints": [
+        [
+          0,
+          0,
+          111.3
+        ],
+        [
+          -17,
+          0,
+          112.5
+        ],
+        [
+          -17,
+          0,
+          107
+        ],
+        [
+          0,
+          0,
+          108.7
+        ]
+      ],
+      "widthM": 3.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#38",
+        "#41"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR05-E",
+      "name": "南山照壁东侧绕壁青石道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z02",
+      "startNodeId": "N-WALL-S",
+      "endNodeId": "N-WALL-N",
+      "waypoints": [
+        [
+          0,
+          0,
+          111.3
+        ],
+        [
+          17,
+          0,
+          112.5
+        ],
+        [
+          17,
+          0,
+          107
+        ],
+        [
+          0,
+          0,
+          108.7
+        ]
+      ],
+      "widthM": 3.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#38",
+        "#40"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR06-W",
+      "name": "前院西联鼓楼及西经幢道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z02",
+      "startNodeId": "N-WALL-N",
+      "endNodeId": "N-DRUM-E",
+      "waypoints": [
+        [
+          0,
+          0,
+          108.7
+        ],
+        [
+          -17,
+          0,
+          107
+        ],
+        [
+          -24,
+          0,
+          107
+        ],
+        [
+          -30,
+          0,
+          102
+        ],
+        [
+          -35.5,
+          0,
+          102
+        ]
+      ],
+      "widthM": 3.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#10",
+        "#41"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR06-E",
+      "name": "前院东联钟楼及东经幢道",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z02",
+      "startNodeId": "N-WALL-N",
+      "endNodeId": "N-BELL-W",
+      "waypoints": [
+        [
+          0,
+          0,
+          108.7
+        ],
+        [
+          17,
+          0,
+          107
+        ],
+        [
+          24,
+          0,
+          107
+        ],
+        [
+          30,
+          0,
+          102
+        ],
+        [
+          35.5,
+          0,
+          102
+        ]
+      ],
+      "widthM": 3.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#11",
+        "#40"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR09-W",
+      "name": "中庭西横贯通道（Z=33）",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-MID-CROSS",
+      "endNodeId": "N-WING-W",
+      "waypoints": [
+        [
+          0,
+          0,
+          33
+        ],
+        [
+          -42.25,
+          0,
+          33
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#06",
+        "#08",
+        "#14"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR09-E",
+      "name": "中庭东横贯通道（Z=33）",
+      "category": "courtyard-cross",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-MID-CROSS",
+      "endNodeId": "N-WING-E",
+      "waypoints": [
+        [
+          0,
+          0,
+          33
+        ],
+        [
+          42.25,
+          0,
+          33
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#07",
+        "#09",
+        "#15"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR10-W",
+      "name": "西配主殿地藏殿接驳横道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z04",
+      "startNodeId": "N-AXIS-CORE",
+      "endNodeId": "N-TRIPLE-W",
+      "waypoints": [
+        [
+          0,
+          0,
+          -2
+        ],
+        [
+          -27.25,
+          0,
+          -2
+        ],
+        [
+          -27.25,
+          0,
+          -14
+        ]
+      ],
+      "widthM": 3.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#03",
+        "#05"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR10-E",
+      "name": "东配主殿观音殿接驳横道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z04",
+      "startNodeId": "N-AXIS-CORE",
+      "endNodeId": "N-TRIPLE-E",
+      "waypoints": [
+        [
+          0,
+          0,
+          -2
+        ],
+        [
+          27.25,
+          0,
+          -2
+        ],
+        [
+          27.25,
+          0,
+          -14
+        ]
+      ],
+      "widthM": 3.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#03",
+        "#04"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR11-W1",
+      "name": "西厢北段通道（鼓楼至中庭西）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-DRUM-E",
+      "endNodeId": "N-WING-W",
+      "waypoints": [
+        [
+          -35.5,
+          0,
+          102
+        ],
+        [
+          -42.25,
+          0,
+          74
+        ],
+        [
+          -42.25,
+          0,
+          46
+        ],
+        [
+          -42.25,
+          0,
+          33
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#10",
+        "#06",
+        "#08"
+      ],
+      "surface": "cloister-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR11-W2",
+      "name": "西厢南段通道（中庭西至地藏殿）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-WING-W",
+      "endNodeId": "N-TRIPLE-W",
+      "waypoints": [
+        [
+          -42.25,
+          0,
+          33
+        ],
+        [
+          -42.25,
+          0,
+          21
+        ],
+        [
+          -42.25,
+          0,
+          6
+        ],
+        [
+          -27.25,
+          0,
+          6
+        ],
+        [
+          -27.25,
+          0,
+          -14
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#12",
+        "#14",
+        "#05"
+      ],
+      "surface": "cloister-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR11-E1",
+      "name": "东厢北段通道（钟楼至中庭东）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-BELL-W",
+      "endNodeId": "N-WING-E",
+      "waypoints": [
+        [
+          35.5,
+          0,
+          102
+        ],
+        [
+          42.25,
+          0,
+          74
+        ],
+        [
+          42.25,
+          0,
+          46
+        ],
+        [
+          42.25,
+          0,
+          33
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#11",
+        "#07",
+        "#09"
+      ],
+      "surface": "cloister-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR11-E2",
+      "name": "东厢南段通道（中庭东至观音殿）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-WING-E",
+      "endNodeId": "N-TRIPLE-E",
+      "waypoints": [
+        [
+          42.25,
+          0,
+          33
+        ],
+        [
+          42.25,
+          0,
+          21
+        ],
+        [
+          42.25,
+          0,
+          6
+        ],
+        [
+          27.25,
+          0,
+          6
+        ],
+        [
+          27.25,
+          0,
+          -14
+        ]
+      ],
+      "widthM": 3,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#13",
+        "#15",
+        "#04"
+      ],
+      "surface": "cloister-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR11-RESTW",
+      "name": "中庭西净房支道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z03",
+      "startNodeId": "N-WING-W",
+      "endNodeId": "N-REST-W",
+      "waypoints": [
+        [
+          -42.25,
+          0,
+          33
+        ],
+        [
+          -42.25,
+          0,
+          74
+        ],
+        [
+          -50.3,
+          0,
+          74
+        ]
+      ],
+      "widthM": 2.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#33"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR12-W",
+      "name": "大雄宝殿西绕殿通道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z04",
+      "startNodeId": "N-TRIPLE-W",
+      "endNodeId": "N-REAR-C",
+      "waypoints": [
+        [
+          -27.25,
+          0,
+          -14
+        ],
+        [
+          -27.25,
+          0,
+          -39
+        ],
+        [
+          0,
+          0,
+          -39
+        ]
+      ],
+      "widthM": 3.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#03",
+        "#05"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR12-E",
+      "name": "大雄宝殿东绕殿通道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z04",
+      "startNodeId": "N-TRIPLE-E",
+      "endNodeId": "N-REAR-C",
+      "waypoints": [
+        [
+          27.25,
+          0,
+          -14
+        ],
+        [
+          27.25,
+          0,
+          -39
+        ],
+        [
+          0,
+          0,
+          -39
+        ]
+      ],
+      "widthM": 3.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#03",
+        "#04"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR13",
+      "name": "北上院法堂登阶主石道",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z05",
+      "startNodeId": "N-REAR-C",
+      "endNodeId": "N-DHARMA-S",
+      "waypoints": [
+        [
+          0,
+          0,
+          -39
+        ],
+        [
+          0,
+          0,
+          -42
+        ],
+        [
+          0,
+          2.4,
+          -49.5
+        ]
+      ],
+      "widthM": 5.2,
+      "stepCount": 16,
+      "landingCount": 1,
+      "guardrailHeightM": 0.9,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#18"
+      ],
+      "surface": "granite-imperial",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR14-W",
+      "name": "法堂藏经西环道（通五观堂大寮僧寮至后山门）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z05",
+      "startNodeId": "N-DHARMA-S",
+      "endNodeId": "N-DHARMA-N",
+      "waypoints": [
+        [
+          0,
+          2.4,
+          -49.5
+        ],
+        [
+          -26,
+          2.4,
+          -49.5
+        ],
+        [
+          -26,
+          2.4,
+          -60
+        ],
+        [
+          -26,
+          2.4,
+          -71.5
+        ],
+        [
+          -20.8,
+          2.4,
+          -71.5
+        ],
+        [
+          -20.8,
+          2.4,
+          -92.8
+        ],
+        [
+          0,
+          2.4,
+          -92.8
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#18",
+        "#16",
+        "#19",
+        "#22",
+        "#17"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING",
+      "capType": "FLAT_BUTT",
+      "pavingTrimEnd": [
+        -1.9,
+        2.4,
+        -92.8
+      ],
+      "errataRef": "ERR-T04-AP06"
+    },
+    {
+      "id": "VR14-E",
+      "name": "法堂藏经东环道（通方丈戒堂至后山门）",
+      "category": "wing-corridor",
+      "zoneId": "V92-Z05",
+      "startNodeId": "N-DHARMA-S",
+      "endNodeId": "N-DHARMA-N",
+      "waypoints": [
+        [
+          0,
+          2.4,
+          -49.5
+        ],
+        [
+          26,
+          2.4,
+          -49.5
+        ],
+        [
+          26,
+          2.4,
+          -60.5
+        ],
+        [
+          26,
+          2.4,
+          -81.5
+        ],
+        [
+          26,
+          2.4,
+          -92.8
+        ],
+        [
+          0,
+          2.4,
+          -92.8
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#18",
+        "#20",
+        "#19",
+        "#21"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING",
+      "capType": "FLAT_BUTT",
+      "pavingTrimEnd": [
+        1.9,
+        2.4,
+        -92.8
+      ],
+      "errataRef": "ERR-T04-AP06"
+    },
+    {
+      "id": "VR16W",
+      "name": "西外环消防应急车道（5.5m，≤6.0%）",
+      "category": "fire-lane",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-STELE-W",
+      "endNodeId": "N-REAR-GATE-W",
+      "waypoints": [
+        [
+          -20.8,
+          0,
+          158
+        ],
+        [
+          -20.8,
+          0,
+          165
+        ],
+        [
+          -63,
+          0,
+          165
+        ],
+        [
+          -63,
+          0,
+          -12
+        ],
+        [
+          -63,
+          2.4,
+          -52
+        ],
+        [
+          -63,
+          2.4,
+          -95
+        ],
+        [
+          -24,
+          2.71,
+          -97
+        ]
+      ],
+      "widthM": 5.5,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#31",
+        "#33",
+        "#17",
+        "#24"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17E",
+      "name": "东外环消防应急车道（5.5m，≤6.0%）",
+      "category": "fire-lane",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-STELE-E-BRANCH-18",
+      "endNodeId": "N-REAR-GATE-E",
+      "waypoints": [
+        [
+          18,
+          0,
+          158
+        ],
+        [
+          18,
+          0,
+          170
+        ],
+        [
+          62.25,
+          0,
+          170
+        ],
+        [
+          62.25,
+          0,
+          -29
+        ],
+        [
+          62.25,
+          0,
+          -32
+        ],
+        [
+          62.25,
+          2.4,
+          -72
+        ],
+        [
+          62.25,
+          2.4,
+          -95
+        ],
+        [
+          24,
+          2.71,
+          -97
+        ]
+      ],
+      "widthM": 5.5,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#30",
+        "#23",
+        "#24"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING",
+      "capType": "FLAT_BUTT",
+      "junctionNodes": [
+        {
+          "nodeId": "N-STELE-E-BRANCH-18",
+          "pos": [
+            18,
+            0,
+            158
+          ],
+          "connectsTo": [
+            "VR02-E",
+            "VR02-REST"
+          ]
+        },
+        {
+          "nodeId": "N-VR17E-POND-CROSS",
+          "pos": [
+            62.25,
+            0,
+            -29
+          ],
+          "connectsTo": [
+            "VR18-POND"
+          ],
+          "sharedSurfaceSqm": 15.4
+        }
+      ],
+      "terrainTransitionSpec": {
+        "eastEdgeX": 65,
+        "blendRangeX": [
+          65,
+          66.5
+        ],
+        "guardrailZRange": [
+          -92,
+          -42
+        ],
+        "guardrailHeightM": 1.15,
+        "treatment": "SIMPLE_TERRAIN_VERTEX_BLEND_STONE_EDGE_AND_FALL_PROTECTION_RAIL"
+      },
+      "errataRef": "ERR-T01-D06-AP01-AP02"
+    },
+    {
+      "id": "VR15N",
+      "name": "后山门北侧消防横向贯通道（5.5m）",
+      "category": "fire-lane",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-REAR-GATE-W",
+      "endNodeId": "N-REAR-GATE-E",
+      "waypoints": [
+        [
+          -24,
+          2.71,
+          -97
+        ],
+        [
+          -12,
+          3.082,
+          -103
+        ],
+        [
+          12,
+          3.082,
+          -103
+        ],
+        [
+          24,
+          2.71,
+          -97
+        ]
+      ],
+      "widthM": 5.5,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#24",
+        "#42"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING",
+      "southEdgeSkirtNote": "X∈[-1.90,1.90], Z=-100.25 处与 #24 北过渡铺装等高 Y=3.0820m 合并为单一连续地面；南缘下方 0.1705m 用局部地形斜坡托底至原 seg[4] Y=2.9115m。",
+      "errataRef": "ERR-T03-AP04"
+    },
+    {
+      "id": "VR18-POND",
+      "name": "莲池西岸滨水游步道（绕行#04北缘接莲池水榭）",
+      "category": "garden-waterfront",
+      "zoneId": "V92-Z06",
+      "startNodeId": "N-TRIPLE-E",
+      "endNodeId": "N-LOTUS-NW",
+      "waypoints": [
+        [
+          27.25,
+          0,
+          -14
+        ],
+        [
+          27.25,
+          0,
+          -29
+        ],
+        [
+          68,
+          0,
+          -29
+        ],
+        [
+          68,
+          0,
+          -52
+        ],
+        [
+          68,
+          0,
+          -89.5
+        ]
+      ],
+      "widthM": 2.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0.9,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#04",
+        "#23",
+        "POND01"
+      ],
+      "surface": "bluestone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR18-TEA",
+      "name": "放生莲池环池北东游步道（通茶寮与北苑净房）",
+      "category": "garden-waterfront",
+      "zoneId": "V92-Z06",
+      "startNodeId": "N-LOTUS-NW",
+      "endNodeId": "N-GARDEN-SE",
+      "waypoints": [
+        [
+          68,
+          0,
+          -89.5
+        ],
+        [
+          127.8,
+          0,
+          -89.5
+        ],
+        [
+          127.8,
+          0,
+          -56
+        ],
+        [
+          127.8,
+          0,
+          -24
+        ],
+        [
+          131.8,
+          0,
+          -24
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0.9,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "POND01",
+        "#35",
+        "#34"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR18-LINK",
+      "name": "莲池北接东山缓步石阶（接消防东门与东山径）",
+      "category": "garden-waterfront",
+      "zoneId": "V92-Z06",
+      "startNodeId": "N-LOTUS-NW",
+      "endNodeId": "N-REAR-GATE-E",
+      "waypoints": [
+        [
+          68,
+          0,
+          -89.5
+        ],
+        [
+          58.4,
+          0,
+          -89.5
+        ],
+        [
+          58.4,
+          2.4,
+          -99.1
+        ],
+        [
+          24,
+          2.71,
+          -97
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 16,
+      "landingCount": 1,
+      "guardrailHeightM": 0.9,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "POND01",
+        "#24"
+      ],
+      "surface": "mountain-granite",
+      "status": "DEPRECATED_MERGED_TO_BYPASS",
+      "generateMesh": false,
+      "generateCollider": false,
+      "includeInNavGraph": false,
+      "bypassRoute": [
+        "VR18-POND",
+        "VR17E"
+      ],
+      "errataRef": "ERR-AP03-VR18LINK"
+    },
+    {
+      "id": "VR16-MAIN",
+      "name": "东禅门至静修主院入口大道",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-WING-E",
+      "endNodeId": "N-ZEN-GATE",
+      "waypoints": [
+        [
+          42.25,
+          0,
+          33
+        ],
+        [
+          68,
+          0,
+          33
+        ],
+        [
+          68,
+          0,
+          38
+        ],
+        [
+          72,
+          0,
+          38
+        ]
+      ],
+      "widthM": 3.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#07",
+        "#28M"
+      ],
+      "surface": "granite-flagstone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR16-COURTYARD",
+      "name": "静修院内院东西环通连廊",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-NE",
+      "endNodeId": "N-ZEN-SE",
+      "waypoints": [
+        [
+          102,
+          0,
+          12
+        ],
+        [
+          102,
+          0,
+          64
+        ]
+      ],
+      "widthM": 2.4,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28M"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR16-B15",
+      "name": "静修精舍 01（松韵居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-GATE",
+      "endNodeId": "N-ZEN-NE",
+      "waypoints": [
+        [
+          72,
+          0,
+          38
+        ],
+        [
+          68,
+          0,
+          12
+        ],
+        [
+          76,
+          0,
+          2
+        ],
+        [
+          102,
+          0,
+          12
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28M",
+        "#28S01"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR16-B16",
+      "name": "静修精舍 02（清风居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-GATE",
+      "endNodeId": "N-ZEN-SE",
+      "waypoints": [
+        [
+          72,
+          0,
+          38
+        ],
+        [
+          68,
+          0,
+          64
+        ],
+        [
+          76,
+          0,
+          70
+        ],
+        [
+          102,
+          0,
+          64
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28M",
+        "#28S02"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR16-B17",
+      "name": "静修精舍 03（翠微居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-NE",
+      "endNodeId": "N-S03",
+      "waypoints": [
+        [
+          102,
+          0,
+          12
+        ],
+        [
+          102,
+          0,
+          -4
+        ],
+        [
+          107.7,
+          0,
+          -4
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S03"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B31",
+      "name": "静修精舍 04（竹露居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-NE",
+      "endNodeId": "N-S04",
+      "waypoints": [
+        [
+          102,
+          0,
+          12
+        ],
+        [
+          102,
+          0,
+          22
+        ],
+        [
+          107.7,
+          0,
+          22
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S04"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B34",
+      "name": "静修精舍 05（云栖居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-SE",
+      "endNodeId": "N-S05",
+      "waypoints": [
+        [
+          102,
+          0,
+          64
+        ],
+        [
+          102,
+          0,
+          48
+        ],
+        [
+          107.7,
+          0,
+          48
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S05"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B35",
+      "name": "静修精舍 06（月印居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-SE",
+      "endNodeId": "N-S06",
+      "waypoints": [
+        [
+          102,
+          0,
+          64
+        ],
+        [
+          102,
+          0,
+          76
+        ],
+        [
+          107.7,
+          0,
+          76
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S06"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B36",
+      "name": "静修精舍 07（听雪居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-NE",
+      "endNodeId": "N-S07",
+      "waypoints": [
+        [
+          102,
+          0,
+          12
+        ],
+        [
+          127,
+          0,
+          12
+        ],
+        [
+          127,
+          0,
+          -4
+        ],
+        [
+          137.7,
+          0,
+          -4
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S07"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B37",
+      "name": "静修精舍 08（止观居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-NE",
+      "endNodeId": "N-S08",
+      "waypoints": [
+        [
+          102,
+          0,
+          12
+        ],
+        [
+          127,
+          0,
+          12
+        ],
+        [
+          127,
+          0,
+          22
+        ],
+        [
+          137.7,
+          0,
+          22
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S08"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B38",
+      "name": "静修精舍 09（空翠居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-SE",
+      "endNodeId": "N-S09",
+      "waypoints": [
+        [
+          102,
+          0,
+          64
+        ],
+        [
+          127,
+          0,
+          64
+        ],
+        [
+          127,
+          0,
+          48
+        ],
+        [
+          137.7,
+          0,
+          48
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S09"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR17-B39",
+      "name": "静修精舍 10（寂照居）接驳小径",
+      "category": "meditation-link",
+      "zoneId": "V92-Z07",
+      "startNodeId": "N-ZEN-SE",
+      "endNodeId": "N-S10",
+      "waypoints": [
+        [
+          102,
+          0,
+          64
+        ],
+        [
+          127,
+          0,
+          64
+        ],
+        [
+          127,
+          0,
+          76
+        ],
+        [
+          137.7,
+          0,
+          76
+        ]
+      ],
+      "widthM": 1.8,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#28S10"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR19-GATE",
+      "name": "穿后山门上行塔林中轴石道",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-DHARMA-N",
+      "endNodeId": "N-PAGODA-S",
+      "waypoints": [
+        [
+          0,
+          2.4,
+          -92.8
+        ],
+        [
+          0,
+          2.71,
+          -97
+        ],
+        [
+          0,
+          3.392,
+          -108
+        ]
+      ],
+      "widthM": 3.8,
+      "stepCount": 6,
+      "landingCount": 1,
+      "guardrailHeightM": 0.9,
+      "passThroughPortals": [
+        "#24"
+      ],
+      "connectedBuildings": [
+        "#24"
+      ],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR19-LOOPW",
+      "name": "祖师主塔西绕塔林步道",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-PAGODA-S",
+      "endNodeId": "N-PAGODA-N",
+      "waypoints": [
+        [
+          0,
+          3.392,
+          -108
+        ],
+        [
+          -11,
+          3.392,
+          -108
+        ],
+        [
+          -11,
+          4.384,
+          -124
+        ],
+        [
+          -11,
+          5.314,
+          -139
+        ],
+        [
+          0,
+          5.314,
+          -139
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 12,
+      "landingCount": 2,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#25",
+        "#37"
+      ],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR19-LOOPE",
+      "name": "祖师主塔东绕塔林步道",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-PAGODA-S",
+      "endNodeId": "N-PAGODA-N",
+      "waypoints": [
+        [
+          0,
+          3.392,
+          -108
+        ],
+        [
+          11,
+          3.392,
+          -108
+        ],
+        [
+          11,
+          4.384,
+          -124
+        ],
+        [
+          11,
+          5.314,
+          -139
+        ],
+        [
+          0,
+          5.314,
+          -139
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 12,
+      "landingCount": 2,
+      "guardrailHeightM": 0,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#25",
+        "#26"
+      ],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR19",
+      "name": "东山竹林斜坡步道（11.40%山林梯道）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-PAGODA-N",
+      "endNodeId": "N-EAST-INFLECT",
+      "waypoints": [
+        [
+          0,
+          5.314,
+          -139
+        ],
+        [
+          41,
+          5.314,
+          -139
+        ],
+        [
+          48,
+          5.686,
+          -145
+        ],
+        [
+          51.96,
+          6.9127,
+          -155
+        ],
+        [
+          82,
+          6.054,
+          -148
+        ],
+        [
+          82,
+          5.655,
+          -144.5
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 18,
+      "landingCount": 2,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#27"
+      ],
+      "surface": "bamboo-moss-stone",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR19W",
+      "name": "西山松林斜坡步道（11.40%山林梯道）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z08",
+      "startNodeId": "N-PAGODA-N",
+      "endNodeId": "N-WEST-INFLECT",
+      "waypoints": [
+        [
+          0,
+          5.314,
+          -139
+        ],
+        [
+          -41,
+          5.314,
+          -139
+        ],
+        [
+          -48,
+          5.686,
+          -145
+        ],
+        [
+          -51.96,
+          6.9127,
+          -155
+        ],
+        [
+          -82,
+          5.686,
+          -145
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 18,
+      "landingCount": 2,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "#36"
+      ],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R1-S1",
+      "name": "东环山步道第1段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-TRAIL-0",
+      "endNodeId": "N-EAST-TRAIL-1",
+      "waypoints": [
+        [
+          82,
+          2.4,
+          -92
+        ],
+        [
+          82,
+          3.02,
+          -102
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R1-S2",
+      "name": "东环山步道第2段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-TRAIL-1",
+      "endNodeId": "N-EAST-TRAIL-2",
+      "waypoints": [
+        [
+          82,
+          3.02,
+          -102
+        ],
+        [
+          82,
+          3.64,
+          -112
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R1-S3",
+      "name": "东环山步道第3段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-TRAIL-2",
+      "endNodeId": "N-EAST-TRAIL-3",
+      "waypoints": [
+        [
+          82,
+          3.64,
+          -112
+        ],
+        [
+          82,
+          4.26,
+          -122
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R1-S4",
+      "name": "东环山步道第4段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-TRAIL-3",
+      "endNodeId": "N-EAST-TRAIL-4",
+      "waypoints": [
+        [
+          82,
+          4.26,
+          -122
+        ],
+        [
+          82,
+          4.88,
+          -132
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R1-S5",
+      "name": "东环山步道第5段（6.20%至Z=-144.5）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-TRAIL-4",
+      "endNodeId": "N-EAST-INFLECT",
+      "waypoints": [
+        [
+          82,
+          4.88,
+          -132
+        ],
+        [
+          82,
+          5.655,
+          -144.5
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20M",
+      "name": "东坡Z=-145坡度转折段（11.40%精确过渡）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-EAST-INFLECT",
+      "endNodeId": "N-SUMMIT-BASE",
+      "waypoints": [
+        [
+          82,
+          5.655,
+          -144.5
+        ],
+        [
+          82,
+          6.054,
+          -148
+        ],
+        [
+          0,
+          5.8,
+          -145.93
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 4,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R2-S6",
+      "name": "西环山步道第6段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-WEST-TRAIL-0",
+      "endNodeId": "N-WEST-TRAIL-1",
+      "waypoints": [
+        [
+          -82,
+          2.4,
+          -92
+        ],
+        [
+          -82,
+          3.02,
+          -102
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R2-S7",
+      "name": "西环山步道第7段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-WEST-TRAIL-1",
+      "endNodeId": "N-WEST-TRAIL-2",
+      "waypoints": [
+        [
+          -82,
+          3.02,
+          -102
+        ],
+        [
+          -82,
+          3.64,
+          -112
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R2-S8",
+      "name": "西环山步道第8段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-WEST-TRAIL-2",
+      "endNodeId": "N-WEST-TRAIL-3",
+      "waypoints": [
+        [
+          -82,
+          3.64,
+          -112
+        ],
+        [
+          -82,
+          4.26,
+          -122
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R2-S9",
+      "name": "西环山步道第9段（6.20%缓坡石径）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-WEST-TRAIL-3",
+      "endNodeId": "N-WEST-TRAIL-4",
+      "waypoints": [
+        [
+          -82,
+          4.26,
+          -122
+        ],
+        [
+          -82,
+          4.88,
+          -132
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR20R2-S10",
+      "name": "西环山步道第10段（6.20%至Z=-145）",
+      "category": "rear-mountain-trail",
+      "zoneId": "V92-Z10",
+      "startNodeId": "N-WEST-TRAIL-4",
+      "endNodeId": "N-WEST-INFLECT",
+      "waypoints": [
+        [
+          -82,
+          4.88,
+          -132
+        ],
+        [
+          -82,
+          5.686,
+          -145
+        ]
+      ],
+      "widthM": 2.2,
+      "stepCount": 0,
+      "landingCount": 0,
+      "guardrailHeightM": 1,
+      "passThroughPortals": [],
+      "connectedBuildings": [],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    },
+    {
+      "id": "VR21",
+      "name": "通天云径登山石阶（160级×0.14m，6歇脚平台，最大段坡25.80%）",
+      "category": "cloud-summit-stair",
+      "zoneId": "V92-Z09",
+      "startNodeId": "N-SUMMIT-BASE",
+      "endNodeId": "N-SUMMIT-TOP",
+      "waypoints": [
+        [
+          0,
+          5.8,
+          -145.93
+        ],
+        [
+          0,
+          9.02,
+          -158.411
+        ],
+        [
+          0,
+          9.02,
+          -161.411
+        ],
+        [
+          12.481,
+          12.24,
+          -161.411
+        ],
+        [
+          12.481,
+          12.24,
+          -164.411
+        ],
+        [
+          0,
+          15.46,
+          -164.411
+        ],
+        [
+          0,
+          15.46,
+          -167.411
+        ],
+        [
+          0,
+          18.68,
+          -179.892
+        ],
+        [
+          0,
+          18.68,
+          -182.892
+        ],
+        [
+          -12.481,
+          21.9,
+          -182.892
+        ],
+        [
+          -12.481,
+          21.9,
+          -185.892
+        ],
+        [
+          0,
+          25.12,
+          -185.892
+        ],
+        [
+          0,
+          25.12,
+          -188.892
+        ],
+        [
+          0,
+          28.2,
+          -201.212
+        ],
+        [
+          0,
+          28.2,
+          -204
+        ]
+      ],
+      "widthM": 2.6,
+      "stepCount": 160,
+      "landingCount": 6,
+      "guardrailHeightM": 1.2,
+      "passThroughPortals": [],
+      "connectedBuildings": [
+        "PLAT01",
+        "#29"
+      ],
+      "surface": "mountain-granite",
+      "status": "PENDING"
+    }
+  ],
+  "errataMeta": {
+    "errataVersion": "V9.2-Errata-r1-20261219",
+    "sourceFrozenFile": "docs/v9.2-new-masterplan/review-round-02-20261217-0709/04_ROADS.json",
+    "originalFileModified": false,
+    "note": "Versioned overlay applied on top of immutable frozen 04_ROADS.json for Phase 3B consumption. Rollback = delete v9.2-errata-r1-20261219 directory."
+  },
+  "summaryCounts": {
+    "totalRecords": 61,
+    "activeRecords": 60,
+    "deprecatedRecords": 1
+  }
+}

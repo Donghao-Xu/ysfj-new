@@ -29,6 +29,7 @@ import {
 import { CapacityGovernanceService } from "../capacity/CapacityGovernanceService";
 import type { GroundSampleResult, V92LoadedBundle } from "../types/v92Types";
 import type { SpaceOccupancySnapshot } from "../capacity/CapacityStore";
+import { V92TempleScenePage } from "./V92TempleScenePage";
 
 function buildPrototypeTerrainSampler(bundle: V92LoadedBundle) {
   const sampler = new MultiChunkGroundSampler({
@@ -99,6 +100,7 @@ function buildPrototypeTerrainSampler(bundle: V92LoadedBundle) {
 }
 
 export function V92TempleTestPage() {
+  const [viewMode, setViewMode] = useState<"scene" | "diagnostics">("scene");
   const bundle = useMemo(() => loadFrozenBundleIsomorphic(), []);
   const validation = useMemo(() => validateFrozenBundle(bundle), [bundle]);
   const sampler = useMemo(() => buildPrototypeTerrainSampler(bundle), [bundle]);
@@ -231,6 +233,12 @@ export function V92TempleTestPage() {
   const z09Snap = snapshots.find((s) => s.spaceId === "V92-Z09");
   const solo01Snap = snapshots.find((s) => s.spaceId === "#28S01");
 
+  if (viewMode === "scene") {
+    return (
+      <V92TempleScenePage onOpenDiagnostics={() => setViewMode("diagnostics")} />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f6f1e7] text-[#241c17]">
       <header className="border-b border-[#d8cbb7] bg-[#efe7d8]/90 px-6 py-4">
@@ -255,6 +263,14 @@ export function V92TempleTestPage() {
             </p>
           </div>
           <div className="flex items-center gap-3 text-sm">
+            <button
+              type="button"
+              onClick={() => setViewMode("scene")}
+              className="inline-flex cursor-pointer items-center gap-1.5 border border-[#b5842f]/60 bg-[#1f2922] px-3 py-1.5 text-[#f6e8c8] transition hover:bg-[#2a382e]"
+            >
+              <Compass className="h-4 w-4 text-[#e0b25c]" />
+              返回 3D 场景
+            </button>
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 border border-[#c9b99f] bg-white/80 px-3 py-1.5 text-[#3a2d23] transition hover:bg-white"

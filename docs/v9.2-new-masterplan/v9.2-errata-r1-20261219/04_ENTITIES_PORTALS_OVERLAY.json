@@ -1,0 +1,226 @@
+{
+  "errataVersion": "V9.2-Errata-r1-20261219",
+  "sourceFrozenFile": "docs/v9.2-new-masterplan/review-round-02-20261217-0709/03_ENTITIES.json",
+  "originalFileModified": false,
+  "note": "Formal portal & entrance-step specifications for 4 core buildings. Interior column/statue clearances remain PENDING_3D_MODEL until GLBs are built in Phase 3B/3D.",
+  "entityPortals": {
+    "#02": {
+      "name": "天王殿",
+      "status": "APPROVED_DESIGN_INTERIOR_PENDING_3D",
+      "doors": [
+        {
+          "side": "south",
+          "x": 0,
+          "z": 82.5,
+          "widthM": 4.2,
+          "heightM": 4.5,
+          "sillY": 1,
+          "type": "double-inward"
+        },
+        {
+          "side": "south",
+          "x": -6.5,
+          "z": 82.5,
+          "widthM": 2.6,
+          "heightM": 3.8,
+          "sillY": 1,
+          "type": "double-inward"
+        },
+        {
+          "side": "south",
+          "x": 6.5,
+          "z": 82.5,
+          "widthM": 2.6,
+          "heightM": 3.8,
+          "sillY": 1,
+          "type": "double-inward"
+        },
+        {
+          "side": "north",
+          "x": 0,
+          "z": 65.5,
+          "widthM": 4.2,
+          "heightM": 4.5,
+          "sillY": 1,
+          "type": "double-inward"
+        },
+        {
+          "side": "north",
+          "x": -6.5,
+          "z": 65.5,
+          "widthM": 2.6,
+          "heightM": 3.8,
+          "sillY": 1,
+          "type": "double-inward"
+        },
+        {
+          "side": "north",
+          "x": 6.5,
+          "z": 65.5,
+          "widthM": 2.6,
+          "heightM": 3.8,
+          "sillY": 1,
+          "type": "double-inward"
+        }
+      ],
+      "steps": {
+        "symmetricNorthSouth": true,
+        "riserCount": 7,
+        "riserHeightM": "1/7 (0.142857m exact)",
+        "treadCount": 6,
+        "treadDepthM": 0.3,
+        "flatApronRemainingM": 0.7,
+        "ownedByBuildingModel": true
+      },
+      "interiorClearanceCheck": "PENDING_3D_MODEL"
+    },
+    "#24": {
+      "name": "后山门（慈云北门）",
+      "status": "APPROVED_ERRATA_R1",
+      "doors": [
+        {
+          "side": "south",
+          "x": 0,
+          "z": -95,
+          "widthM": 3.2,
+          "heightM": 3.6,
+          "sillY": 3.21,
+          "type": "double-inward-or-open-arch"
+        },
+        {
+          "side": "north",
+          "x": 0,
+          "z": -99,
+          "widthM": 3.2,
+          "heightM": 3.6,
+          "sillY": 3.21,
+          "type": "double-inward-or-open-arch"
+        }
+      ],
+      "southSteps": {
+        "errataRef": "ERR-T04-AP06",
+        "riserCount": 6,
+        "riserHeightM": 0.135,
+        "treadCount": 5,
+        "treadDepthM": 0.3,
+        "widthM": 3.8,
+        "xRange": [
+          -1.9,
+          1.9
+        ],
+        "zRange": [
+          -94.3,
+          -92.8
+        ],
+        "yFrom": 3.21,
+        "yTo": 2.4,
+        "flatApronRemainingM": 0.7,
+        "forecourtPavingZRange": [
+          -92.8,
+          -91.5
+        ],
+        "unifiedSurfaceWithVR14": true
+      },
+      "northSteps": {
+        "errataRef": "ERR-T03-AP04",
+        "riserCount": 1,
+        "riserHeightM": 0.128,
+        "riserZ": -99.65,
+        "widthM": 3.8,
+        "xRange": [
+          -1.9,
+          1.9
+        ],
+        "yFrom": 3.21,
+        "yTo": 3.082,
+        "flatApronRemainingM": 0.65,
+        "transitionPavingZRange": [
+          -100.25,
+          -99.65
+        ],
+        "transitionPavingY": 3.082,
+        "mergedWithVR15NSouthEdge": true,
+        "artificialMicroOffsetM": 0,
+        "localTerrainSkirtSupportM": 0.1705
+      },
+      "interiorClearanceCheck": "PENDING_3D_MODEL"
+    },
+    "#29": {
+      "name": "云巅佛阁（云海台主亭阁）",
+      "status": "APPROVED_DESIGN_INTERIOR_PENDING_3D",
+      "doors": [
+        {
+          "side": "south",
+          "x": 0,
+          "z": -213.5,
+          "widthM": 2.6,
+          "heightM": 3.4,
+          "sillY": 28.8,
+          "type": "double-inward"
+        }
+      ],
+      "southSteps": {
+        "riserCount": 4,
+        "riserHeightM": 0.15,
+        "treadCount": 3,
+        "treadDepthM": 0.3,
+        "widthM": 2.6,
+        "xRange": [
+          -1.3,
+          1.3
+        ],
+        "zRange": [
+          -212.5,
+          -211.6
+        ],
+        "yFrom": 28.8,
+        "yTo": 28.2,
+        "flatApronRemainingM": 1,
+        "approachFlatZRange": [
+          -211.6,
+          -204
+        ],
+        "plat01OpeningWidthM": 3.6
+      },
+      "interiorClearanceCheck": "PENDING_3D_MODEL"
+    },
+    "#32": {
+      "name": "南麓东净房",
+      "status": "APPROVED_ERRATA_R1_OPTION_1A",
+      "errataRef": "ERR-T05-AP08",
+      "doors": [
+        {
+          "side": "west",
+          "x": 41,
+          "z": 164,
+          "widthM": 1.8,
+          "heightM": 2.4,
+          "sillY": 0.3,
+          "type": "inward-door"
+        }
+      ],
+      "westSteps": {
+        "recessedInsideStylobate": true,
+        "riserCount": 2,
+        "riserHeightM": 0.15,
+        "treadCount": 1,
+        "treadDepthM": 0.3,
+        "widthM": 1.8,
+        "zRange": [
+          163.1,
+          164.9
+        ],
+        "xRange": [
+          40.3,
+          40.6
+        ],
+        "yFrom": 0,
+        "yTo": 0.3,
+        "flatApronRemainingM": 0.4,
+        "connectedRoadEndX": 40.3,
+        "connectedRoadCapType": "FLAT_BUTT"
+      },
+      "interiorClearanceCheck": "PENDING_3D_MODEL"
+    }
+  }
+}

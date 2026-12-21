@@ -1,0 +1,685 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {
+  evaluateFeiyanLift,
+  evaluateJuzheDrop,
+} from "@/aiTempleLab/architecture/templeArchitectureRules";
+import type { CurvedRoofPack } from "@/v74Temple/v74RoofEnhancer";
+
+type SlopeSampler = (u: number, v: number, out: THREE.Vector3) => void;
+
+function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const norm = geos.map((g) => {
+    const c = g.index ? g.toNonIndexed() : g.clone();
+    if (!c.attributes.normal) c.computeVertexNormals();
+    const count = c.attributes.position.count;
+    if (!c.attributes.uv) {
+      c.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    if (!c.attributes.uv1) {
+      c.setAttribute(
+        "uv1",
+        new THREE.BufferAttribute(new Float32Array(c.attributes.uv.array as Float32Array), 2),
+      );
+    }
+    for (const k of Object.keys(c.attributes)) {
+      if (k !== "position" && k !== "normal" && k !== "uv" && k !== "uv1") {
+        c.deleteAttribute(k);
+      }
+    }
+    return c;
+  });
+  const merged = mergeGeometries(norm, false);
+  for (const g of geos) g.dispose();
+  for (const g of norm) g.dispose();
+  if (!merged) throw new Error("v92RoofStructure mergeSafe failed");
+  return merged;
+}
+
+/**
+ * Verifies triangle winding against an expected normal direction (summed/per-triangle dot check),
+ * swapping vertices (b <-> c) whenever a triangle faces the wrong side so FrontSide rendering
+ * NEVER backface-culls roofs from above OR soffits from below.
+ */
+function enforceTriangleWinding(
+  geo: THREE.BufferGeometry,
+  dirFn: (cx: number, cy: number, cz: number) => THREE.Vector3,
+): THREE.BufferGeometry {
+  const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+  const pos = nonIdx.attributes.position as THREE.BufferAttribute;
+  const uv = nonIdx.attributes.uv as THREE.BufferAttribute | undefined;
+  const uv1 = nonIdx.attributes.uv1 as THREE.BufferAttribute | undefined;
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const triN = new THREE.Vector3();
+
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    triN.crossVectors(ab, ac);
+    if (triN.lengthSq() < 1e-10) continue;
+    const target = dirFn((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3);
+    if (triN.dot(target) < 0) {
+      // Swap vertex i+1 and i+2
+      pos.setXYZ(i + 1, c.x, c.y, c.z);
+      pos.setXYZ(i + 2, b.x, b.y, b.z);
+      if (uv) {
+        const u1 = uv.getX(i + 1), v1 = uv.getY(i + 1);
+        uv.setXY(i + 1, uv.getX(i + 2), uv.getY(i + 2));
+        uv.setXY(i + 2, u1, v1);
+      }
+      if (uv1) {
+        const u1 = uv1.getX(i + 1), v1 = uv1.getY(i + 1);
+        uv1.setXY(i + 1, uv1.getX(i + 2), uv1.getY(i + 2));
+        uv1.setXY(i + 2, u1, v1);
+      }
+    }
+  }
+  pos.needsUpdate = true;
+  if (uv) uv.needsUpdate = true;
+  if (uv1) uv1.needsUpdate = true;
+  nonIdx.computeVertexNormals();
+  return nonIdx;
+}
+
+function buildCurvedTube(
+  pts: THREE.Vector3[],
+  radius: number,
+  radialSegs = 6,
+  tubularSegs = Math.max(4, pts.length * 2),
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
+  return g.index ? g.toNonIndexed() : g;
+}
+
+/**
+ * Builds a WATERTIGHT thick double-shell curved roof slab:
+ * - `topGeo`: outer tiled surface with every triangle verified pointing UP (`+Y`).
+ * - `soffitGeo`: solid timber underside (`望板`) offset downward by `thickness` (0.28..0.46m),
+ *   every triangle verified pointing DOWN (`-Y`), PLUS closed perimeter fascia skirts (`封檐板`)
+ *   stitching top <-> bottom around ALL 4 boundary edges so roofs read truly solid from every angle!
+ */
+function buildSolidThickRoofShell(
+  sample: SlopeSampler,
+  segU: number,
+  segV: number,
+  thickness: number,
+  tileScale: number,
+): { topGeo: THREE.BufferGeometry; soffitGeo: THREE.BufferGeometry; fasciaGeo: THREE.BufferGeometry } {
+  const cols = segU + 1;
+  const rows = segV + 1;
+  const count = cols * rows;
+  const topPos = new Float32Array(count * 3);
+  const topUv = new Float32Array(count * 2);
+  const botPos = new Float32Array(count * 3);
+  const botUv = new Float32Array(count * 2);
+
+  const p = new THREE.Vector3();
+  const pu0 = new THREE.Vector3();
+  const pu1 = new THREE.Vector3();
+  const pv0 = new THREE.Vector3();
+  const pv1 = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+
+  for (let r = 0; r < rows; r++) {
+    const v = r / segV;
+    for (let c = 0; c < cols; c++) {
+      const u = c / segU;
+      const idx = r * cols + c;
+      sample(u, v, p);
+
+      sample(Math.min(1, u + 0.01), v, pu1);
+      sample(Math.max(0, u - 0.01), v, pu0);
+      pu1.sub(pu0);
+      sample(u, Math.min(1, v + 0.01), pv1);
+      sample(u, Math.max(0, v - 0.01), pv0);
+      pv1.sub(pv0);
+
+      nrm.crossVectors(pv1, pu1);
+      if (nrm.y < 0) nrm.negate();
+      if (nrm.lengthSq() < 1e-8) nrm.set(0, 1, 0);
+      nrm.normalize();
+
+      // Blend surface normal with straight vertical so eaves maintain full visible vertical thickness
+      const bx = nrm.x * 0.45;
+      const by = nrm.y * 0.45 + 0.55;
+      const bz = nrm.z * 0.45;
+      const blen = Math.hypot(bx, by, bz) || 1;
+
+      topPos[idx * 3] = p.x;
+      topPos[idx * 3 + 1] = p.y;
+      topPos[idx * 3 + 2] = p.z;
+      topUv[idx * 2] = u * tileScale;
+      topUv[idx * 2 + 1] = v * tileScale;
+
+      botPos[idx * 3] = p.x - (bx / blen) * thickness;
+      botPos[idx * 3 + 1] = p.y - (by / blen) * thickness;
+      botPos[idx * 3 + 2] = p.z - (bz / blen) * thickness;
+      botUv[idx * 2] = u * tileScale;
+      botUv[idx * 2 + 1] = v * tileScale;
+    }
+  }
+
+  const topIdx: number[] = [];
+  const botIdx: number[] = [];
+  for (let r = 0; r < segV; r++) {
+    for (let c = 0; c < segU; c++) {
+      const a = r * cols + c;
+      const b = a + 1;
+      const d = (r + 1) * cols + c;
+      const e = d + 1;
+      topIdx.push(a, d, b, b, d, e);
+      botIdx.push(a, b, d, b, e, d);
+    }
+  }
+
+  const makeShellGeo = (posArr: Float32Array, uvArr: Float32Array, idxArr: number[], upSign: number) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
+    g.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(uvArr), 2));
+    g.setIndex(idxArr);
+    const out = enforceTriangleWinding(g, () => new THREE.Vector3(0, upSign, 0));
+    g.dispose();
+    return out;
+  };
+
+  const topGeo = makeShellGeo(topPos, topUv, topIdx, +1);
+  const soffitGeo = makeShellGeo(botPos, botUv, botIdx, -1);
+
+  // Compute shell centroid in XZ for guaranteed outward-pointing fascia skirt normals
+  let cxSum = 0, czSum = 0;
+  for (let i = 0; i < count; i++) {
+    cxSum += topPos[i * 3];
+    czSum += topPos[i * 3 + 2];
+  }
+  const midX = cxSum / count;
+  const midZ = czSum / count;
+
+  const fasciaParts: THREE.BufferGeometry[] = [];
+  const addEdgeRibbon = (indices: number[]) => {
+    const posList: number[] = [];
+    const uvList: number[] = [];
+    for (let k = 0; k < indices.length - 1; k++) {
+      const i0 = indices[k];
+      const i1 = indices[k + 1];
+      const tx0 = topPos[i0 * 3], ty0 = topPos[i0 * 3 + 1], tz0 = topPos[i0 * 3 + 2];
+      const tx1 = topPos[i1 * 3], ty1 = topPos[i1 * 3 + 1], tz1 = topPos[i1 * 3 + 2];
+      const bx0 = botPos[i0 * 3], by0 = botPos[i0 * 3 + 1], bz0 = botPos[i0 * 3 + 2];
+      const bx1 = botPos[i1 * 3], by1 = botPos[i1 * 3 + 1], bz1 = botPos[i1 * 3 + 2];
+      // Skip degenerate collapsed ridge tip edges
+      if (Math.hypot(tx1 - tx0, ty1 - ty0, tz1 - tz0) < 0.01) continue;
+      posList.push(tx0, ty0, tz0, bx0, by0, bz0, tx1, ty1, tz1);
+      posList.push(tx1, ty1, tz1, bx0, by0, bz0, bx1, by1, bz1);
+      const u0 = k / Math.max(1, indices.length - 1);
+      const u1 = (k + 1) / Math.max(1, indices.length - 1);
+      uvList.push(u0, 1, u0, 0, u1, 1, u1, 1, u0, 0, u1, 0);
+    }
+    if (posList.length === 0) return;
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute("position", new THREE.Float32BufferAttribute(posList, 3));
+    rg.setAttribute("uv", new THREE.Float32BufferAttribute(uvList, 2));
+    rg.setAttribute("uv1", new THREE.Float32BufferAttribute(uvList, 2));
+    // Orient outward away from shell XZ center
+    enforceTriangleWinding(rg, (x, _y, z) => new THREE.Vector3(x - midX, 0, z - midZ));
+    fasciaParts.push(rg);
+  };
+
+  // Eave bottom edge (v = 1) — always visible from ground!
+  const eaveRow: number[] = [];
+  for (let c = 0; c <= segU; c++) eaveRow.push(segV * cols + c);
+  addEdgeRibbon(eaveRow);
+
+  // Side edges (u = 0 and u = 1) — seals hip/gable edges cleanly
+  const leftCol: number[] = [];
+  const rightCol: number[] = [];
+  for (let r = 0; r <= segV; r++) {
+    leftCol.push(r * cols);
+    rightCol.push(r * cols + segU);
+  }
+  addEdgeRibbon(leftCol);
+  addEdgeRibbon(rightCol);
+
+  // Top edge (v = 0)
+  const topRow: number[] = [];
+  for (let c = 0; c <= segU; c++) topRow.push(c);
+  addEdgeRibbon(topRow);
+
+  const fasciaGeo = fasciaParts.length > 0 ? mergeSafe(fasciaParts) : new THREE.BoxGeometry(0.01, 0.01, 0.01).toNonIndexed();
+  return { topGeo, soffitGeo, fasciaGeo };
+}
+
+function addSlopeRibsAndRafters(
+  sample: SlopeSampler,
+  approxWidth: number,
+  pitchMeters: number,
+  thickness: number,
+  vStart: number,
+  vEnd: number,
+  includeRafters: boolean,
+  ribGeos: THREE.BufferGeometry[],
+  capGeos: THREE.BufferGeometry[],
+  rafterGeos: THREE.BufferGeometry[],
+) {
+  const numRows = Math.max(4, Math.min(34, Math.round(approxWidth / Math.max(0.32, pitchMeters))));
+  const tmpU0 = new THREE.Vector3();
+  const tmpU1 = new THREE.Vector3();
+  const tmpV0 = new THREE.Vector3();
+  const tmpV1 = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  const p = new THREE.Vector3();
+
+  const evalNormal = (u: number, v: number) => {
+    sample(Math.min(1, u + 0.01), v, tmpU1);
+    sample(Math.max(0, u - 0.01), v, tmpU0);
+    tmpU1.sub(tmpU0);
+    sample(u, Math.min(1, v + 0.01), tmpV1);
+    sample(u, Math.max(0, v - 0.01), tmpV0);
+    tmpV1.sub(tmpV0);
+    nrm.crossVectors(tmpV1, tmpU1);
+    if (nrm.y < 0) nrm.negate();
+    if (nrm.lengthSq() < 1e-8) nrm.set(0, 1, 0);
+    return nrm.normalize().clone();
+  };
+
+  for (let i = 1; i < numRows; i++) {
+    const u = i / numRows;
+    const pts: THREE.Vector3[] = [];
+    for (let s = 0; s <= 5; s++) {
+      const v = THREE.MathUtils.lerp(vStart, vEnd, s / 5);
+      sample(u, v, p);
+      const normal = evalNormal(u, v);
+      pts.push(p.clone().addScaledVector(normal, 0.032));
+    }
+    ribGeos.push(buildCurvedTube(pts, 0.038, 4, 5));
+
+    if (vEnd > 0.92) {
+      const endPt = pts[pts.length - 1];
+      const prevPt = pts[pts.length - 2];
+      const dir = endPt.clone().sub(prevPt).normalize();
+      const cap = new THREE.CylinderGeometry(0.052, 0.052, 0.05, 6).toNonIndexed();
+      cap.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+      cap.translate(endPt.x, endPt.y, endPt.z);
+      capGeos.push(cap);
+    }
+  }
+
+  // Structural underside timber rafters (`檐椽` + overhanging `飞椽`) protruding visibly beneath the solid soffit
+  if (includeRafters) {
+    const rafterCount = Math.max(8, Math.min(36, Math.round(approxWidth / Math.max(0.55, pitchMeters * 1.15))));
+    const rafterDrop = thickness + 0.14;
+    for (let i = 1; i < rafterCount; i++) {
+      const u = i / rafterCount;
+      const p0 = new THREE.Vector3();
+      const p1 = new THREE.Vector3();
+      sample(u, 0.36, p0);
+      sample(u, 0.995, p1);
+      p0.y -= rafterDrop;
+      p1.y -= rafterDrop;
+      const dir = p1.clone().sub(p0);
+      const len = dir.length();
+      if (len > 0.2) {
+        const rafter = new THREE.BoxGeometry(0.16, 0.26, len).toNonIndexed();
+        rafter.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize()));
+        const mid = p0.clone().add(p1).multiplyScalar(0.5);
+        rafter.translate(mid.x, mid.y, mid.z);
+        rafterGeos.push(rafter);
+
+        // Projecting outer flying-rafter tail (`飞椽`) slightly thicker & tucked just under fascia lip
+        const tipPt = p1.clone().addScaledVector(dir.normalize(), 0.08);
+        tipPt.y += 0.11;
+        const fly = new THREE.BoxGeometry(0.18, 0.2, 0.56).toNonIndexed();
+        fly.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize()));
+        fly.translate(tipPt.x, tipPt.y, tipPt.z);
+        rafterGeos.push(fly);
+      }
+    }
+  }
+}
+
+/**
+ * Multi-tier sculpted imperial main ridge (`正脊`): flared plinth, recessed body band & thick coping cap.
+ */
+function addSculptedMainRidge(
+  xStart: number,
+  xEnd: number,
+  ridgeY: number,
+  spanWidth: number,
+  feiyanLift: number,
+  rx: number,
+  ridgeGeos: THREE.BufferGeometry[],
+  goldGeos: THREE.BufferGeometry[],
+) {
+  const segs = 10;
+  const rScale = Math.max(0.75, Math.min(2.1, spanWidth / 22));
+  const basePts: THREE.Vector3[] = [];
+  const midPts: THREE.Vector3[] = [];
+  const capPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const x = THREE.MathUtils.lerp(xStart, xEnd, i / segs);
+    const lift = evaluateFeiyanLift(Math.abs(x) / Math.max(1, rx), 0, feiyanLift * 0.14);
+    basePts.push(new THREE.Vector3(x, ridgeY + 0.08 + lift, 0));
+    midPts.push(new THREE.Vector3(x, ridgeY + 0.08 + 0.26 * rScale + lift, 0));
+    capPts.push(new THREE.Vector3(x, ridgeY + 0.08 + 0.52 * rScale + lift, 0));
+  }
+  ridgeGeos.push(buildCurvedTube(basePts, 0.26 * rScale, 6));
+  ridgeGeos.push(buildCurvedTube(midPts, 0.22 * rScale, 6));
+  goldGeos.push(buildCurvedTube(capPts, 0.14 * rScale, 6));
+}
+
+function createChiwenFinial(scale: number, flipX: boolean): THREE.BufferGeometry {
+  const s = scale * 1.32;
+  return mergeSafe([
+    new THREE.BoxGeometry(0.38 * s, 0.52 * s, 0.26 * s).toNonIndexed().translate(0, 0.24 * s, 0),
+    new THREE.BoxGeometry(0.3 * s, 0.38 * s, 0.22 * s).toNonIndexed().rotateZ(flipX ? 0.34 : -0.34).translate((flipX ? 0.18 : -0.18) * s, 0.56 * s, 0),
+    new THREE.ConeGeometry(0.14 * s, 0.38 * s, 6).toNonIndexed().rotateZ(flipX ? 0.48 : -0.48).translate((flipX ? 0.29 : -0.29) * s, 0.82 * s, 0),
+    new THREE.SphereGeometry(0.1 * s, 6, 5).toNonIndexed().translate((flipX ? -0.1 : 0.1) * s, 0.46 * s, 0),
+  ]);
+}
+
+function createCornerWindBell(x: number, y: number, z: number): THREE.BufferGeometry {
+  return mergeSafe([
+    new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6).toNonIndexed().translate(x, y - 0.09, z),
+    new THREE.CylinderGeometry(0.045, 0.078, 0.15, 10).toNonIndexed().translate(x, y - 0.24, z),
+    new THREE.ConeGeometry(0.025, 0.11, 6).toNonIndexed().rotateX(Math.PI).translate(x, y - 0.35, z),
+  ]);
+}
+
+function createHipBeast(x: number, y: number, z: number, scale: number): THREE.BufferGeometry {
+  const s = Math.max(0.55, Math.min(1.4, scale));
+  return mergeSafe([
+    new THREE.BoxGeometry(0.14 * s, 0.22 * s, 0.14 * s).toNonIndexed().translate(x, y + 0.11 * s, z),
+    new THREE.ConeGeometry(0.08 * s, 0.16 * s, 5).toNonIndexed().translate(x, y + 0.28 * s, z),
+  ]);
+}
+
+/**
+ * Watertight thick structural Xieshan / Xuanshan roof with verified downward-facing timber soffits,
+ * solid closed fascia skirts, exposed underside rafters, eave purlins, and gables.
+ */
+export function createSolidCurvedXieshanRoof(options: {
+  style: "xieshan" | "xuanshan";
+  spanWidth: number;
+  spanDepth: number;
+  eaveY: number;
+  ridgeY: number;
+  thicknessM?: number;
+  feiyanLift?: number;
+  juzheSag?: number;
+  tilePitchMeters?: number;
+  withChiwen?: boolean;
+  chiwenScale?: number;
+}): CurvedRoofPack {
+  const {
+    style,
+    spanWidth,
+    spanDepth,
+    eaveY,
+    ridgeY,
+    thicknessM = Math.max(0.42, Math.min(0.88, Math.max(spanWidth, spanDepth) * 0.017)),
+    feiyanLift = style === "xieshan"
+      ? Math.max(0.48, Math.min(1.65, Math.max(spanWidth, spanDepth) * 0.029))
+      : Math.max(0.32, Math.min(0.75, Math.max(spanWidth, spanDepth) * 0.024)),
+    juzheSag = style === "xieshan" ? 0.35 : 0.3,
+    tilePitchMeters = 0.56,
+    withChiwen = true,
+    chiwenScale = Math.max(0.82, Math.min(1.85, spanWidth / 24)),
+  } = options;
+  const rx = spanWidth * 0.5;
+  const rz = spanDepth * 0.5;
+
+  const evalY = (v: number, xAbsNorm: number, zAbsNorm: number) =>
+    ridgeY - (ridgeY - eaveY) * evaluateJuzheDrop(v, juzheSag) + evaluateFeiyanLift(xAbsNorm, zAbsNorm, feiyanLift);
+
+  const tileGeos: THREE.BufferGeometry[] = [];
+  const soffitGeos: THREE.BufferGeometry[] = [];
+  const ridgeGeos: THREE.BufferGeometry[] = [];
+  const ribGeos: THREE.BufferGeometry[] = [];
+  const capGeos: THREE.BufferGeometry[] = [];
+  const rafterGeos: THREE.BufferGeometry[] = [];
+  const gableGeos: THREE.BufferGeometry[] = [];
+  const goldGeos: THREE.BufferGeometry[] = [];
+
+  if (style === "xuanshan") {
+    for (const zSign of [-1, 1] as const) {
+      const sampler: SlopeSampler = (u, v, out) => {
+        const x = THREE.MathUtils.lerp(-rx, rx, u);
+        out.set(x, evalY(v, Math.abs(x) / rx, v), zSign * v * rz);
+      };
+      const sh = buildSolidThickRoofShell(sampler, 14, 7, thicknessM, 3.2);
+      tileGeos.push(sh.topGeo);
+      soffitGeos.push(sh.soffitGeo, sh.fasciaGeo);
+      addSlopeRibsAndRafters(sampler, rx * 2, tilePitchMeters, thicknessM, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
+    }
+    addSculptedMainRidge(-rx, rx, ridgeY, spanWidth, feiyanLift, rx, ridgeGeos, goldGeos);
+
+    for (const xSign of [-1, 1] as const) {
+      for (const zSign of [-1, 1] as const) {
+        const chuiji: THREE.Vector3[] = [];
+        for (let k = 0; k <= 5; k++) {
+          const v = k / 5;
+          chuiji.push(new THREE.Vector3(xSign * (rx - 0.05), evalY(v, 0.98, v) + 0.09, zSign * v * rz));
+        }
+        ridgeGeos.push(buildCurvedTube(chuiji, 0.105, 5));
+      }
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-rz * 0.92, 0);
+      for (let gi = 0; gi <= 14; gi++) {
+        const gz = THREE.MathUtils.lerp(-rz * 0.92, rz * 0.92, gi / 14);
+        const gv = Math.min(1, Math.abs(gz) / rz);
+        const gy = evalY(gv, 0.96, gv) - thicknessM * 0.45 - (eaveY - thicknessM);
+        gShape.lineTo(gz, Math.max(0.05, gy));
+      }
+      gShape.lineTo(rz * 0.92, 0);
+      gShape.closePath();
+      const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.28, bevelEnabled: false });
+      const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
+      gRaw.translate(0, 0, -0.14);
+      gRaw.rotateY(Math.PI * 0.5);
+      gRaw.translate(xSign * (rx - 0.24), eaveY - thicknessM, 0);
+      gableGeos.push(gRaw);
+      if (withChiwen) {
+        goldGeos.push(createChiwenFinial(chiwenScale, xSign > 0).translate(xSign * (rx - 0.08), ridgeY + 0.08, 0));
+      }
+    }
+  } else {
+    const splitV = 0.52;
+    const gableHalfX = Math.max(0.55, rx - rz * 0.44);
+    for (const zSign of [-1, 1] as const) {
+      const upperSampler: SlopeSampler = (u, t, out) => {
+        const v = t * splitV;
+        const x = THREE.MathUtils.lerp(-gableHalfX, gableHalfX, u);
+        out.set(x, evalY(v, Math.abs(x) / rx, v), zSign * v * rz);
+      };
+      const uSh = buildSolidThickRoofShell(upperSampler, 12, 4, thicknessM, 2.8);
+      tileGeos.push(uSh.topGeo);
+      soffitGeos.push(uSh.soffitGeo, uSh.fasciaGeo);
+      addSlopeRibsAndRafters(upperSampler, gableHalfX * 2, tilePitchMeters, thicknessM, 0.04, 0.98, false, ribGeos, capGeos, rafterGeos);
+
+      const lowerSampler: SlopeSampler = (u, t, out) => {
+        const v = THREE.MathUtils.lerp(splitV, 1, t);
+        const hx = THREE.MathUtils.lerp(gableHalfX, rx, t);
+        const x = THREE.MathUtils.lerp(-hx, hx, u);
+        out.set(x, evalY(v, Math.abs(x) / rx, v), zSign * v * rz);
+      };
+      const lSh = buildSolidThickRoofShell(lowerSampler, 14, 4, thicknessM, 3.0);
+      tileGeos.push(lSh.topGeo);
+      soffitGeos.push(lSh.soffitGeo, lSh.fasciaGeo);
+      addSlopeRibsAndRafters(lowerSampler, rx * 2, tilePitchMeters, thicknessM, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
+
+      for (const xSign of [-1, 1] as const) {
+        const chuiji: THREE.Vector3[] = [];
+        for (let k = 0; k <= 5; k++) {
+          const p = new THREE.Vector3();
+          upperSampler(xSign > 0 ? 1 : 0, k / 5, p);
+          p.y += 0.14;
+          chuiji.push(p);
+        }
+        ridgeGeos.push(buildCurvedTube(chuiji, Math.max(0.14, Math.min(0.24, spanWidth * 0.0045)), 5));
+
+        const qiangji: THREE.Vector3[] = [];
+        for (let k = 0; k <= 5; k++) {
+          const p = new THREE.Vector3();
+          lowerSampler(xSign > 0 ? 1 : 0, k / 5, p);
+          p.y += 0.16;
+          qiangji.push(p);
+        }
+        ridgeGeos.push(buildCurvedTube(qiangji, Math.max(0.17, Math.min(0.29, spanWidth * 0.0055)), 5));
+
+        // Sculpted corner ridge beasts (`脊兽`) marching down major xieshan hip ridges!
+        if (spanWidth >= 18) {
+          for (const bt of [0.62, 0.74, 0.86]) {
+            const bp = new THREE.Vector3();
+            lowerSampler(xSign > 0 ? 1 : 0, bt, bp);
+            goldGeos.push(createHipBeast(bp.x, bp.y + 0.12, bp.z, spanWidth / 34));
+          }
+        }
+        goldGeos.push(createCornerWindBell(xSign * (rx - 0.08), evalY(1, 1, 1) - thicknessM * 0.65, zSign * (rz - 0.08)));
+      }
+    }
+
+    for (const xSign of [-1, 1] as const) {
+      const sideSampler: SlopeSampler = (u, t, out) => {
+        const v = THREE.MathUtils.lerp(splitV, 1, t);
+        const hz = v * rz;
+        const z = THREE.MathUtils.lerp(-hz, hz, u);
+        const x = xSign * THREE.MathUtils.lerp(gableHalfX, rx, t);
+        out.set(x, evalY(v, Math.abs(x) / rx, Math.abs(z) / rz), z);
+      };
+      const sSh = buildSolidThickRoofShell(sideSampler, 10, 4, thicknessM, 2.4);
+      tileGeos.push(sSh.topGeo);
+      soffitGeos.push(sSh.soffitGeo, sSh.fasciaGeo);
+      addSlopeRibsAndRafters(sideSampler, rz * 2, tilePitchMeters, thicknessM, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
+
+      // Solid gable tympanum (`山花墙`) sealed deep below splitV into attic
+      const shBaseY = evalY(splitV, gableHalfX / rx, splitV) - thicknessM - 0.25;
+      const shHz = splitV * rz + 0.08;
+      const shShape = new THREE.Shape();
+      shShape.moveTo(-shHz, 0);
+      for (let gi = 0; gi <= 12; gi++) {
+        const gz = THREE.MathUtils.lerp(-shHz, shHz, gi / 12);
+        const gv = Math.min(splitV, Math.abs(gz) / rz);
+        const gy = evalY(gv, gableHalfX / rx, gv) - thicknessM * 0.35 - shBaseY;
+        shShape.lineTo(gz, Math.max(0.05, gy));
+      }
+      shShape.lineTo(shHz, 0);
+      shShape.closePath();
+      const shExt = new THREE.ExtrudeGeometry(shShape, { depth: 0.32, bevelEnabled: false });
+      const shRaw = shExt.index ? shExt.toNonIndexed() : shExt;
+      shRaw.translate(0, 0, -0.16);
+      shRaw.rotateY(Math.PI * 0.5);
+      shRaw.translate(xSign * gableHalfX, shBaseY, 0);
+      gableGeos.push(shRaw);
+
+      if (withChiwen) {
+        goldGeos.push(createChiwenFinial(chiwenScale, xSign > 0).translate(xSign * (gableHalfX - 0.05), ridgeY + 0.14, 0));
+      }
+    }
+
+    addSculptedMainRidge(-gableHalfX, gableHalfX, ridgeY, spanWidth, feiyanLift, rx, ridgeGeos, goldGeos);
+  }
+
+  return {
+    tileGeo: mergeSafe([...tileGeos, ...ribGeos]),
+    soffitGeo: mergeSafe([...soffitGeos, ...rafterGeos]),
+    ridgeGeo: mergeSafe([...ridgeGeos, ...capGeos]),
+    goldGeo: mergeSafe(goldGeos),
+    gableGeo: gableGeos.length > 0 ? mergeSafe(gableGeos) : undefined,
+  };
+}
+
+/**
+ * Watertight thick double-eave lower apron skirt (`重檐下裙坡檐`) with verified downward soffits,
+ * solid closed fascia skirts, exposed underside rafters, and deep inner collar seal.
+ */
+export function createSolidCurvedDoubleEaveSkirt(options: {
+  inRx: number;
+  inRz: number;
+  lowRx: number;
+  lowRz: number;
+  lowEaveY: number;
+  waistTopY: number;
+  thicknessM?: number;
+  juzheSag?: number;
+  lowerFeiyanLift?: number;
+  tilePitchMeters?: number;
+}): CurvedRoofPack {
+  const {
+    inRx,
+    inRz,
+    lowRx,
+    lowRz,
+    lowEaveY,
+    waistTopY,
+    thicknessM = Math.max(0.44, Math.min(0.84, Math.max(lowRx, lowRz) * 0.026)),
+    juzheSag = 0.36,
+    lowerFeiyanLift = Math.max(0.75, Math.min(1.55, Math.max(lowRx, lowRz) * 0.048)),
+    tilePitchMeters = 0.56,
+  } = options;
+
+  const evalLowY = (t: number, xAbsNorm: number, zAbsNorm: number) =>
+    waistTopY -
+    (waistTopY - lowEaveY) * evaluateJuzheDrop(t, juzheSag * 0.85) +
+    evaluateFeiyanLift(xAbsNorm, zAbsNorm, lowerFeiyanLift);
+
+  const tileGeos: THREE.BufferGeometry[] = [];
+  const soffitGeos: THREE.BufferGeometry[] = [];
+  const ridgeGeos: THREE.BufferGeometry[] = [];
+  const ribGeos: THREE.BufferGeometry[] = [];
+  const capGeos: THREE.BufferGeometry[] = [];
+  const rafterGeos: THREE.BufferGeometry[] = [];
+  const goldGeos: THREE.BufferGeometry[] = [];
+
+  for (const zSign of [-1, 1] as const) {
+    const sampleFB: SlopeSampler = (u, t, out) => {
+      const hx = THREE.MathUtils.lerp(inRx, lowRx, t);
+      const x = THREE.MathUtils.lerp(-hx, hx, u);
+      const z = zSign * THREE.MathUtils.lerp(inRz, lowRz, t);
+      out.set(x, evalLowY(t, Math.abs(x) / lowRx, THREE.MathUtils.lerp(0.45, 1, t)), z);
+    };
+    const sh = buildSolidThickRoofShell(sampleFB, 18, 5, thicknessM, 4.2);
+    tileGeos.push(sh.topGeo);
+    soffitGeos.push(sh.soffitGeo, sh.fasciaGeo);
+    addSlopeRibsAndRafters(sampleFB, lowRx * 2, tilePitchMeters, thicknessM, 0.04, 0.99, true, ribGeos, capGeos, rafterGeos);
+
+    for (const xSign of [-1, 1] as const) {
+      const hipPts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 5; k++) {
+        const p = new THREE.Vector3();
+        sampleFB(xSign > 0 ? 1 : 0, k / 5, p);
+        p.y += 0.16;
+        hipPts.push(p);
+      }
+      ridgeGeos.push(buildCurvedTube(hipPts, Math.max(0.18, Math.min(0.28, lowRx * 0.01)), 6));
+      goldGeos.push(createCornerWindBell(xSign * (lowRx - 0.08), evalLowY(1, 1, 1) - thicknessM * 0.65, zSign * (lowRz - 0.08)));
+    }
+  }
+
+  for (const xSign of [-1, 1] as const) {
+    const sampleSide: SlopeSampler = (u, t, out) => {
+      const hz = THREE.MathUtils.lerp(inRz, lowRz, t);
+      const z = THREE.MathUtils.lerp(-hz, hz, u);
+      const x = xSign * THREE.MathUtils.lerp(inRx, lowRx, t);
+      out.set(x, evalLowY(t, THREE.MathUtils.lerp(0.45, 1, t), Math.abs(z) / lowRz), z);
+    };
+    const sh = buildSolidThickRoofShell(sampleSide, 12, 5, thicknessM, 2.8);
+    tileGeos.push(sh.topGeo);
+    soffitGeos.push(sh.soffitGeo, sh.fasciaGeo);
+    addSlopeRibsAndRafters(sampleSide, lowRz * 2, tilePitchMeters, thicknessM, 0.04, 0.99, true, ribGeos, capGeos, rafterGeos);
+  }
+
+  return {
+    tileGeo: mergeSafe([...tileGeos, ...ribGeos]),
+    soffitGeo: mergeSafe([...soffitGeos, ...rafterGeos]),
+    ridgeGeo: mergeSafe([...ridgeGeos, ...capGeos]),
+    goldGeo: mergeSafe(goldGeos),
+  };
+}

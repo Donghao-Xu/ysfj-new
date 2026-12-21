@@ -1,0 +1,221 @@
+{
+  "errataVersion": "V9.2-Errata-r1-20261219",
+  "appliedAt": "2026-12-19T17:11:30.670Z",
+  "originalFrozenFilesModified": 0,
+  "totalFieldChanges": 12,
+  "roadChanges": [
+    {
+      "errataId": "ERR-D05",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR08].waypoints[2]",
+      "oldValue": [
+        0,
+        0,
+        -5
+      ],
+      "newValue": [
+        0,
+        0,
+        -2
+      ],
+      "reason": "D05: 统一 N-AXIS-CORE 节点坐标至 [0,0,-2]，与 VR10-W/E 完全一致；Z=-2→-5 由 #03 丹陛前庭/入口台阶承接。"
+    },
+    {
+      "errataId": "ERR-AP05-VR07",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR07].stepCount / landingCount",
+      "oldValue": {
+        "stepCount": 10,
+        "landingCount": 1
+      },
+      "newValue": {
+        "stepCount": 0,
+        "landingCount": 0
+      },
+      "reason": "AP05: #02 天王殿南北各 7×1/7m 台阶归属建筑入口模型，避免道路与建筑重复生成台阶。"
+    },
+    {
+      "errataId": "ERR-T01-D06-AP01-AP02",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR17E].waypoints / capType / junctionNodes / terrainTransitionSpec",
+      "oldValue": [
+        [
+          20.8,
+          0,
+          158
+        ],
+        [
+          20.8,
+          0,
+          169
+        ],
+        [
+          63,
+          0,
+          169
+        ],
+        [
+          63,
+          0,
+          -12
+        ],
+        [
+          63,
+          2.4,
+          -52
+        ],
+        [
+          63,
+          2.4,
+          -95
+        ],
+        [
+          24,
+          2.71,
+          -97
+        ]
+      ],
+      "newValue": [
+        [
+          18,
+          0,
+          158
+        ],
+        [
+          18,
+          0,
+          170
+        ],
+        [
+          62.25,
+          0,
+          170
+        ],
+        [
+          62.25,
+          0,
+          -29
+        ],
+        [
+          62.25,
+          0,
+          -32
+        ],
+        [
+          62.25,
+          2.4,
+          -72
+        ],
+        [
+          62.25,
+          2.4,
+          -95
+        ],
+        [
+          24,
+          2.71,
+          -97
+        ]
+      ],
+      "reason": "T01/D06/AP01/AP02: 保留 X=62.25，B1 北移至 Z=-32→-72 (40m,6%)，seg1 南移至 Z=170 避开 #32 (净距 0.55m)，保留 (62.25,0,-29) 平交，起点西移至 X=18.0 接 VR02-E 避开 #30 (净距 0.05m)，东侧 X=65.0~66.5 简易过渡并设防跌落护栏。"
+    },
+    {
+      "errataId": "ERR-T05-AP08",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR02-REST].waypoints / capType / renderPavingFrom",
+      "oldValue": [
+        [
+          20.8,
+          0,
+          158
+        ],
+        [
+          20.5,
+          0,
+          158
+        ],
+        [
+          20.5,
+          0,
+          162.5
+        ],
+        [
+          39.3,
+          0,
+          162
+        ]
+      ],
+      "newValue": [
+        [
+          18,
+          0,
+          158
+        ],
+        [
+          18,
+          0,
+          164
+        ],
+        [
+          40.3,
+          0,
+          164
+        ]
+      ],
+      "reason": "T05/AP08: Option 1A，从 VR02-E 中段 [18.0,0,158] 分支，绕避 #30 (净距 1.50m)，FLAT_BUTT 平头精确接 #32 台基西缘 X=40.30 (0.00m 断口, 0.00㎡ 重叠)。"
+    },
+    {
+      "errataId": "ERR-T04-AP06",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR14-W].pavingTrimEnd / capType",
+      "oldValue": null,
+      "newValue": {
+        "capType": "FLAT_BUTT",
+        "pavingTrimEnd": [
+          -1.9,
+          2.4,
+          -92.8
+        ]
+      },
+      "reason": "T04/AP06: 保留逻辑节点 N-DHARMA-N [0,2.4,-92.8]，可见铺面与碰撞体止于 X=±1.90，中央 X∈[-1.90,1.90] 由 #24 南阶与前庭铺装构成单一连续表面，消除 4.94㎡ 重复铺面。"
+    },
+    {
+      "errataId": "ERR-T04-AP06",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR14-E].pavingTrimEnd / capType",
+      "oldValue": null,
+      "newValue": {
+        "capType": "FLAT_BUTT",
+        "pavingTrimEnd": [
+          1.9,
+          2.4,
+          -92.8
+        ]
+      },
+      "reason": "T04/AP06: 保留逻辑节点 N-DHARMA-N [0,2.4,-92.8]，可见铺面与碰撞体止于 X=±1.90，中央 X∈[-1.90,1.90] 由 #24 南阶与前庭铺装构成单一连续表面，消除 4.94㎡ 重复铺面。"
+    },
+    {
+      "errataId": "ERR-AP03-VR18LINK",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR18-LINK].status / flags",
+      "oldValue": "PENDING",
+      "newValue": "DEPRECATED_MERGED_TO_BYPASS (generateMesh=false, generateCollider=false, includeInNavGraph=false)",
+      "reason": "AP03: 取消新建直捷梯，改走既有 VR18-POND→VR17E (总 3D 长 132.322m 至 [62.25,2.4,-95])；保留 RoadID 作历史记录，61 总记录 = 60 启用 + 1 归档。"
+    },
+    {
+      "errataId": "ERR-T03-AP04",
+      "sourceFile": "04_ROADS.json",
+      "target": "roads[id=VR15N].southEdgeSkirtNote",
+      "oldValue": null,
+      "newValue": "X∈[-1.90,1.90], Z=-100.25 处与 #24 北过渡铺装等高 Y=3.0820m 合并为单一连续地面；南缘下方 0.1705m 用局部地形斜坡托底至原 seg[4] Y=2.9115m。",
+      "reason": "T03/AP04: 记录 #24 北阶齐平接驳 VR15N 与南缘局部地形托底。"
+    }
+  ],
+  "entityPortalOverlaysAdded": [
+    "#02",
+    "#24",
+    "#29",
+    "#32"
+  ],
+  "rollbackProcedure": "删除目录 docs/v9.2-new-masterplan/v9.2-errata-r1-20261219/ 即可 100% 恢复至施工前基线。"
+}
