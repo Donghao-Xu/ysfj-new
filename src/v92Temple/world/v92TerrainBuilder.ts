@@ -29,7 +29,7 @@ import {
 } from "../data/v93ExpandedMasterplan";
 import type { V92BoundaryVertex } from "../types/v92Types";
 import type { V92MaterialLibrary } from "./v92Materials";
-import type { V92CollisionBox } from "./v92WorldTypes";
+import type { V92CollisionBox, V92WalkableSurface } from "./v92WorldTypes";
 
 export interface V92TerrainBuildResult {
   group: THREE.Group;
@@ -249,6 +249,7 @@ export function distToPolygonEdgeXZ(
 export function buildV92Terrain(
   bundle: V92ConstructionBundle,
   mats: V92MaterialLibrary,
+  roadWalkables?: V92WalkableSurface[],
 ): V92TerrainBuildResult {
   const group = new THREE.Group();
   group.name = "V92_Terrain_48Chunks";
@@ -570,20 +571,75 @@ export function buildV92Terrain(
     return true;
   };
 
-  // Explicit exclusion boxes matching paved courtyards, plazas, wishing pavilion & V9.3 connectors
+  // Explicit exclusion boxes matching paved courtyards, plazas, wishing pavilion, building entrance spurs
+  // (including #05 地藏殿 front approach!) & V9.3 connectors
+  const ex = V93_EAST_SHIFT_M;
   const plazaAndCorridorExclusions: Array<[number, number, number, number]> = [
-    [-11.5, 11.5, 187.5, 201.5], // WALK_ENTRY_PLAZA
+    [-11.5, 11.5, 222.5, 237.5], // WALK_ENTRY_PLAZA
     [-33.5, 33.5, -5.0, 23.5], // WALK_MAIN_COURTYARD
-    [-31.5, 31.5, 21.5, 63.5], // WALK_MID_COURTYARD
-    [-95.0, 95.0, -108.5, -101.5], // VR15N north fire lane corridor
-    [37.0, 108.0, -43.5, -31.5], // VR18-POND + Wishing Pavilion walkway
-    [-127.0, -89.0, -23.5, -16.5], // WEST_CONN_16
-    [-127.0, -89.0, 10.5, 17.5], // WEST_CONN_17
-    [-131.0, -89.0, 40.5, 47.5], // WEST_CONN_33
-    [-152.5, -111.0, -7.5, -0.5], // WEST_SPINE behind #16
-    [-160.0, -145.0, -23.5, -16.5], // WEST_CONN_22
-    [96.0, 112.0, 58.0, 70.0], // VR16-B16 cottage connector
+    [-35.5, 35.5, 26.5, 83.5], // WALK_MID_COURTYARD
+    [-136.0, 136.0, -147.0, -139.0], // VR15N north fire lane corridor
+    [52.0, 72.0 + ex, -44.5, -32.5], // VR18-POND + Wishing Pavilion walkway
+    // Entrance spurs & ceremonial forecourts (clears #05 地藏殿 doorway + ALL expanded side hall approaches!)
+    [53.0, 70.5, -21.5, -10.5], // #04 观音殿 front approach + burner
+    [-70.5, -53.0, -21.5, -10.5], // #05 地藏殿 front approach + burner
+    [-43.0, -23.0, 74.0, 82.0], // #06 祖师殿 front approach
+    [23.0, 43.0, 74.0, 82.0], // #07 伽蓝殿 front approach
+    [-92.0, -76.0, 74.0, 82.0], // #08 药师殿 front approach
+    [76.0, 92.0, 74.0, 82.0], // #09 普贤殿 front approach
+    [-74.0, -56.0, 130.5, 137.5], // #10 鼓楼 front approach
+    [56.0, 74.0, 130.5, 137.5], // #11 钟楼 front approach
+    [-93.0, -76.0, 26.5, 33.5], // #12 禅修堂 front approach
+    [76.0, 93.0, 26.5, 33.5], // #13 延寿客堂 front approach
+    [-44.5, -30.0, 26.5, 33.5], // #14 罗汉堂 front approach
+    [30.0, 44.5, 26.5, 33.5], // #15 祖堂 front approach
+    [-15.5, 15.5, -63.5, -54.0], // #18 法堂 front landing
+    [-15.5, 15.5, -104.0, -92.5], // #19 藏经阁 front landing
+    [63.0 + ex, 74.0 + ex, 40.5, 47.5], // #28M 静修主禅堂 front approach
+    [-159.8, -152.2, -28.5, 72.5], // WEST_SPINE full paved street
+    [-173.0, -129.0, -27.5, -20.5], // WEST_CONN_16
+    [-173.0, -129.0, 24.5, 31.5], // WEST_CONN_17
+    [-177.0, -129.0, 64.5, 71.5], // WEST_CONN_33
+    [-210.5, -153.0, -9.5, -2.5], // WEST_CONN_22_EW behind #16
+    [-210.5, -203.5, -27.5, -2.5], // WEST_CONN_22_NS
+    [-218.0, -203.0, -27.5, -20.5], // WEST_CONN_22_IN
+    [70.0 + ex, 114.0 + ex, 68.0, 80.0], // VR16-B16 cottage connector (dynamic)
   ];
+
+  // Exact bounds of ALL rendered roads, spurs, junctions, turn caps, plazas & stairs (except VR21 which uses centerline dist)
+  const activeRoadWalkBoxes: Array<[number, number, number, number]> = (roadWalkables ?? [])
+    .filter((w) => !w.id.includes("VR21"))
+    .map((w) => [w.bounds.minX, w.bounds.maxX, w.bounds.minZ, w.bounds.maxZ]);
+
+  const vr21CenterPts = getSmoothedVr21Points();
+  const distToVr21Centerline = (x: number, z: number): number => {
+    let minD = Infinity;
+    for (let j = 0; j < vr21CenterPts.length - 1; j++) {
+      const p0 = vr21CenterPts[j];
+      const p1 = vr21CenterPts[j + 1];
+      const ddx = p1.x - p0.x;
+      const ddz = p1.z - p0.z;
+      const lsq = ddx * ddx + ddz * ddz;
+      const tt = lsq > 1e-4 ? Math.max(0, Math.min(1, ((x - p0.x) * ddx + (z - p0.z) * ddz) / lsq)) : 0;
+      const d = Math.hypot(x - (p0.x + tt * ddx), z - (p0.z + tt * ddz)) - (p0.widthM + p1.widthM) * 0.25;
+      if (d < minD) minD = d;
+    }
+    return minD;
+  };
+
+  const hitsAnyWalkSurface = (x: number, z: number, pad: number): boolean => {
+    for (const [minX, maxX, minZ, maxZ] of plazaAndCorridorExclusions) {
+      if (x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad) {
+        return true;
+      }
+    }
+    for (const [minX, maxX, minZ, maxZ] of activeRoadWalkBoxes) {
+      if (x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const isSpotClear = (
     x: number,
@@ -595,11 +651,7 @@ export function buildV92Terrain(
     if (!isClearOfPerimeterWall(x, z, trunkRadius)) return false;
     if (!isBelowSummitTreeline(x, z)) return false;
     if (!isClearOfExtraPagodas(x, z, Math.max(2.0, bldgPad * 0.85))) return false;
-    for (const [minX, maxX, minZ, maxZ] of plazaAndCorridorExclusions) {
-      if (x >= minX - trunkRadius && x <= maxX + trunkRadius && z >= minZ - trunkRadius && z <= maxZ + trunkRadius) {
-        return false;
-      }
-    }
+    if (hitsAnyWalkSurface(x, z, Math.max(trunkRadius + 0.85, roadPad * 0.72))) return false;
     for (const fp of footprints) {
       if (
         x >= fp.stMinX - bldgPad &&
@@ -611,6 +663,7 @@ export function buildV92Terrain(
       }
     }
     if (distToActiveRoads(x, z, bundle) < roadPad) return false;
+    if (distToVr21Centerline(x, z) < Math.max(trunkRadius + 0.9, roadPad * 0.8)) return false;
     return true;
   };
 
@@ -759,11 +812,7 @@ export function buildV92Terrain(
       if (rand() > 0.35) {
         const sx = x + (rand() - 0.5) * 3.0;
         const sz = z + (rand() - 0.5) * 3.0;
-        if (
-          isClearOfPerimeterWall(sx, sz, 0.35) &&
-          isBelowSummitTreeline(sx, sz) &&
-          isClearOfExtraPagodas(sx, sz, 1.8)
-        ) {
+        if (isSpotClear(sx, sz, 1.8, 1.35, 0.45)) {
           understoryShrubs.push(makeSpec(sx, y, sz, 0.8 + rand() * 0.5, 0.04));
         }
       }
@@ -773,11 +822,7 @@ export function buildV92Terrain(
       if (rand() > 0.4) {
         const sx = x + (rand() - 0.5) * 2.6;
         const sz = z + (rand() - 0.5) * 2.6;
-        if (
-          isClearOfPerimeterWall(sx, sz, 0.35) &&
-          isBelowSummitTreeline(sx, sz) &&
-          isClearOfExtraPagodas(sx, sz, 1.8)
-        ) {
+        if (isSpotClear(sx, sz, 1.8, 1.35, 0.45)) {
           understoryShrubs.push(makeSpec(sx, y, sz, 0.82 + rand() * 0.5, 0.04));
         }
       }
@@ -970,6 +1015,37 @@ export function buildV92Terrain(
     rockInst.instanceMatrix.needsUpdate = true;
     rockInst.computeBoundingSphere();
     group.add(rockInst);
+  }
+
+  // Final global road/plaza/doorway safety sweep over ALL 7 botanical arrays & tree colliders:
+  // Guarantees ZERO trunks, roots, shrubs, bamboo, or low canopies intrude into any road/spur/plaza/stair on reload!
+  const sweepClear = (list: V74TreeInstanceSpec[], minRoadClearM: number, minWalkBoxPadM: number) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const sp = list[i];
+      if (
+        hitsAnyWalkSurface(sp.x, sp.z, minWalkBoxPadM) ||
+        distToActiveRoads(sp.x, sp.z, bundle) < minRoadClearM ||
+        distToVr21Centerline(sp.x, sp.z) < minWalkBoxPadM
+      ) {
+        list.splice(i, 1);
+      }
+    }
+  };
+  sweepClear(mountainPines, 1.55, 1.45);
+  sweepClear(alpineFirs, 1.55, 1.45);
+  sweepClear(courtyardPines, 1.4, 1.35);
+  sweepClear(courtyardGinkgos, 1.4, 1.35);
+  sweepClear(courtyardCypresses, 1.35, 1.3);
+  sweepClear(bambooClumps, 1.15, 1.05);
+  sweepClear(understoryShrubs, 0.85, 0.72);
+  for (let i = colliders.length - 1; i >= 0; i--) {
+    const c = colliders[i];
+    if (c.kind !== "tree") continue;
+    const cx = (c.minX + c.maxX) * 0.5;
+    const cz = (c.minZ + c.maxZ) * 0.5;
+    if (hitsAnyWalkSurface(cx, cz, 1.25) || distToVr21Centerline(cx, cz) < 1.25) {
+      colliders.splice(i, 1);
+    }
   }
 
   const totalTreeCount =

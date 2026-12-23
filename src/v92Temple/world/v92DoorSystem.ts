@@ -19,8 +19,8 @@ export interface V92DoorSpec {
   swingDir?: 1 | -1;
   /** Bi-fold accordion 4-leaf door (folds compactly back against inner wall pier when open). */
   bifold?: boolean;
-  /** Architectural hierarchy door style: grand studded, traditional framed lattice (`隔扇门`), or lighter wood panel. */
-  style?: "grand" | "lattice" | "panel";
+  /** Architectural hierarchy door style: grand studded, traditional framed lattice (`隔扇门`), crimson palace lattice (`红漆格扇门`), or lighter wood panel. */
+  style?: "grand" | "lattice" | "palace-lattice" | "panel";
 }
 
 export interface V92DoorState {
@@ -241,15 +241,16 @@ export function createV92DoorSystem(
     doorRoot.position.set(...spec.worldCenter);
     doorRoot.rotation.y = rad;
 
-    const style: "grand" | "lattice" | "panel" =
+    const style: "grand" | "lattice" | "palace-lattice" | "panel" =
       spec.style ?? (spec.widthM >= 4.2 ? "grand" : spec.widthM >= 2.3 ? "lattice" : "panel");
     const fullLeafW = Math.max(0.45, spec.widthM * 0.5 - 0.015);
     const leafW = spec.bifold ? fullLeafW * 0.5 : fullLeafW;
     const leafH = Math.max(1.8, spec.heightM - 0.04);
-    const thick = spec.thicknessM ?? (style === "grand" ? 0.16 : style === "lattice" ? 0.08 : 0.065);
+    const thick = spec.thicknessM ?? (style === "grand" ? 0.16 : style === "palace-lattice" ? 0.1 : style === "lattice" ? 0.08 : 0.065);
 
     // Distinct door silhouette & craftsmanship per architectural rank:
     // - "grand": monumental thick cinnabar doors with heavy dark trim, brass ring knockers & gilt stud rows
+    // - "palace-lattice": tall crimson-lacquered temple `隔扇门` matching #03 reference photo (crimson stiles/rails/grid + dark recess + recessed lower wainscot)
     // - "lattice": refined traditional Han-Buddhist `隔扇门` (lower solid carved wainscot + upper warm translucent lattice mullion grid)
     // - "panel": lighter domestic timber framed paneled door for meditation cottages & utility halls
     const panelParts: THREE.BufferGeometry[] = [];
@@ -257,13 +258,13 @@ export function createV92DoorSystem(
     const latticeParts: THREE.BufferGeometry[] = [];
     const goldParts: THREE.BufferGeometry[] = [];
 
-    const trimGeoH = new THREE.BoxGeometry(leafW, style === "grand" ? 0.14 : 0.08, thick + 0.04);
+    const trimGeoH = new THREE.BoxGeometry(leafW, style === "grand" ? 0.14 : style === "palace-lattice" ? 0.11 : 0.08, thick + 0.04);
     trimGeoH.translate(leafW * 0.5, 0, 0);
-    const trimGeoV = new THREE.BoxGeometry(style === "grand" ? 0.11 : 0.07, leafH, thick + 0.04);
+    const trimGeoV = new THREE.BoxGeometry(style === "grand" ? 0.11 : style === "palace-lattice" ? 0.095 : 0.07, leafH, thick + 0.04);
     trimGeoV.translate(0, leafH * 0.5, 0);
 
-    pushBakedGeo(trimParts, trimGeoH, 0, 0.07, 0);
-    pushBakedGeo(trimParts, trimGeoH, 0, leafH - 0.07, 0);
+    pushBakedGeo(trimParts, trimGeoH, 0, style === "palace-lattice" ? 0.055 : 0.07, 0);
+    pushBakedGeo(trimParts, trimGeoH, 0, leafH - (style === "palace-lattice" ? 0.055 : 0.07), 0);
     pushBakedGeo(trimParts, trimGeoV, leafW - 0.05, 0, 0);
     pushBakedGeo(trimParts, trimGeoV, 0.05, 0, 0);
 
@@ -295,6 +296,67 @@ export function createV92DoorSystem(
           pushBakedGeo(goldParts, studGeo, sx, sy, thick * 0.5 + 0.02);
           pushBakedGeo(goldParts, studGeo, sx, sy, -(thick * 0.5 + 0.02));
         }
+      }
+    } else if (style === "palace-lattice") {
+      // Authentic crimson `红漆格扇门` matching #03 大雄宝殿 reference photo:
+      // Lower solid crimson wainscot panel (`裙板`) with raised double molding rectangle (0..31% height)
+      const wainscotH = leafH * 0.31;
+      const wainscotGeo = new THREE.BoxGeometry(Math.max(0.2, leafW - 0.1), wainscotH, thick * 0.88);
+      wainscotGeo.translate(leafW * 0.5, wainscotH * 0.5 + 0.03, 0);
+      pushBakedGeo(panelParts, wainscotGeo, 0, 0, 0);
+      wainscotGeo.dispose();
+      // Decorative inset molding bars inside lower wainscot panel
+      const insetW = Math.max(0.16, leafW - 0.34);
+      const insetH = Math.max(0.28, wainscotH - 0.36);
+      const insetTop = wainscotH * 0.5 + 0.03 + insetH * 0.5;
+      const insetBot = wainscotH * 0.5 + 0.03 - insetH * 0.5;
+      const mBarH = new THREE.BoxGeometry(insetW, 0.045, thick + 0.055);
+      const mBarV = new THREE.BoxGeometry(0.045, insetH, thick + 0.055);
+      pushBakedGeo(trimParts, mBarH, leafW * 0.5, insetTop, 0);
+      pushBakedGeo(trimParts, mBarH, leafW * 0.5, insetBot, 0);
+      pushBakedGeo(trimParts, mBarV, leafW * 0.5 - insetW * 0.5, wainscotH * 0.5 + 0.03, 0);
+      pushBakedGeo(trimParts, mBarV, leafW * 0.5 + insetW * 0.5, wainscotH * 0.5 + 0.03, 0);
+      mBarH.dispose();
+      mBarV.dispose();
+
+      // Narrow waist band (`绦环板`) between wainscot and upper lattice grille
+      pushBakedGeo(trimParts, trimGeoH, 0, wainscotH + 0.04, 0);
+      pushBakedGeo(trimParts, trimGeoH, 0, wainscotH + 0.24, 0);
+      const waistFill = new THREE.BoxGeometry(Math.max(0.2, leafW - 0.12), 0.18, thick * 0.8);
+      waistFill.translate(leafW * 0.5, wainscotH + 0.14, 0);
+      pushBakedGeo(panelParts, waistFill, 0, 0, 0);
+      waistFill.dispose();
+
+      // Upper 64% fine dense crimson square lattice grid (`格心`) backed by shadowy dark interior recess
+      const winBottom = wainscotH + 0.28;
+      const winH = Math.max(0.8, leafH - winBottom - 0.1);
+      const winW = Math.max(0.28, leafW - 0.16);
+      const recessGeo = new THREE.BoxGeometry(winW, winH, thick * 0.36);
+      recessGeo.translate(leafW * 0.5, winBottom + winH * 0.5, 0);
+      pushBakedGeo(latticeParts, recessGeo, 0, 0, 0);
+      recessGeo.dispose();
+
+      const vBarGeo = new THREE.BoxGeometry(0.034, winH, thick * 0.96);
+      vBarGeo.translate(0, winBottom + winH * 0.5, 0);
+      const hBarGeo = new THREE.BoxGeometry(winW, 0.034, thick * 0.96);
+      hBarGeo.translate(leafW * 0.5, 0, 0);
+      const vCols = Math.max(4, Math.round(winW / 0.18));
+      for (let i = 1; i < vCols; i++) {
+        pushBakedGeo(trimParts, vBarGeo, 0.08 + (i / vCols) * winW, 0, 0);
+      }
+      const hRows = Math.max(8, Math.round(winH / 0.22));
+      for (let j = 1; j < hRows; j++) {
+        pushBakedGeo(trimParts, hBarGeo, 0, winBottom + (j / hRows) * winH, 0);
+      }
+      vBarGeo.dispose();
+      hBarGeo.dispose();
+
+      // Slim brass vertical pull rings on inner stile edge
+      const pullX = Math.max(0.14, leafW - 0.14);
+      const pullY = wainscotH + 0.14;
+      for (const side of [-1, 1] as const) {
+        pushBakedGeo(goldParts, plateGeo, pullX, pullY, side * (thick * 0.5 + 0.012));
+        pushBakedGeo(goldParts, ringGeo, pullX, pullY - 0.045, side * (thick * 0.5 + 0.024));
       }
     } else if (style === "lattice") {
       // Lower solid lacquered wainscot (`裙板`) up to 38% height + recessed decorative rail
@@ -367,16 +429,18 @@ export function createV92DoorSystem(
     if (mergedLatticeGeo) geometries.push(mergedLatticeGeo);
 
     const panelMat = style === "panel" ? mats.plasterWarm : mats.cinnabarWood;
+    const trimMat = style === "palace-lattice" ? mats.cinnabarWood : mats.darkTimber;
+    const latticeMat = style === "palace-lattice" ? mats.darkRecess : mats.latticeWindow;
     const populateLeaf = (pivot: THREE.Group) => {
       const panel = new THREE.Mesh(mergedPanelGeo, panelMat);
       panel.castShadow = true;
       panel.receiveShadow = true;
-      const trim = new THREE.Mesh(mergedTrimGeo, mats.darkTimber);
+      const trim = new THREE.Mesh(mergedTrimGeo, trimMat);
       trim.receiveShadow = true;
       const hardware = new THREE.Mesh(mergedGoldGeo, mats.gildedBronze);
       pivot.add(panel, trim, hardware);
       if (mergedLatticeGeo) {
-        const lattice = new THREE.Mesh(mergedLatticeGeo, mats.latticeWindow);
+        const lattice = new THREE.Mesh(mergedLatticeGeo, latticeMat);
         pivot.add(lattice);
       }
     };

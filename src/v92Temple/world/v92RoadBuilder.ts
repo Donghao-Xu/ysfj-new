@@ -95,21 +95,21 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
   const wp = road.waypoints;
   if (wp.length < 2) return [];
 
-  // VR02-REST: shared X=18.0 corridor owned by VR17E; render ONLY from X=20.75 to X=40.30
+  // VR02-REST: shared X=18.0 corridor owned by VR17E; render ONLY from X=20.75 to X=50.30
   if (road.id === "VR02-REST") {
     return [
-      { ax: 20.75, ay: 0, az: 164, bx: 40.3, by: 0, bz: 164, forcePriority: 3 },
+      { ax: 20.75, ay: 0, az: 202, bx: 50.3, by: 0, bz: 202, forcePriority: 3 },
     ];
   }
 
-  // VR18-POND: split across V9.3 VR17E corridor (X in [87.25, 92.75]) at Z=-35.5 (clears #04 north edge -32.0!)
+  // VR18-POND: split across V9.4 VR17E corridor at Z=-36.5 (clears #04 north edge!)
   if (road.id === "VR18-POND") {
     const px = 68 + V93_EAST_SHIFT_M;
     return [
-      { ax: 40.0, ay: 0, az: -14, bx: 40.0, by: 0, bz: -35.5 },
-      { ax: 40.0, ay: 0, az: -35.5, bx: V93_VR17E_X - 2.75, by: 0, bz: -35.5 },
-      { ax: V93_VR17E_EAST_EDGE_X, ay: 0, az: -35.5, bx: px, by: 0, bz: -35.5 },
-      { ax: px, ay: 0, az: -35.5, bx: px, by: 0, bz: -52 },
+      { ax: 55.0, ay: 0, az: -16, bx: 55.0, by: 0, bz: -36.5 },
+      { ax: 55.0, ay: 0, az: -36.5, bx: V93_VR17E_X - 2.75, by: 0, bz: -36.5 },
+      { ax: V93_VR17E_EAST_EDGE_X, ay: 0, az: -36.5, bx: px, by: 0, bz: -36.5 },
+      { ax: px, ay: 0, az: -36.5, bx: px, by: 0, bz: -52 },
       { ax: px, ay: 0, az: -52, bx: px, by: 0, bz: -89.5 },
     ];
   }
@@ -121,7 +121,7 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
       const a = wp[i];
       const b = wp[i + 1];
       if (i === wp.length - 2) {
-        segs.push({ ax: a[0], ay: a[1], az: a[2], bx: -1.9, by: 2.4, bz: -92.8 });
+        segs.push({ ax: a[0], ay: a[1], az: a[2], bx: -1.9, by: 2.4, bz: -138.8 });
       } else {
         segs.push({ ax: a[0], ay: a[1], az: a[2], bx: b[0], by: b[1], bz: b[2] });
       }
@@ -134,7 +134,7 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
       const a = wp[i];
       const b = wp[i + 1];
       if (i === wp.length - 2) {
-        segs.push({ ax: a[0], ay: a[1], az: a[2], bx: 1.9, by: 2.4, bz: -92.8 });
+        segs.push({ ax: a[0], ay: a[1], az: a[2], bx: 1.9, by: 2.4, bz: -138.8 });
       } else {
         segs.push({ ax: a[0], ay: a[1], az: a[2], bx: b[0], by: b[1], bz: b[2] });
       }
@@ -142,21 +142,21 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
     return segs;
   }
 
-  // VR19-GATE: #24 owns Z in [-100.25, -91.5]; render only north apron from Z=-100.25 to Z=-108
+  // VR19-GATE: #24 owns Z in [-146.25, -137.5]; render only north apron from Z=-146.25 to Z=-154
   if (road.id === "VR19-GATE") {
     return [
-      { ax: 0, ay: 3.082, az: -100.25, bx: 0, by: 3.392, bz: -108, forcePriority: 3 },
+      { ax: 0, ay: 3.082, az: -146.25, bx: 0, by: 3.392, bz: -154.0, forcePriority: 3 },
     ];
   }
 
-  // VR07: #02 owns expanded stylobate Z in [63, 85] + symmetric 7-riser stairs
+  // VR07: #02 owns stylobate Z in [84, 106]
   if (road.id === "VR07") {
-    return [{ ax: 0, ay: 0, az: 108.7, bx: 0, by: 0, bz: 85.0 }];
+    return [{ ax: 0, ay: 0, az: 134.7, bx: 0, by: 0, bz: 106.0 }];
   }
 
-  // VR04: #01 owns stylobate Z in [117, 135]
+  // VR04: #01 owns stylobate Z in [155, 173]
   if (road.id === "VR04") {
-    return [{ ax: 0, ay: 0, az: 117.0, bx: 0, by: 0, bz: 111.3 }];
+    return [{ ax: 0, ay: 0, az: 155.0, bx: 0, by: 0, bz: 137.3 }];
   }
 
   // VR21: natural meandering mountain earth trail (`通天云径`) — rendered via continuous ribbon mesh
@@ -181,11 +181,11 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
     return segs;
   }
 
-  // VR13: grand central stairway from V9.3 VR12 (Z=-41.5) to upper terrace (Y=2.4, Z=-49.5)
+  // VR13: grand central stairway from VR12 (Z=-43.5) to upper terrace (Y=2.4, Z=-55.5)
   if (road.id === "VR13") {
     return [
-      { ax: 0, ay: 0, az: -41.5, bx: 0, by: 0, bz: -43.5 },
-      { ax: 0, ay: 0, az: -43.5, bx: 0, by: 2.4, bz: -49.5, steps: 16, forcePriority: 4 },
+      { ax: 0, ay: 0, az: -43.5, bx: 0, by: 0, bz: -45.5 },
+      { ax: 0, ay: 0, az: -45.5, bx: 0, by: 2.4, bz: -55.5, steps: 16, forcePriority: 4 },
     ];
   }
 
@@ -818,23 +818,23 @@ export function buildV92Roads(
       }
     });
 
-    // Special errata T01/T06: V9.3 VR17E east fall-protection guardrail along Z in [-92, -42]
+    // Special errata T01/T06: V9.4 VR17E east fall-protection guardrail along Z in [-138, -42]
     if (road.id === "VR17E") {
       const gx = V93_VR17E_EAST_EDGE_X;
       const yAtZ = (z: number) => {
         if (z >= -32) return 0;
-        if (z <= -72) return 2.4;
-        return ((-32 - z) / 40) * 2.4;
+        if (z <= -76) return 2.4;
+        return ((-32 - z) / 44) * 2.4;
       };
-      for (const [za, zb] of [[-42, -72], [-72, -92]] as Array<[number, number]>) {
+      for (const [za, zb] of [[-42, -76], [-76, -138]] as Array<[number, number]>) {
         guardrailSegments += buildRailSide(
           gx + 0.02, yAtZ(za), za, gx + 0.02, yAtZ(zb), zb,
           0, 1.15, mats.stoneRailing, roadGroup, geometries,
         );
       }
-      const curbGeo = new THREE.BoxGeometry(0.45, 2.8, 50.0);
+      const curbGeo = new THREE.BoxGeometry(0.45, 2.8, 96.0);
       const curbMesh = new THREE.Mesh(curbGeo, mats.rockStone);
-      curbMesh.position.set(gx + 0.05, 0.95, -67);
+      curbMesh.position.set(gx + 0.05, 0.95, -90);
       curbMesh.receiveShadow = true;
       roadGroup.add(curbMesh);
       geometries.push(curbGeo);
@@ -843,7 +843,7 @@ export function buildV92Roads(
         id: "COL_VR17E_EAST_GUARDRAIL",
         minX: gx - 0.18,
         maxX: gx + 0.28,
-        minZ: -92,
+        minZ: -138,
         maxZ: -42,
         minY: -0.5,
         maxY: 4.5,
@@ -851,11 +851,11 @@ export function buildV92Roads(
       });
     }
 
-    // Special errata T03: subtle granite skirt under VR15N south edge at Z=-100.25
+    // Special errata T03: subtle granite skirt under VR15N south edge at Z=-146.25
     if (road.id === "VR15N") {
       const skirtGeo = new THREE.BoxGeometry(24, 0.42, 0.45);
       const skirt = new THREE.Mesh(skirtGeo, mats.mountainGranite);
-      skirt.position.set(0, 3.082 - 0.21, -100.28);
+      skirt.position.set(0, 3.082 - 0.21, -146.28);
       skirt.receiveShadow = true;
       roadGroup.add(skirt);
       geometries.push(skirtGeo);
@@ -956,14 +956,11 @@ export function buildV92Roads(
     );
   };
 
-  addPlazaApron("WALK_ENTRY_PLAZA", "南山迎宾广场", -10, 10, 189, 200, 0, 0.014, mats.graniteFlagstone);
+  addPlazaApron("WALK_ENTRY_PLAZA", "南山迎宾广场", -10, 10, 224, 236, 0, 0.014, mats.graniteFlagstone);
 
   // Redesigned #03 Forecourt Plaza (`大雄宝殿丹墀广场`):
-  // Ordered traditional Han-Buddhist coursed brick-stone grid + raised stone border curbs + imperial central runner strip!
   addTiledPlazaApron("WALK_MAIN_COURTYARD", "大雄宝殿丹墀广场", -32, 32, -3.7, 22.0, 0, 0.016, mats.courtyardPlaza, 4.8, 1.2);
-  // Central imperial processional stone runner strip linking VR08 directly to #03's 11.2m grand stair
   addTiledPlazaApron("WALK_MAIN_IMPERIAL_STRIP", "大雄宝殿御道石带", -4.4, 4.4, -3.7, 22.0, 0, 0.022, mats.graniteImperial, 3.6, 1.4);
-  // Crisp stone border curbing framing east, west & south forecourt edges
   for (const [cx, cz, cw, cd] of [
     [-32.15, 9.15, 0.35, 25.8],
     [32.15, 9.15, 0.35, 25.8],
@@ -978,66 +975,67 @@ export function buildV92Roads(
     geometries.push(cg);
   }
 
-  addTiledPlazaApron("WALK_MID_COURTYARD", "中庭钟鼓礼佛坪", -30, 30, 22.5, 62, 0, 0.012, mats.courtyardPlaza, 5.2, 1.0);
-  // VR21 terminates cleanly flush at PLAT01 south threshold (Z=-224.0, Y=58.0) with NO earth patch on marble!
+  addTiledPlazaApron("WALK_MID_COURTYARD", "中庭钟鼓礼佛坪", -34, 34, 28.0, 82.0, 0, 0.012, mats.courtyardPlaza, 5.2, 1.0);
 
-  // Clean bluestone entrance spur walkways linking expanded V9.3 side halls directly to courtyard roads
+  // Clean bluestone entrance spur walkways linking expanded V9.4 side halls directly to courtyard roads
   const ex = V93_EAST_SHIFT_M;
   const sideSpurs: Array<[string, string, number, number, number, number, number]> = [
-    ["SPUR_#04", "观音殿步阶引道", 40.0, 51.2, -15.6, -12.4, 0],
-    ["SPUR_#05", "地藏殿步阶引道", -51.2, -40.0, -15.6, -12.4, 0],
-    ["SPUR_#06", "祖师殿步阶引道", -37.5, -24.0, 50.4, 53.6, 0],
-    ["SPUR_#07", "伽蓝殿步阶引道", 24.0, 37.5, 50.4, 53.6, 0],
-    ["SPUR_#08", "药师殿步阶引道", -64.0, -59.0, 50.4, 53.6, 0],
-    ["SPUR_#09", "普贤殿步阶引道", 59.0, 64.0, 50.4, 53.6, 0],
-    ["SPUR_#10", "鼓楼入口引道", -45.4, -34.0, 100.4, 103.6, 0],
-    ["SPUR_#11", "钟楼入口引道", 34.0, 45.4, 100.4, 103.6, 0],
-    ["SPUR_#12", "禅修堂步阶引道", -64.7, -59.0, 19.6, 22.4, 0],
-    ["SPUR_#14", "罗汉堂步阶引道", -38.4, -28.0, 19.6, 22.4, 0],
-    ["SPUR_#18", "法堂丹墀前坪", -14, 14, -51.2, -49.3, 2.4],
-    ["SPUR_#19", "藏经阁前坪引道", -14, 14, -72.5, -69.6, 2.4],
-    ["SPUR_#28M", "静修院主禅堂引道", 64.5 + ex, 72.5 + ex, 36.2, 39.8, 0],
-    // Western Courtyard (`西苑禅居·五观院`) continuous unified-palette roads & connectors
-    ["WEST_SPINE", "西苑纵轴石板长街", -116.3, -111.7, -23.0, 47.0, 0],
-    ["WEST_CONN_16", "五观堂东阶连道", -121.6, -92.0, -22.2, -17.8, 0],
-    ["WEST_CONN_17", "云水僧寮东阶连道", -123.9, -92.0, 12.0, 16.0, 0],
-    ["WEST_CONN_22_EW", "西苑大寮南连道", -151.0, -114.0, -6.2, -2.2, 0],
-    ["WEST_CONN_22_NS", "大寮后院转角步道", -151.0, -147.0, -22.0, -2.2, 0],
-    ["WEST_CONN_22_IN", "大寮东阶连道", -156.2, -147.0, -22.0, -18.0, 0],
-    ["SPUR_#33", "西苑净房东阶连道", -128.0, -126.0, 42.2, 45.8, 0],
+    ["SPUR_#04", "观音殿步阶引道", 55.0, 68.6, -17.8, -14.2, 0],
+    ["SPUR_#05", "地藏殿步阶引道", -68.6, -55.0, -17.8, -14.2, 0],
+    ["SPUR_#06", "祖师殿步阶引道", -41.4, -24.0, 76.2, 79.8, 0],
+    ["SPUR_#07", "伽蓝殿步阶引道", 24.0, 41.4, 76.2, 79.8, 0],
+    ["SPUR_#08", "药师殿步阶引道", -90.4, -78.0, 76.2, 79.8, 0],
+    ["SPUR_#09", "普贤殿步阶引道", 78.0, 90.4, 76.2, 79.8, 0],
+    ["SPUR_#10", "鼓楼入口引道", -72.4, -58.0, 132.2, 135.8, 0],
+    ["SPUR_#11", "钟楼入口引道", 58.0, 72.4, 132.2, 135.8, 0],
+    ["SPUR_#12", "禅修堂步阶引道", -91.5, -78.0, 28.4, 31.6, 0],
+    ["SPUR_#13", "延寿客堂步阶引道", 78.0, 91.5, 28.4, 31.6, 0],
+    ["SPUR_#14", "罗汉堂步阶引道", -43.0, -32.0, 28.4, 31.6, 0],
+    ["SPUR_#15", "祖堂步阶引道", 32.0, 43.0, 28.4, 31.6, 0],
+    ["SPUR_#18", "法堂丹墀前坪", -14, 14, -62.2, -55.5, 2.4],
+    ["SPUR_#19", "藏经阁前坪引道", -14, 14, -102.5, -94.0, 2.4],
+    ["SPUR_#28M", "静修院主禅堂引道", 64.5 + ex, 72.5 + ex, 42.2, 45.8, 0],
+    // Western Courtyard (`西苑禅居·五观院`)
+    ["WEST_SPINE", "西苑纵轴石板长街", -158.3, -153.7, -27.0, 71.0, 0],
+    ["WEST_CONN_16", "五观堂东阶连道", -169.6, -132.0, -26.2, -21.8, 0],
+    ["WEST_CONN_17", "云水僧寮东阶连道", -171.9, -132.0, 26.0, 30.0, 0],
+    ["WEST_CONN_22_EW", "西苑大寮南连道", -209.0, -156.0, -8.2, -4.2, 0],
+    ["WEST_CONN_22_NS", "大寮后院转角步道", -209.0, -205.0, -26.0, -4.2, 0],
+    ["WEST_CONN_22_IN", "大寮东阶连道", -215.8, -205.0, -26.0, -22.0, 0],
+    ["SPUR_#33", "西苑净房东阶连道", -175.0, -172.0, 66.2, 69.8, 0],
   ];
   for (const [id, label, minX, maxX, minZ, maxZ, y] of sideSpurs) {
     addPlazaApron(id, label, minX, maxX, minZ, maxZ, y, 0.019, mats.bluestone, 2.5);
   }
 
-  // Seamless stone intersection & corner junction pads for V9.3 coordinates
+  // Seamless stone intersection & corner junction pads for V9.4 coordinates
   const vx = V93_VR17E_X;
   const junctionPads: Array<[string, string, number, number, number, number, number, number, THREE.MeshStandardMaterial]> = [
-    ["JUNC_VR02_REST", "南院东折道口", 17.5, 22.0, 161.2, 166.8, 0, 0.032, mats.graniteFlagstone],
-    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.6, vx + 3.8, -38.7, -32.3, 0, 0.032, mats.graniteFlagstone],
-    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 37.5, 42.5, -38.0, -33.0, 0, 0.028, mats.bluestone],
-    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.2 + ex, 70.8 + ex, -38.1, -32.9, 0, 0.028, mats.bluestone],
+    ["JUNC_VR02_REST", "南院东折道口", 17.5, 22.0, 199.2, 204.8, 0, 0.032, mats.graniteFlagstone],
+    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.6, vx + 3.8, -39.7, -33.3, 0, 0.032, mats.graniteFlagstone],
+    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 52.5, 57.5, -39.0, -34.0, 0, 0.028, mats.bluestone],
+    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.2 + ex, 70.8 + ex, -39.1, -33.9, 0, 0.028, mats.bluestone],
     ["JUNC_VR10_E", "大雄前坪东道口", vx - 3.6, vx + 3.6, -5.2, 0.8, 0, 0.032, mats.graniteFlagstone],
-    ["JUNC_VR12_E", "大雄后坪东道口", vx - 3.6, vx + 3.6, -44.0, -38.5, 0, 0.032, mats.graniteFlagstone],
-    ["JUNC_VR21_BOT", "通天云径南入口石坪", -4.2, 4.2, -148.0, -144.2, 5.8, 0.026, mats.graniteFlagstone],
+    ["JUNC_VR12_E", "大雄后坪东道口", vx - 3.6, vx + 3.6, -46.0, -40.5, 0, 0.032, mats.graniteFlagstone],
+    ["JUNC_VR21_BOT", "通天云径南入口石坪", -4.2, 4.2, -194.0, -190.2, 5.8, 0.026, mats.graniteFlagstone],
   ];
   for (const [id, label, minX, maxX, minZ, maxZ, y, lift, mat] of junctionPads) {
     addPlazaApron(id, label, minX, maxX, minZ, maxZ, y, lift, mat, 2.2);
   }
 
-  // Named courtyard & road zones for live first-person location display (V9.3 bounds)
+  // Named courtyard & road zones for live first-person location display (V9.4 bounds)
   zoneNames.push(
-    { id: "Z-ENTRY", name: "南山迎宾广场", minX: -24, maxX: 24, minZ: 170, maxZ: 205, priority: 1 },
-    { id: "Z-FORECOURT", name: "山门前院（钟鼓坪）", minX: -66, maxX: 66, minZ: 88, maxZ: 148, priority: 1 },
-    { id: "Z-MIDCOURT", name: "天王殿中庭", minX: -84, maxX: 84, minZ: 17, maxZ: 64, priority: 1 },
-    { id: "Z-MAINCOURT", name: "大雄宝殿丹墀广场", minX: -72, maxX: 72, minZ: -40, maxZ: 22, priority: 2 },
-    { id: "Z-UPPER", name: "法堂藏经上院台地", minX: -84, maxX: 84, minZ: -95, maxZ: -42, priority: 2 },
-    { id: "Z-PAGODA", name: "灵云塔林", minX: -68, maxX: 68, minZ: -145, maxZ: -100, priority: 2 },
-    { id: "Z-WESTCOURT", name: "西苑禅居·五观院", minX: -178, maxX: -96, minZ: -38, maxZ: 56, priority: 2 },
+    { id: "Z-ENTRY", name: "南山迎宾广场", minX: -28, maxX: 28, minZ: 204, maxZ: 242, priority: 1 },
+    { id: "Z-FORECOURT", name: "山门前院（钟鼓坪）", minX: -88, maxX: 88, minZ: 112, maxZ: 184, priority: 1 },
+    { id: "Z-MIDCOURT", name: "天王殿中庭", minX: -112, maxX: 112, minZ: 20, maxZ: 88, priority: 1 },
+    { id: "Z-MAINCOURT", name: "大雄宝殿丹墀广场", minX: -84, maxX: 84, minZ: -40, maxZ: 22, priority: 2 },
+    { id: "Z-UPPER", name: "法堂藏经上院台地", minX: -102, maxX: 102, minZ: -138, maxZ: -54, priority: 2 },
+    { id: "Z-PAGODA", name: "灵云塔林", minX: -88, maxX: 88, minZ: -191, maxZ: -146, priority: 2 },
+    { id: "Z-WESTCOURT", name: "西苑禅居·五观院", minX: -220, maxX: -124, minZ: -38, maxZ: 74, priority: 2 },
     { id: "Z-POND", name: "东北放生大莲池 · 莲苑", minX: 65 + ex, maxX: 148 + ex, minZ: -92, maxZ: -16, priority: 2 },
-    { id: "Z-MEDITATE", name: "东麓静修禅院", minX: 66 + ex, maxX: 152 + ex, minZ: -10, maxZ: 84, priority: 2 },
-    { id: "Z-VR17E", name: "东坡环山步道（VR17E）", minX: vx - 3.5, maxX: vx + 3.5, minZ: -95, maxZ: 170, priority: 3 },
-    { id: "Z-VR21", name: "通天云径 · 盘山古道", minX: -20, maxX: 20, minZ: V93_SUMMIT_SOUTH_EDGE_Z - 0.5, maxZ: -145, priority: 3 },
+    { id: "Z-MEDITATE", name: "东麓静修禅院", minX: 66 + ex, maxX: 162 + ex, minZ: -12, maxZ: 100, priority: 2 },
+    { id: "Z-VR17E", name: "东坡环山步道（VR17E）", minX: vx - 3.5, maxX: vx + 3.5, minZ: -138, maxZ: 210, priority: 3 },
+    { id: "Z-VR21", name: "通天云径 · 盘山古道", minX: -20, maxX: 20, minZ: V93_SUMMIT_SOUTH_EDGE_Z - 0.5, maxZ: -191, priority: 3 },
     {
       id: "Z-PLAT01",
       name: "云海观景台",
@@ -1051,13 +1049,13 @@ export function buildV92Roads(
 
   // Stone palace lanterns flanking the imperial axis
   const lanternCoords: Array<[number, number, number]> = [
-    [-4.2, 0, 186], [4.2, 0, 186],
-    [-4.2, 0, 152], [4.2, 0, 152],
-    [-4.2, 0, 102], [4.2, 0, 102],
-    [-4.2, 0, 56], [4.2, 0, 56],
-    [-4.2, 0, 30], [4.2, 0, 30],
-    [-4.2, 0, 10], [4.2, 0, 10],
-    [-3.4, 2.4, -50], [3.4, 2.4, -50],
+    [-4.2, 0, 196], [4.2, 0, 196],
+    [-4.2, 0, 148], [4.2, 0, 148],
+    [-4.2, 0, 118], [4.2, 0, 118],
+    [-4.2, 0, 68], [4.2, 0, 68],
+    [-4.2, 0, 38], [4.2, 0, 38],
+    [-4.2, 0, 12], [4.2, 0, 12],
+    [-3.4, 2.4, -57], [3.4, 2.4, -57],
   ];
   const lBaseGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.9, 6);
   const lLampGeo = new THREE.BoxGeometry(0.42, 0.48, 0.42);

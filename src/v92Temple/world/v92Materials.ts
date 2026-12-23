@@ -19,14 +19,37 @@ export interface V92MaterialLibrary {
   plasterWall: THREE.MeshStandardMaterial;
   plasterWarm: THREE.MeshStandardMaterial;
   wallImperialRed: THREE.MeshStandardMaterial;
+  wallImperialYellow: THREE.MeshStandardMaterial;
+  wallGreyBrick: THREE.MeshStandardMaterial;
+  darkCharcoalStone: THREE.MeshStandardMaterial;
   wallOchreHall: THREE.MeshStandardMaterial;
   wallQuietStucco: THREE.MeshStandardMaterial;
   wallInteriorWarm: THREE.MeshStandardMaterial;
   windowBacking: THREE.MeshStandardMaterial;
+  darkRecess: THREE.MeshStandardMaterial;
+  goldenNicheColumn: THREE.MeshStandardMaterial;
+  cofferedWoodCeiling: THREE.MeshStandardMaterial;
+  maroonPolishedFloor: THREE.MeshStandardMaterial;
+  saffronAltarDrape: THREE.MeshStandardMaterial;
+  crystalChandelierGlow: THREE.MeshStandardMaterial;
+  paleStoneFloor: THREE.MeshStandardMaterial;
+  redLacquerLion: THREE.MeshStandardMaterial;
+  polychromeArchitrave: THREE.MeshStandardMaterial;
+  guanyinCobaltBlue: THREE.MeshStandardMaterial;
+  guanyinGoldDome: THREE.MeshStandardMaterial;
+  guanyinSkyMural: THREE.MeshStandardMaterial;
+  guanyinCreamFloor: THREE.MeshStandardMaterial;
+  guanyinYellowDrape: THREE.MeshStandardMaterial;
+  dizangClerestoryLattice: THREE.MeshStandardMaterial;
+  dizangUpperBlackPlaque: THREE.MeshStandardMaterial;
+  dizangValanceBanner: THREE.MeshStandardMaterial;
   cinnabarWood: THREE.MeshStandardMaterial;
   darkTimber: THREE.MeshStandardMaterial;
   goldRoofTile: THREE.MeshStandardMaterial;
+  goldRoofImperial: THREE.MeshStandardMaterial;
+  greenRoofTile: THREE.MeshStandardMaterial;
   greyRoofTile: THREE.MeshStandardMaterial;
+  xuanziFrieze: THREE.MeshStandardMaterial;
   gildedBronze: THREE.MeshStandardMaterial;
   stoneRailing: THREE.MeshStandardMaterial;
   waterSurface: THREE.MeshStandardMaterial;
@@ -52,6 +75,8 @@ export interface V92MaterialLibrary {
   statues: V80StatueMaterialPool | null;
   v74Pool: V74MaterialPool | null;
   getPlaqueMaterial: (title: string) => THREE.MeshStandardMaterial;
+  getCoupletMaterial: (text: string) => THREE.MeshStandardMaterial;
+  getGateBlueCoupletMaterial: (text: string) => THREE.MeshStandardMaterial;
   textures: THREE.Texture[];
   dispose: () => void;
 }
@@ -358,6 +383,39 @@ function drawTemplePlasterStucco(
 }
 
 /**
+ * Weathered Jiangnan traditional blue-grey ashlar brick masonry (`青砖墙`)
+ * matching the reference #01 山门殿 masonry piers and flanking wing walls.
+ */
+function drawGreyTempleBrick(ctx: CanvasRenderingContext2D, s: number) {
+  ctx.fillStyle = "#5f625d";
+  ctx.fillRect(0, 0, s, s);
+  const cols = 4;
+  const rows = 10;
+  const cw = s / cols;
+  const ch = s / rows;
+  const gap = 2.2;
+  let seed = 3191;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const palette = ["#80837d", "#898c85", "#767a74", "#8e9089", "#7c7f7a"];
+  for (let r = 0; r < rows; r++) {
+    const offX = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + offX;
+      const y = r * ch;
+      const base = new THREE.Color(palette[Math.floor(rand() * palette.length)]);
+      base.offsetHSL(0, (rand() - 0.5) * 0.02, (rand() - 0.5) * 0.06);
+      ctx.fillStyle = `#${base.getHexString()}`;
+      ctx.fillRect(x + gap, y + gap, cw - gap * 2, ch - gap * 2);
+      ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,250,0.045)" : "rgba(20,24,20,0.055)";
+      ctx.fillRect(x + gap, y + gap, cw - gap * 2, 2);
+    }
+  }
+}
+
+/**
  * Warm dimmed aged amber-parchment lattice window backing (`窗棂内衬`):
  * Eliminates harsh chalk-white glowing boxes on exterior walls while keeping warm interior depth.
  */
@@ -376,6 +434,62 @@ function drawWindowPaperBacking(ctx: CanvasRenderingContext2D, s: number) {
   for (let i = 0; i < 240; i++) {
     ctx.fillStyle = rand() > 0.5 ? "rgba(218,176,108,0.08)" : "rgba(26,18,10,0.12)";
     ctx.fillRect(rand() * s, rand() * s, 8 + rand() * 20, 2 + rand() * 5);
+  }
+}
+
+/**
+ * Traditional Han-Buddhist Xuanzi polychrome eave architrave frieze (`旋子彩绘额枋`):
+ * Mineral blue-green ground, vermilion/ochre border lines, gilded lotus-scroll medallions (`旋花`).
+ */
+function drawXuanziFrieze(ctx: CanvasRenderingContext2D, s: number) {
+  // Deep mineral azurite-malachite base ground
+  ctx.fillStyle = "#1d464d";
+  ctx.fillRect(0, 0, s, s);
+  // Top & bottom vermilion/ochre & gold framing bands
+  ctx.fillStyle = "#7a2c22";
+  ctx.fillRect(0, 0, s, s * 0.14);
+  ctx.fillRect(0, s * 0.86, s, s * 0.14);
+  ctx.fillStyle = "#c89d42";
+  ctx.fillRect(0, s * 0.14, s, s * 0.05);
+  ctx.fillRect(0, s * 0.81, s, s * 0.05);
+  // Central malachite jade horizontal band
+  ctx.fillStyle = "#265d4f";
+  ctx.fillRect(0, s * 0.24, s, s * 0.52);
+
+  // Rhythmic Xuanzi lotus medallions (`旋花`) along the beam
+  const count = 4;
+  const step = s / count;
+  for (let i = 0; i < count; i++) {
+    const cx = (i + 0.5) * step;
+    const cy = s * 0.5;
+    const r = s * 0.21;
+    // Outer white-gold ring
+    ctx.strokeStyle = "#d9be78";
+    ctx.lineWidth = Math.max(2, s * 0.015);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    // Swirling lotus petals
+    for (let p = 0; p < 8; p++) {
+      const a = (p / 8) * Math.PI * 2;
+      ctx.fillStyle = p % 2 === 0 ? "#c89d42" : "#3a7d6a";
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r * 0.62, cy + Math.sin(a) * r * 0.62, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Gilded floral heart
+    ctx.fillStyle = "#dfb353";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    // Flanking divider brackets
+    ctx.strokeStyle = "#c89d42";
+    ctx.lineWidth = Math.max(1.5, s * 0.012);
+    const dx = i * step;
+    ctx.beginPath();
+    ctx.moveTo(dx, s * 0.22);
+    ctx.lineTo(dx, s * 0.78);
+    ctx.stroke();
   }
 }
 
@@ -430,8 +544,17 @@ export function createV92MaterialLibrary(
   const goldRoofTex = trackTex(
     makeCanvasTexture(256, (c, s) => drawRoofTiles(c, s, "#aa7826", "#58380e", "#cca048"), 4, 2, maxAnisotropy),
   );
+  const goldRoofImperialTex = trackTex(
+    makeCanvasTexture(256, (c, s) => drawRoofTiles(c, s, "#d99e1a", "#8e5c0a", "#f2c94c"), 4, 2, maxAnisotropy),
+  );
+  const greenRoofTex = trackTex(
+    makeCanvasTexture(256, (c, s) => drawRoofTiles(c, s, "#235c47", "#143628", "#3a8569"), 4, 2, maxAnisotropy),
+  );
   const greyRoofTex = trackTex(
     makeCanvasTexture(256, (c, s) => drawRoofTiles(c, s, "#454c52", "#262b2f", "#606870"), 4, 2, maxAnisotropy),
+  );
+  const xuanziFriezeTex = trackTex(
+    makeCanvasTexture(512, drawXuanziFrieze, 3, 1, maxAnisotropy),
   );
   const perimeterWallTex = trackTex(
     makeCanvasTexture(256, drawPerimeterWallPlaster, 2, 1, maxAnisotropy),
@@ -456,6 +579,18 @@ export function createV92MaterialLibrary(
       1,
       maxAnisotropy,
     ),
+  );
+  const imperialYellowTex = trackTex(
+    makeCanvasTexture(
+      256,
+      (c, s) => drawTemplePlasterStucco(c, s, "#cfaa2e", "#ddb838", "#bc9826", 5),
+      2,
+      1,
+      maxAnisotropy,
+    ),
+  );
+  const greyBrickTex = trackTex(
+    makeCanvasTexture(256, drawGreyTempleBrick, 2, 2, maxAnisotropy),
   );
   const quietStuccoTex = trackTex(
     makeCanvasTexture(
@@ -660,6 +795,80 @@ export function createV92MaterialLibrary(
   );
   wallOchreHall.envMapIntensity = 0.42;
 
+  const wallImperialYellow = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: imperialYellowTex,
+      color: 0xffffff,
+      roughness: 0.91,
+      metalness: 0.0,
+    }),
+  );
+  wallImperialYellow.envMapIntensity = 0.4;
+
+  const wallGreyBrick = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: greyBrickTex,
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.02,
+    }),
+  );
+  wallGreyBrick.envMapIntensity = 0.42;
+
+  const charcoalStoneTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#3a3a37";
+      ctx.fillRect(0, 0, s, s);
+      const rng = (i: number) => Math.sin(i * 91.7 + 14.3) * 0.5 + 0.5;
+      const rows = 4;
+      const rowH = s / rows;
+      for (let r = 0; r < rows; r++) {
+        const y0 = r * rowH;
+        const offset = (r % 2) * 128;
+        for (let c = -1; c < 3; c++) {
+          const x0 = c * 256 + offset;
+          const v = 50 + Math.floor(rng(r * 13 + c * 7) * 20);
+          ctx.fillStyle = `rgb(${v},${v},${v - 3})`;
+          ctx.fillRect(x0 + 3, y0 + 3, 250, rowH - 6);
+          // Subtle aged stone mottling
+          for (let k = 0; k < 28; k++) {
+            const dx = x0 + 6 + rng(r * 31 + c * 17 + k) * 240;
+            const dy = y0 + 6 + rng(r * 47 + c * 23 + k * 2) * (rowH - 12);
+            const dv = 40 + Math.floor(rng(k * 9 + r) * 32);
+            ctx.fillStyle = `rgba(${dv},${dv},${dv - 2},0.35)`;
+            ctx.fillRect(dx, dy, 12 + rng(k) * 18, 6 + rng(k + 3) * 10);
+          }
+        }
+        ctx.fillStyle = "rgba(22,22,20,0.68)";
+        ctx.fillRect(0, y0, s, 4);
+      }
+      // Subtle vertical mortar seams
+      for (let r = 0; r < rows; r++) {
+        const y0 = r * rowH;
+        const offset = (r % 2) * 128;
+        ctx.fillStyle = "rgba(22,22,20,0.62)";
+        for (let c = 0; c < 3; c++) {
+          ctx.fillRect((c * 256 + offset) % s, y0, 4, rowH);
+        }
+      }
+    },
+    3,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(charcoalStoneTex);
+
+  const darkCharcoalStone = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: charcoalStoneTex,
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.03,
+    }),
+  );
+  darkCharcoalStone.envMapIntensity = 0.36;
+
   const wallQuietStucco = trackMat(
     new THREE.MeshStandardMaterial({
       map: quietStuccoTex,
@@ -692,6 +901,626 @@ export function createV92MaterialLibrary(
   );
   windowBacking.envMapIntensity = 0.25;
 
+  // Deep shadowy temple interior backing for crimson `隔扇门` lattice grilles & circular stone medallions
+  const darkRecess = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x16110e,
+      roughness: 0.96,
+      metalness: 0.0,
+    }),
+  );
+  darkRecess.envMapIntensity = 0.1;
+
+  // Repeating golden relief mini-Buddha / lotus lattice texture for #03 twin colossal columns (`千佛鎏金盘柱`)
+  const goldenNicheTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#b88a28";
+      ctx.fillRect(0, 0, s, s);
+      const cols = 8;
+      const rows = 10;
+      const cw = s / cols;
+      const ch = s / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = c * cw;
+          const y = r * ch;
+          // Recessed golden niche frame
+          ctx.fillStyle = "#7a5412";
+          ctx.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+          // Warm gold inner arch highlight
+          ctx.fillStyle = "#e6be58";
+          ctx.beginPath();
+          ctx.arc(x + cw * 0.5, y + ch * 0.44, cw * 0.28, Math.PI, 0);
+          ctx.lineTo(x + cw * 0.78, y + ch - 6);
+          ctx.lineTo(x + cw * 0.22, y + ch - 6);
+          ctx.closePath();
+          ctx.fill();
+          // Tiny relief seated figure silhouette inside each golden niche
+          ctx.fillStyle = "#fff1b8";
+          ctx.beginPath();
+          ctx.arc(x + cw * 0.5, y + ch * 0.42, cw * 0.13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(x + cw * 0.34, y + ch * 0.54, cw * 0.32, ch * 0.26);
+          // Raised gold horizontal & vertical bead borders
+          ctx.strokeStyle = "#f2d274";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
+        }
+      }
+    },
+    3,
+    4,
+    maxAnisotropy,
+  );
+  trackTex(goldenNicheTex);
+  const goldenNicheColumn = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: goldenNicheTex,
+      color: 0xffffff,
+      roughness: 0.3,
+      metalness: 0.72,
+    }),
+  );
+  goldenNicheColumn.envMapIntensity = 0.85;
+
+  // Warm golden-oak recessed wood panel texture for #03 coffered ceiling bays
+  const cofferWoodTex = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = "#a88351";
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 42; i++) {
+        const y = (i / 42) * s;
+        ctx.fillStyle = i % 2 === 0 ? "rgba(128,92,48,0.22)" : "rgba(218,186,128,0.18)";
+        ctx.fillRect(0, y, s, 4 + (i % 3));
+      }
+      ctx.strokeStyle = "rgba(82,56,28,0.45)";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, s - 16, s - 16);
+    },
+    2,
+    2,
+    maxAnisotropy,
+  );
+  trackTex(cofferWoodTex);
+  const cofferedWoodCeiling = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: cofferWoodTex,
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.04,
+    }),
+  );
+
+  // Mirror-polished deep burgundy-brown floor matching #03 interior photo
+  const maroonFloorTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#52322d";
+      ctx.fillRect(0, 0, s, s);
+      const step = 128;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const jitter = Math.sin(r * 19 + c * 31) * 7;
+          ctx.fillStyle = `rgb(${84 + jitter},${52 + jitter * 0.6},${46 + jitter * 0.5})`;
+          ctx.fillRect(c * step + 2, r * step + 2, step - 4, step - 4);
+        }
+      }
+      ctx.strokeStyle = "rgba(38,22,20,0.48)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * step, 0);
+        ctx.lineTo(i * step, s);
+        ctx.moveTo(0, i * step);
+        ctx.lineTo(s, i * step);
+        ctx.stroke();
+      }
+    },
+    8,
+    5,
+    maxAnisotropy,
+  );
+  trackTex(maroonFloorTex);
+  const maroonPolishedFloor = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: maroonFloorTex,
+      color: 0xffffff,
+      roughness: 0.22,
+      metalness: 0.14,
+    }),
+  );
+  maroonPolishedFloor.envMapIntensity = 0.72;
+
+  // Pleated saffron-yellow brocade drape for #03 side offering tables (`明黄幡帷经案`)
+  const saffronDrapeTex = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = "#e3a622";
+      ctx.fillRect(0, 0, s, s);
+      for (let x = 0; x < s; x += 16) {
+        const g = ctx.createLinearGradient(x, 0, x + 16, 0);
+        g.addColorStop(0, "rgba(130,78,6,0.34)");
+        g.addColorStop(0.5, "rgba(255,224,118,0.28)");
+        g.addColorStop(1, "rgba(130,78,6,0.34)");
+        ctx.fillStyle = g;
+        ctx.fillRect(x, 0, 16, s);
+      }
+      ctx.fillStyle = "#b8241d";
+      ctx.fillRect(0, 0, s, 26);
+      ctx.fillStyle = "#f4cb54";
+      ctx.fillRect(0, 26, s, 8);
+    },
+    3,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(saffronDrapeTex);
+  const saffronAltarDrape = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: saffronDrapeTex,
+      color: 0xffffff,
+      roughness: 0.76,
+      metalness: 0.08,
+    }),
+  );
+
+  // Warm radiant golden-champagne faceted crystal dome for #03 centerpiece chandelier
+  const crystalChandelierGlow = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff1c9,
+      emissive: new THREE.Color(0xffcc68),
+      emissiveIntensity: 1.55,
+      roughness: 0.14,
+      metalness: 0.25,
+    }),
+  );
+
+  // Polished pale-grey stone floor matching #02 天王殿 interior photo
+  const paleStoneFloorTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#b5b7b5";
+      ctx.fillRect(0, 0, s, s);
+      const step = 128;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const jitter = Math.sin(r * 23 + c * 17) * 8;
+          const v = Math.floor(178 + jitter);
+          ctx.fillStyle = `rgb(${v},${v + 2},${v + 1})`;
+          ctx.fillRect(c * step + 2, r * step + 2, step - 4, step - 4);
+        }
+      }
+      ctx.strokeStyle = "rgba(95,98,96,0.42)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * step, 0);
+        ctx.lineTo(i * step, s);
+        ctx.moveTo(0, i * step);
+        ctx.lineTo(s, i * step);
+        ctx.stroke();
+      }
+    },
+    7,
+    4,
+    maxAnisotropy,
+  );
+  trackTex(paleStoneFloorTex);
+  const paleStoneFloor = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: paleStoneFloorTex,
+      color: 0xffffff,
+      roughness: 0.24,
+      metalness: 0.12,
+    }),
+  );
+  paleStoneFloor.envMapIntensity = 0.68;
+
+  // Glossy vermilion-red lacquer material for #02 天王殿 interior sitting guardian lions
+  const redLacquerLion = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xb81d22,
+      roughness: 0.26,
+      metalness: 0.16,
+    }),
+  );
+  redLacquerLion.envMapIntensity = 0.65;
+
+  // Vivid Imperial blue/red/white/emerald painted beam architrave (`蓝红白彩绘额枋`) for #04 观音殿 exterior
+  const polychromeArchTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      // Crisp imperial cobalt-blue base ground
+      ctx.fillStyle = "#163d86";
+      ctx.fillRect(0, 0, s, s);
+      // Top & bottom vermilion & gold framing rails
+      ctx.fillStyle = "#a61e1a";
+      ctx.fillRect(0, 0, s, 28);
+      ctx.fillRect(0, s - 28, s, 28);
+      ctx.fillStyle = "#e8bc48";
+      ctx.fillRect(0, 28, s, 10);
+      ctx.fillRect(0, s - 38, s, 10);
+      // Crisp white inner band panels with green/blue/red scroll medallions
+      const panelW = s / 2;
+      for (let p = 0; p < 2; p++) {
+        const px = p * panelW;
+        // White-ivory scroll frame inset
+        ctx.fillStyle = "#ece9df";
+        ctx.fillRect(px + 20, 56, panelW - 40, s - 112);
+        // Emerald-green horizontal middle band
+        ctx.fillStyle = "#1e7a56";
+        ctx.fillRect(px + 26, 78, panelW - 52, s - 156);
+        // Cobalt blue heart lozenge
+        ctx.fillStyle = "#1646a0";
+        ctx.fillRect(px + 42, 92, panelW - 84, s - 184);
+        // Radiant lotus scroll rosettes in white/gold/red
+        const cx = px + panelW * 0.5;
+        const cy = s * 0.5;
+        ctx.strokeStyle = "#f4f2ec";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          ctx.fillStyle = k % 2 === 0 ? "#c62822" : "#e8bd4a";
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(ang) * 28, cy + Math.sin(ang) * 28, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#f8f4e8";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        // Red vertical beam cap divider with gold dot trim
+        ctx.fillStyle = "#9c1e1a";
+        ctx.fillRect(px, 38, 16, s - 76);
+        ctx.fillStyle = "#efd062";
+        ctx.fillRect(px + 4, 48, 8, s - 96);
+      }
+    },
+    3,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(polychromeArchTex);
+  const polychromeArchitrave = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: polychromeArchTex,
+      color: 0xffffff,
+      roughness: 0.68,
+      metalness: 0.08,
+    }),
+  );
+  polychromeArchitrave.envMapIntensity = 0.45;
+
+  // Vibrant cobalt-blue lacquer for #04 观音殿 front gable trefoil pendant (`宝蓝悬鱼`)
+  const guanyinCobaltBlue = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1652c4,
+      roughness: 0.34,
+      metalness: 0.14,
+    }),
+  );
+  guanyinCobaltBlue.envMapIntensity = 0.6;
+
+  // Concentric golden Thousand-Buddha caisson dome texture (`金色同心圆藻井穹顶`) for #04 interior
+  const guanyinGoldDomeTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      const cx = s * 0.5;
+      const cy = s * 0.5;
+      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, s * 0.5);
+      grad.addColorStop(0.0, "#fff4b0");
+      grad.addColorStop(0.28, "#f5cf52");
+      grad.addColorStop(0.75, "#d8a020");
+      grad.addColorStop(1.0, "#9e6b0c");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, s, s);
+      // Concentric rings of tiny arched golden Buddha/lotus niches
+      const rings = [0.14, 0.24, 0.34, 0.43, 0.49];
+      rings.forEach((rn, rIdx) => {
+        const rad = s * rn;
+        ctx.strokeStyle = "#8a5a0c";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        const cnt = 12 + rIdx * 8;
+        for (let i = 0; i < cnt; i++) {
+          const ang = (i / cnt) * Math.PI * 2;
+          const px = cx + Math.cos(ang) * rad;
+          const py = cy + Math.sin(ang) * rad;
+          ctx.fillStyle = i % 2 === 0 ? "#fff3b8" : "#e8b638";
+          ctx.beginPath();
+          ctx.arc(px, py, 7 - rIdx * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    },
+    1,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(guanyinGoldDomeTex);
+  const guanyinGoldDome = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: guanyinGoldDomeTex,
+      color: 0xffffff,
+      emissive: new THREE.Color(0x8a5e10),
+      emissiveIntensity: 0.48,
+      roughness: 0.28,
+      metalness: 0.56,
+    }),
+  );
+
+  // Serene blue-sky cumulus cloud mural (`蓝天白云飞天壁画穹顶`) for #04 interior flanking vaults
+  const guanyinSkyMuralTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      const grad = ctx.createRadialGradient(s * 0.5, s * 0.5, 20, s * 0.5, s * 0.5, s * 0.65);
+      grad.addColorStop(0.0, "#75c6f2");
+      grad.addColorStop(0.55, "#2f94d6");
+      grad.addColorStop(1.0, "#1d6ea8");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, s, s);
+      // Soft luminous white cloud banks
+      const clouds: Array<[number, number, number, number]> = [
+        [120, 140, 110, 44], [210, 120, 95, 38], [360, 170, 125, 48],
+        [150, 340, 130, 50], [320, 360, 115, 42], [255, 250, 88, 30],
+        [430, 290, 90, 38], [80, 250, 80, 34],
+      ];
+      for (const [cx, cy, rx, ry] of clouds) {
+        const cg = ctx.createRadialGradient(cx, cy - 6, 8, cx, cy, rx);
+        cg.addColorStop(0.0, "rgba(255,255,255,0.92)");
+        cg.addColorStop(0.55, "rgba(232,245,255,0.58)");
+        cg.addColorStop(1.0, "rgba(200,232,255,0.0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle golden ribbon/apsara floral accents drifting in the clouds
+      ctx.strokeStyle = "rgba(248, 212, 112, 0.7)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(110, 210);
+      ctx.quadraticCurveTo(185, 165, 245, 225);
+      ctx.moveTo(295, 305);
+      ctx.quadraticCurveTo(360, 250, 425, 315);
+      ctx.stroke();
+    },
+    1,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(guanyinSkyMuralTex);
+  const guanyinSkyMural = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: guanyinSkyMuralTex,
+      color: 0xffffff,
+      emissive: new THREE.Color(0x1f5b8a),
+      emissiveIntensity: 0.42,
+      roughness: 0.52,
+      metalness: 0.04,
+    }),
+  );
+
+  // Glossy warm cream-beige limestone floor (`米黄光面石砖`) matching #04 interior photo
+  const guanyinCreamFloorTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#dfd2b8";
+      ctx.fillRect(0, 0, s, s);
+      const step = 128;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const jitter = Math.sin(r * 13 + c * 29) * 7;
+          ctx.fillStyle = `rgb(${222 + jitter},${208 + jitter},${182 + jitter * 0.8})`;
+          ctx.fillRect(c * step + 2, r * step + 2, step - 4, step - 4);
+        }
+      }
+      ctx.strokeStyle = "rgba(150,132,102,0.36)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * step, 0);
+        ctx.lineTo(i * step, s);
+        ctx.moveTo(0, i * step);
+        ctx.lineTo(s, i * step);
+        ctx.stroke();
+      }
+    },
+    7,
+    5,
+    maxAnisotropy,
+  );
+  trackTex(guanyinCreamFloorTex);
+  const guanyinCreamFloor = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: guanyinCreamFloorTex,
+      color: 0xffffff,
+      roughness: 0.24,
+      metalness: 0.12,
+    }),
+  );
+  guanyinCreamFloor.envMapIntensity = 0.72;
+
+  // Bright golden-yellow pleated altar drape (`明黄绣幔`) matching #04 interior photo
+  const guanyinYellowDrapeTex = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = "#ebc628";
+      ctx.fillRect(0, 0, s, s);
+      for (let x = 0; x < s; x += 14) {
+        const g = ctx.createLinearGradient(x, 0, x + 14, 0);
+        g.addColorStop(0, "rgba(148,108,8,0.34)");
+        g.addColorStop(0.5, "rgba(255,244,142,0.32)");
+        g.addColorStop(1, "rgba(148,108,8,0.34)");
+        ctx.fillStyle = g;
+        ctx.fillRect(x, 0, 14, s);
+      }
+      ctx.fillStyle = "#d99d12";
+      ctx.fillRect(0, 0, s, 20);
+      ctx.fillRect(0, s - 16, s, 16);
+      // Central embroidered lotus emblem box
+      ctx.fillStyle = "#fff8e8";
+      ctx.fillRect(s * 0.42, 42, s * 0.16, s * 0.56);
+      ctx.strokeStyle = "#b8241d";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(s * 0.42, 42, s * 0.16, s * 0.56);
+    },
+    1,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(guanyinYellowDrapeTex);
+  const guanyinYellowDrape = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: guanyinYellowDrapeTex,
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.08,
+    }),
+  );
+
+  // Dark blue-grey Huizhou/Jiangnan openwork diamond-lattice clerestory panel (`朱红框蓝灰花格重檐窗`) for #05 地藏殿
+  const dizangLatticeTex = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = "#2b3042";
+      ctx.fillRect(0, 0, s, s);
+      // Traditional crisp pale slate-blue interlocking geometric lattice grid
+      ctx.strokeStyle = "#6c7696";
+      ctx.lineWidth = 4;
+      const step = 32;
+      for (let x = 0; x <= s; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= s; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+      // Alternating inner diamond highlights
+      ctx.strokeStyle = "#919bb8";
+      ctx.lineWidth = 2.5;
+      for (let r = 0; r < s / step; r++) {
+        for (let c = 0; c < s / step; c++) {
+          const cx = c * step + step * 0.5;
+          const cy = r * step + step * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 10);
+          ctx.lineTo(cx + 10, cy);
+          ctx.lineTo(cx, cy + 10);
+          ctx.lineTo(cx - 10, cy);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      // Vermilion vertical mullion frame dividers
+      ctx.strokeStyle = "#a6221c";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, s - 10, s - 10);
+    },
+    4,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(dizangLatticeTex);
+  const dizangClerestoryLattice = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: dizangLatticeTex,
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.1,
+    }),
+  );
+
+  // Upper clerestory black-lacquer gold-calligraphy plaque (`殿 藏 地`) matching #05 地藏殿 photo
+  const dizangUpperPlaqueTex = makeCanvasTexture(
+    1024,
+    (ctx, s) => {
+      // CanvasTexture uses 1024x1024 square — draw plaque band centered vertically across canvas
+      const w = s;
+      const h = Math.floor(s * 0.36);
+      const y0 = Math.floor((s - h) * 0.5);
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = "#9c7c38";
+      ctx.lineWidth = 14;
+      ctx.strokeRect(20, y0 + 14, w - 40, h - 28);
+      ctx.fillStyle = "#e8c456";
+      ctx.font = `700 186px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const chars = ["殿", "藏", "地"];
+      chars.forEach((glyph, idx) => {
+        ctx.fillText(glyph, 240 + idx * 272, s * 0.52);
+      });
+    },
+    1,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(dizangUpperPlaqueTex);
+  const dizangUpperBlackPlaque = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: dizangUpperPlaqueTex,
+      color: 0xffffff,
+      roughness: 0.35,
+      metalness: 0.22,
+      emissive: new THREE.Color(0x1f1808),
+      emissiveIntensity: 0.12,
+    }),
+  );
+
+  // Deep crimson gold-embroidered hanging ceremonial valance (`万德庄严`) matching #05 interior photo
+  const dizangValanceTex = makeCanvasTexture(
+    1024,
+    (ctx, s) => {
+      const h = Math.floor(s * 0.28);
+      const y0 = Math.floor((s - h) * 0.5);
+      ctx.fillStyle = "#5c1412";
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = "#7a1b17";
+      ctx.fillRect(0, y0, s, h);
+      ctx.strokeStyle = "#d9ad3c";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(18, y0 + 18, s - 36, h - 36);
+      // Lower gold fringe stripe
+      ctx.fillStyle = "#e0b649";
+      ctx.fillRect(0, y0 + h - 22, s, 16);
+      // Right-to-left embroidered gold calligraphy: 嚴 莊 德 萬
+      ctx.fillStyle = "#f2c852";
+      ctx.font = `700 128px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const chars = ["嚴", "莊", "德", "萬"];
+      chars.forEach((glyph, idx) => {
+        ctx.fillText(glyph, 176 + idx * 224, s * 0.49);
+      });
+    },
+    1,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(dizangValanceTex);
+  const dizangValanceBanner = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: dizangValanceTex,
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.14,
+    }),
+  );
+
   const bronzeBell = v74Pool.bronzeBell;
   const lacquerDrum = v74Pool.lacquerDrum;
   const carvedDoor = cinnabarWood;
@@ -707,10 +1536,29 @@ export function createV92MaterialLibrary(
     plasterWall,
     plasterWarm,
     wallImperialRed,
+    wallImperialYellow,
     wallOchreHall,
+    wallGreyBrick,
+    darkCharcoalStone,
     wallQuietStucco,
     wallInteriorWarm,
     windowBacking,
+    darkRecess,
+    goldenNicheColumn,
+    cofferedWoodCeiling,
+    maroonPolishedFloor,
+    saffronAltarDrape,
+    paleStoneFloor,
+    redLacquerLion,
+    polychromeArchitrave,
+    guanyinCobaltBlue,
+    guanyinGoldDome,
+    guanyinSkyMural,
+    guanyinCreamFloor,
+    guanyinYellowDrape,
+    dizangClerestoryLattice,
+    dizangUpperBlackPlaque,
+    dizangValanceBanner,
     cinnabarWood,
     darkTimber,
     jinzhuanFloor,
@@ -744,6 +1592,30 @@ export function createV92MaterialLibrary(
   );
   goldRoofTile.envMapIntensity = 0.62;
 
+  // Radiant imperial yellow glazed roof tile matching reference #03 大雄宝殿
+  const goldRoofImperial = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: goldRoofImperialTex,
+      color: 0xf4cf58,
+      roughness: 0.38,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+    }),
+  );
+  goldRoofImperial.envMapIntensity = 0.68;
+
+  // Traditional emerald-jade glazed tile (`翠绿琉璃瓦`, used on Sutra Library #19 & Lotus Pavilion #23)
+  const greenRoofTile = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: greenRoofTex,
+      color: 0xbfe0d2,
+      roughness: 0.44,
+      metalness: 0.14,
+      side: THREE.DoubleSide,
+    }),
+  );
+  greenRoofTile.envMapIntensity = 0.58;
+
   // Traditional matte slate-grey cylindrical roof tile
   const greyRoofTile = trackMat(
     new THREE.MeshStandardMaterial({
@@ -755,6 +1627,83 @@ export function createV92MaterialLibrary(
     }),
   );
   greyRoofTile.envMapIntensity = 0.5;
+
+  // Opaque Xuanzi polychrome eave architrave frieze (`旋子彩绘额枋`)
+  const xuanziFrieze = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: xuanziFriezeTex,
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.06,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.FrontSide,
+    }),
+  );
+  xuanziFrieze.envMapIntensity = 0.42;
+
+  // Cached vertical couplet board materials (`抱柱楹联`) — royal-blue lacquer & gold for #01 山门殿 matching reference photo!
+  const coupletCache = new Map<string, THREE.MeshStandardMaterial>();
+  const buildCoupletMat = (text: string, matName: string, royalBlue: boolean): THREE.MeshStandardMaterial => {
+    const cw = 128;
+    const ch = 640;
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = royalBlue ? "#13357a" : "#1a1310";
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = royalBlue ? "#e0b649" : "#cfa041";
+      ctx.lineWidth = royalBlue ? 8 : 6;
+      ctx.strokeRect(8, 8, cw - 16, ch - 16);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(16, 16, cw - 32, ch - 32);
+      const chars = Array.from(text);
+      const topPad = 42;
+      const botPad = 42;
+      const stepY = (ch - topPad - botPad) / Math.max(1, chars.length);
+      const fontSize = Math.min(54, Math.max(28, Math.floor(stepY * 0.82)));
+      ctx.fillStyle = royalBlue ? "#f2cc62" : "#e6bf5e";
+      ctx.font = `700 ${fontSize}px "Noto Serif SC","Songti SC","SimSun",serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      chars.forEach((chStr, idx) => {
+        ctx.fillText(chStr, cw * 0.5, topPad + (idx + 0.5) * stepY);
+      });
+    }
+    const tex = trackTex(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, maxAnisotropy);
+    tex.needsUpdate = true;
+    const mat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: royalBlue ? 0.36 : 0.42,
+        metalness: royalBlue ? 0.2 : 0.16,
+      }),
+    );
+    mat.name = matName;
+    return mat;
+  };
+  const getCoupletMaterial = (text: string): THREE.MeshStandardMaterial => {
+    const existing = coupletCache.get(text);
+    if (existing) return existing;
+    const isGate01 = text === "净地何须扫" || text === "空门不用关";
+    const mat = buildCoupletMat(text, `COUPLET:${text}`, isGate01);
+    coupletCache.set(text, mat);
+    return mat;
+  };
+  const gateBlueCoupletCache = new Map<string, THREE.MeshStandardMaterial>();
+  const getGateBlueCoupletMaterial = (text: string): THREE.MeshStandardMaterial => {
+    const existing = gateBlueCoupletCache.get(text);
+    if (existing) return existing;
+    const mat = buildCoupletMat(text, `GATE_COUPLET:${text}`, true);
+    gateBlueCoupletCache.set(text, mat);
+    return mat;
+  };
 
   const gildedBronze = trackMat(
     new THREE.MeshStandardMaterial({
@@ -845,14 +1794,37 @@ export function createV92MaterialLibrary(
     plasterWall,
     plasterWarm,
     wallImperialRed,
+    wallImperialYellow,
+    wallGreyBrick,
+    darkCharcoalStone,
     wallOchreHall,
     wallQuietStucco,
     wallInteriorWarm,
     windowBacking,
+    darkRecess,
+    goldenNicheColumn,
+    cofferedWoodCeiling,
+    maroonPolishedFloor,
+    saffronAltarDrape,
+    crystalChandelierGlow,
+    paleStoneFloor,
+    redLacquerLion,
+    polychromeArchitrave,
+    guanyinCobaltBlue,
+    guanyinGoldDome,
+    guanyinSkyMural,
+    guanyinCreamFloor,
+    guanyinYellowDrape,
+    dizangClerestoryLattice,
+    dizangUpperBlackPlaque,
+    dizangValanceBanner,
     cinnabarWood,
     darkTimber,
     goldRoofTile,
+    goldRoofImperial,
+    greenRoofTile,
     greyRoofTile,
+    xuanziFrieze,
     gildedBronze,
     stoneRailing,
     waterSurface,
@@ -876,7 +1848,303 @@ export function createV92MaterialLibrary(
     lotusLeaf,
     statues: v74Pool.statues,
     v74Pool,
-    getPlaqueMaterial: (title: string) => v74Pool.getPlaqueMaterial(title),
+    getPlaqueMaterial: (title: string) => {
+      if (title === "大雄宝殿") {
+        const key = "PLAQUE:大雄宝殿";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#110f0d";
+          ctx.fillRect(0, 0, cw, ch);
+          // Rich obsidian-lacquer double gold framing lines matching photo
+          ctx.strokeStyle = "#e3b843";
+          ctx.lineWidth = 10;
+          ctx.strokeRect(10, 10, cw - 20, ch - 20);
+          ctx.lineWidth = 3;
+          ctx.strokeRect(24, 24, cw - 48, ch - 48);
+          // Traditional right-to-left inscription: 殿 寶 雄 大
+          const chars = ["殿", "寶", "雄", "大"];
+          ctx.fillStyle = "#f2c84b";
+          ctx.shadowColor = "rgba(0,0,0,0.6)";
+          ctx.shadowBlur = 4;
+          ctx.font = `700 184px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const startX = 162;
+          const stepX = 236;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+          // Subtle vertical gold seal & signature mark along left edge
+          ctx.fillStyle = "#d9ad3b";
+          ctx.fillRect(46, 112, 22, 22);
+          ctx.fillRect(46, 146, 22, 22);
+          ctx.font = `600 22px "Noto Serif SC","Songti SC",serif`;
+          ctx.fillText("雲", 57, 198);
+          ctx.fillText("境", 57, 224);
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.28,
+            metalness: 0.22,
+            emissive: new THREE.Color(0x221704),
+            emissiveIntensity: 0.16,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      if (title === "山门殿" || title === "方便" || title === "般若") {
+        const key = `PLAQUE:${title}`;
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const isMain = title === "山门殿";
+        const cw = isMain ? 1024 : 512;
+        const ch = isMain ? 384 : 200;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Deep ebony-lacquer center enclosed in wide ornate carved gold floral scroll frame matching reference photo
+          ctx.fillStyle = "#17110b";
+          ctx.fillRect(0, 0, cw, ch);
+          const pad = isMain ? 38 : 22;
+          ctx.fillStyle = "#d9a932";
+          ctx.fillRect(0, 0, cw, pad);
+          ctx.fillRect(0, ch - pad, cw, pad);
+          ctx.fillRect(0, 0, pad, ch);
+          ctx.fillRect(cw - pad, 0, pad, ch);
+          // Carved relief scroll notches inside the gold border
+          ctx.fillStyle = "#7a5310";
+          const step = isMain ? 34 : 20;
+          for (let sx = pad * 0.4; sx < cw - pad * 0.4; sx += step) {
+            ctx.beginPath();
+            ctx.arc(sx, pad * 0.5, isMain ? 5 : 3, 0, Math.PI * 2);
+            ctx.arc(sx, ch - pad * 0.5, isMain ? 5 : 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let sy = pad * 0.4; sy < ch - pad * 0.4; sy += step) {
+            ctx.beginPath();
+            ctx.arc(pad * 0.5, sy, isMain ? 5 : 3, 0, Math.PI * 2);
+            ctx.arc(cw - pad * 0.5, sy, isMain ? 5 : 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = "#f2cf62";
+          ctx.lineWidth = isMain ? 5 : 3;
+          ctx.strokeRect(pad + 6, pad + 6, cw - (pad + 6) * 2, ch - (pad + 6) * 2);
+
+          // Traditional right-to-left gold calligraphy matching photo: 殿 門 山 / 便 方 / 若 般
+          const chars = isMain ? ["殿", "門", "山"] : title === "方便" ? ["便", "方"] : ["若", "般"];
+          ctx.fillStyle = "#f2c84d";
+          ctx.shadowColor = "rgba(0,0,0,0.65)";
+          ctx.shadowBlur = 4;
+          ctx.font = `700 ${isMain ? 196 : 112}px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const spanX = cw - pad * 2 - (isMain ? 160 : 90);
+          const startX = (cw - spanX) * 0.5 + (isMain ? 48 : 26);
+          const stepX = chars.length > 1 ? (spanX - (isMain ? 60 : 30)) / (chars.length - 1) : 0;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+          // Small left-edge vertical gold signature & seal matching photo
+          ctx.fillStyle = "#dfb23d";
+          ctx.font = `600 ${isMain ? 24 : 14}px "Noto Serif SC","Songti SC",serif`;
+          ctx.fillText("雲", pad + (isMain ? 28 : 16), ch * 0.42);
+          ctx.fillText("境", pad + (isMain ? 28 : 16), ch * 0.56);
+          ctx.fillRect(pad + (isMain ? 19 : 11), ch * 0.65, isMain ? 18 : 10, isMain ? 18 : 10);
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.3,
+            metalness: 0.28,
+            emissive: new THREE.Color(0x241806),
+            emissiveIntensity: 0.16,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      if (title === "天王殿") {
+        const key = "PLAQUE:天王殿";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 300;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Aged matte ebony-black lacquer plaque matching reference photo
+          ctx.fillStyle = "#161513";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = "#5c4d2e";
+          ctx.lineWidth = 8;
+          ctx.strokeRect(10, 10, cw - 20, ch - 20);
+          // Traditional right-to-left antique gold calligraphy: 殿 王 天
+          const chars = ["殿", "王", "天"];
+          ctx.fillStyle = "#c9ab63";
+          ctx.shadowColor = "rgba(0,0,0,0.65)";
+          ctx.shadowBlur = 4;
+          ctx.font = `700 170px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const startX = 220;
+          const stepX = 292;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.42,
+            metalness: 0.16,
+            emissive: new THREE.Color(0x161208),
+            emissiveIntensity: 0.1,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      if (title === "观音殿") {
+        const key = "PLAQUE:观音殿";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Deep vermilion-red lacquer plaque framed in ornate gold border matching #04 exterior photo
+          ctx.fillStyle = "#9c1b16";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = "#e6bc45";
+          ctx.lineWidth = 18;
+          ctx.strokeRect(10, 10, cw - 20, ch - 20);
+          ctx.strokeStyle = "#f7d96c";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(28, 28, cw - 56, ch - 56);
+          // Traditional right-to-left gold calligraphy: 殿 音 觀
+          const chars = ["殿", "音", "觀"];
+          ctx.fillStyle = "#f4cb4c";
+          ctx.shadowColor = "rgba(0,0,0,0.52)";
+          ctx.shadowBlur = 5;
+          ctx.font = `700 184px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const startX = 224;
+          const stepX = 288;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.3,
+            metalness: 0.24,
+            emissive: new THREE.Color(0x2e0b05),
+            emissiveIntensity: 0.14,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      if (title === "地藏殿") {
+        const key = "PLAQUE:地藏殿";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Pale carved marble-white relief plaque with gilded RTL calligraphy matching #05 地藏殿 photo
+          ctx.fillStyle = "#e5e3da";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = "#8a8e8a";
+          ctx.lineWidth = 22;
+          ctx.strokeRect(11, 11, cw - 22, ch - 22);
+          ctx.strokeStyle = "#c9b372";
+          ctx.lineWidth = 5;
+          ctx.strokeRect(32, 32, cw - 64, ch - 64);
+          // Subtle carved corner bosses
+          ctx.fillStyle = "#a5a7a0";
+          for (const [bx, by] of [[32, 32], [cw - 32, 32], [32, ch - 32], [cw - 32, ch - 32]]) {
+            ctx.beginPath();
+            ctx.arc(bx, by, 14, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Traditional right-to-left gilded calligraphy: 殿 藏 地
+          const chars = ["殿", "藏", "地"];
+          ctx.fillStyle = "#c49c2f";
+          ctx.shadowColor = "rgba(60,48,18,0.35)";
+          ctx.shadowBlur = 4;
+          ctx.font = `700 184px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const startX = 224;
+          const stepX = 288;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.42,
+            metalness: 0.16,
+            emissive: new THREE.Color(0x1f190a),
+            emissiveIntensity: 0.08,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      return v74Pool.getPlaqueMaterial(title);
+    },
+    getCoupletMaterial,
+    getGateBlueCoupletMaterial,
     textures,
     dispose: () => {
       textures.forEach((t) => t.dispose());

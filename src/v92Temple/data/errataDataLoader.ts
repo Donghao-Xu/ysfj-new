@@ -7,6 +7,7 @@ import {
   applyV93RoadOverrides,
   V93_BOUNDARY_VERTICES,
   V93_MASTERPLAN_VERSION,
+  V93_PAGODA_SLOPE_NORTH_Z,
   V93_POND01_CENTER_X,
   V93_POND01_CENTER_Z,
   V93_SUMMIT_CENTER_X,
@@ -15,6 +16,9 @@ import {
   V93_SUMMIT_ELEVATION_Y,
   V93_SUMMIT_SOUTH_EDGE_Z,
   V93_SUMMIT_WIDTH_M,
+  V93_TERRACE_SLOPE_NORTH_Z,
+  V93_TERRACE_SLOPE_SOUTH_Z,
+  V93_UPPER_TERRACE_NORTH_Z,
   V93_VR17E_EAST_EDGE_X,
   getSmoothedVr21Points,
 } from "./v93ExpandedMasterplan";
@@ -210,16 +214,16 @@ export function createV92TerrainHeightFn(
     let y = evaluateFrozenTerrainReferenceY(x, z, segments);
 
     // T06: Smooth transition band east of VR17E between north terrace and east valley
-    if (z >= -92 && z <= -42 && x >= t06X0 && x <= t06X1) {
+    if (z >= V93_UPPER_TERRACE_NORTH_Z && z <= V93_TERRACE_SLOPE_SOUTH_Z && x >= t06X0 && x <= t06X1) {
       const westY = evaluateFrozenTerrainReferenceY(t06X0 - 0.05, z, segments);
       const t = (x - t06X0) / 1.5;
       const s = t * t * (3 - 2 * t);
       y = westY * (1 - s);
     }
 
-    // Sculpt dramatic soaring cloud peak massif north of Z=-145 rising up to Y=58m at (0, -238)
+    // Sculpt dramatic soaring cloud peak massif north of V93_PAGODA_SLOPE_NORTH_Z rising up to Y=58m
     // while keeping surrounding flanks dramatically lower so clouds wrap the peak below eye level!
-    if (z < -145) {
+    if (z < V93_PAGODA_SLOPE_NORTH_Z) {
       const baseNorthY = y;
       // Sculpted peak Gaussian massif centered at (V93_SUMMIT_CENTER_X, V93_SUMMIT_CENTER_Z)
       // Slightly broadened summit cap ensures seamless ground contact up to Z=-224.0 (Y=58.0)!
@@ -254,7 +258,7 @@ export function createV92TerrainHeightFn(
       }
       const bestDist = Math.sqrt(bestDistSq);
 
-      const ridgeBlend = Math.min(1, (-145 - z) / 22);
+      const ridgeBlend = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 22);
       const trailShoulder = Math.exp(-(bestDist * bestDist) / (28 * 28)) * ridgeBlend;
       const shoulderTarget = bestSegY - 0.28;
 
@@ -267,8 +271,8 @@ export function createV92TerrainHeightFn(
         naturalPeak += und * Math.min(1, (rPeak - 20) / 30) * Math.min(1, (bestDist - 12) / 10);
       }
 
-      // Fade north of Z=-145 smoothly so exact Z=-145 stays glued at 5.686m
-      const northFade = Math.min(1, (-145 - z) / 12);
+      // Fade north of V93_PAGODA_SLOPE_NORTH_Z smoothly so inflection stays glued at 5.686m
+      const northFade = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 12);
       y = baseNorthY * (1 - northFade) + naturalPeak * northFade;
       // Cap outer valley flanks gracefully so cloud sea @ Y=34..45m frames distant ridges dramatically
       if (rPeak > 68 && y > 34) {
@@ -276,7 +280,7 @@ export function createV92TerrainHeightFn(
       }
 
       // Carve a smooth natural mountain bed flush underneath the FULL winding VR21 switchback trail
-      // INCLUDING cleanly meeting the PLAT01 south threshold at Z=-224.0, Y=58.0!
+      // INCLUDING cleanly meeting the PLAT01 south threshold at Y=58.0!
       const strictlyInsideSummit =
         z < V93_SUMMIT_SOUTH_EDGE_Z - 1.2 &&
         Math.abs(x - V93_SUMMIT_CENTER_X) <= V93_SUMMIT_WIDTH_M * 0.5 + 0.5;
@@ -288,7 +292,7 @@ export function createV92TerrainHeightFn(
         if (bestDist < 13.0) {
           const rawT = Math.max(0, Math.min(1, (bestDist - 2.5) / (13.0 - 2.5)));
           const smoothW = 1 - rawT * rawT * (3 - 2 * rawT);
-          const entryFade = Math.min(1, (-145 - z) / 2.2);
+          const entryFade = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 2.2);
           const w = smoothW * entryFade;
           const targetBedY = bestSegY - 0.14;
           y = y * (1 - w) + targetBedY * w;
@@ -306,9 +310,9 @@ export function createV92TerrainHeightFn(
       }
     }
 
-    // Subtle VR15N south edge terrain skirt support (T03 / AP04: 0.1705m lift at Z=-100.25)
-    if (x >= -13.5 && x <= 13.5 && z >= -100.25 && z <= -99.0) {
-      const distSouth = z - -100.25;
+    // Subtle VR15N south edge terrain skirt support (T03 / AP04: 0.1705m lift north of #24)
+    if (x >= -13.5 && x <= 13.5 && z >= -146.25 && z <= -145.0) {
+      const distSouth = z - -146.25;
       const t = Math.max(0, Math.min(1, distSouth / 1.25));
       const supportY = 3.082 * (1 - t) + y * t;
       if (supportY > y) y = supportY;
@@ -336,7 +340,15 @@ export function createV92TerrainHeightFn(
  */
 export function loadV92ConstructionBundle(): V92ConstructionBundle {
   const frozen = loadFrozenBundleIsomorphic();
-  const segments = frozen.masterBoundary.terrainModel.segments;
+  const splitEastX = V93_VR17E_EAST_EDGE_X;
+  const segments: V92TerrainSegment[] = [
+    { name: "南门至三殿平坪（Z >= -42）", xRange: [-380, 380], zMin: V93_TERRACE_SLOPE_SOUTH_Z, zMax: 280, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
+    { name: "东北莲池静修谷地（X >= VR17E）", xRange: [splitEastX, 380], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
+    { name: "北上院台地南坡阶过渡带", xRange: [-380, splitEastX], zMin: V93_TERRACE_SLOPE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 20.0, yAtZMax: 0, yAtZMin: 2.4 },
+    { name: "北上院法堂藏经平台（扩展84m深）", xRange: [-380, splitEastX], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_NORTH_Z, slopeZPct: 0, yAtZMax: 2.4, yAtZMin: 2.4 },
+    { name: "后山塔林缓坡林带（6.20%基准坡率）", xRange: [-380, 380], zMin: V93_PAGODA_SLOPE_NORTH_Z, zMax: V93_UPPER_TERRACE_NORTH_Z, slopeZPct: 6.2, yAtZMax: 2.4, yAtZMin: 5.686 },
+    { name: "高海拔陡坡云径山体", xRange: [-380, 380], zMin: -390, zMax: V93_PAGODA_SLOPE_NORTH_Z, slopeZPct: 12.266667, yAtZMax: 5.686, yAtZMin: 24.7 },
+  ];
   const basePlat = frozen.masterBoundary.terrainModel.cloudSummitPlatformOverride;
   const plat01Override = {
     platformId: basePlat.platformId,

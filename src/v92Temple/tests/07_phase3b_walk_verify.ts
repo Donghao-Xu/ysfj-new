@@ -73,14 +73,37 @@ function createHeadlessMaterials(): V92MaterialLibrary {
     plasterWall: mat,
     plasterWarm: mat,
     wallImperialRed: namedMat("wallImperialRed", 0x953729),
+    wallImperialYellow: namedMat("wallImperialYellow", 0xddb838),
     wallOchreHall: namedMat("wallOchreHall", 0xb99a6d),
+    wallGreyBrick: namedMat("wallGreyBrick", 0x80837d),
+    darkCharcoalStone: namedMat("darkCharcoalStone", 0x3a3a37),
     wallQuietStucco: namedMat("wallQuietStucco", 0xb8b0a5),
     wallInteriorWarm: namedMat("wallInteriorWarm", 0xe6dfd1),
     windowBacking: winBack,
+    darkRecess: namedMat("darkRecess", 0x16110e),
+    goldenNicheColumn: namedMat("goldenNicheColumn", 0xc89a32),
+    cofferedWoodCeiling: namedMat("cofferedWoodCeiling", 0xa88351),
+    maroonPolishedFloor: namedMat("maroonPolishedFloor", 0x52322d),
+    saffronAltarDrape: namedMat("saffronAltarDrape", 0xe3a622),
+    crystalChandelierGlow: namedMat("crystalChandelierGlow", 0xfff1c9),
+    paleStoneFloor: namedMat("paleStoneFloor", 0xb5b7b5),
+    redLacquerLion: namedMat("redLacquerLion", 0xb81d22),
+    polychromeArchitrave: namedMat("polychromeArchitrave", 0x163d86),
+    guanyinCobaltBlue: namedMat("guanyinCobaltBlue", 0x1652c4),
+    guanyinGoldDome: namedMat("guanyinGoldDome", 0xe8b638),
+    guanyinSkyMural: namedMat("guanyinSkyMural", 0x2f94d6),
+    guanyinCreamFloor: namedMat("guanyinCreamFloor", 0xdfd2b8),
+    guanyinYellowDrape: namedMat("guanyinYellowDrape", 0xebc628),
+    dizangClerestoryLattice: namedMat("dizangClerestoryLattice", 0x2b3042),
+    dizangUpperBlackPlaque: namedMat("dizangUpperBlackPlaque", 0x141416),
+    dizangValanceBanner: namedMat("dizangValanceBanner", 0x7a1b17),
     cinnabarWood: mat,
     darkTimber: namedMat("darkTimber", 0x3b2a20),
     goldRoofTile: namedMat("goldRoofTile", 0xc89d3e),
+    goldRoofImperial: namedMat("goldRoofImperial", 0xf4cf58),
+    greenRoofTile: namedMat("greenRoofTile", 0x2c6e55),
     greyRoofTile: namedMat("greyRoofTile", 0x5c6066),
+    xuanziFrieze: namedMat("xuanziFrieze", 0x265d4f),
     gildedBronze: mat,
     stoneRailing: mat,
     waterSurface: mat,
@@ -105,6 +128,8 @@ function createHeadlessMaterials(): V92MaterialLibrary {
     statues: null,
     v74Pool: null,
     getPlaqueMaterial: (title: string) => namedMat(`PLAQUE:${title}`, 0x111111),
+    getCoupletMaterial: (text: string) => namedMat(`COUPLET:${text}`, 0x1a1310),
+    getGateBlueCoupletMaterial: (text: string) => namedMat(`GATE_COUPLET:${text}`, 0x13357a),
     textures: [],
     dispose: () => mat.dispose(),
   };
@@ -114,8 +139,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   const bundle = loadV92ConstructionBundle();
   const mats = createHeadlessMaterials();
 
-  const terrain = buildV92Terrain(bundle, mats);
   const roads = buildV92Roads(bundle, mats);
+  const terrain = buildV92Terrain(bundle, mats, roads.walkables);
   const buildings = buildV92Buildings(bundle, mats);
   const doorSystem = createV92DoorSystem(buildings.doorSpecs, mats);
   const interactions = createV92InteractionSystem(
@@ -207,24 +232,24 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     }
   };
 
-  checkWalkLine("South Gate -> #39 -> #01", 0, 194, 0, 112);
-  checkWalkLine("#01 north -> former #38 site -> #02 south", 0, 114, 0, 88, 0.25, 0.45);
-  checkWalkLine("#02 天王殿7级阶穿堂 -> 供桌前", 0, 88, 0, 79.2, 0.25, 0.45);
+  checkWalkLine("South Gate -> #39 -> #01", 0, 232, 0, 150);
+  checkWalkLine("#01 north -> former #38 site -> #02 south", 0, 152, 0, 110, 0.25, 0.45);
+  checkWalkLine("#02 天王殿7级阶穿堂 -> 供桌前", 0, 110, 0, 100.2, 0.25, 0.45);
   checkWalkLine("#03 扩建大殿南广场 -> 内凹丹墀阶 -> 殿内中轴主通道", 0, 12, 0, -23.0, 0.25, 0.45);
   checkWalkLine("#03 殿内北后绕佛走廊 (西->东)", -18, -34.9, 18, -34.9, 0.4, 0.2);
-  checkWalkLine("VR10-W -> VR10-E (#03 南侧东西道路保持畅通)", -40, -1.0, 40, -1.0, 0.4, 0.35);
-  checkWalkLine("VR12-W -> VR12-E (#03 北侧东西道路保持畅通)", -40, -41.5, 40, -41.5, 0.4, 0.35);
-  checkWalkLine("VR10/VR12 东侧道路保持畅通", 40.0, -4, 40.0, -37, 0.4, 0.35);
-  checkWalkLine("VR10/VR12 西侧道路保持畅通", -40.0, -4, -40.0, -37, 0.4, 0.35);
-  checkWalkLine("VR18-POND 观音殿北侧池苑步道畅通", 40.0, -35.5, 96.0, -35.5, 0.4, 0.35);
-  checkWalkLine("#24 后山门南北贯通(T04+T03)", 0, -91.6, 0, -102.5, 0.2, 0.35);
-  assert.ok(Math.abs(walk.sampleGround(0, -99.95).y - 3.082) < 0.01);
-  checkWalkLine("VR02-REST -> #32 内凹台阶与室内", 22, 164, 43, 164, 0.2, 0.35);
-  assert.ok(Math.abs(walk.sampleGround(40.45, 164).y - 0.15) < 0.01, "#32 recessed step must sit at exact Y=0.15m");
+  checkWalkLine("VR10-W -> VR10-E (#03 南侧东西道路保持畅通)", -55, -0.5, 55, -0.5, 0.4, 0.35);
+  checkWalkLine("VR12-W -> VR12-E (#03 北侧东西道路保持畅通)", -55, -43.5, 55, -43.5, 0.4, 0.35);
+  checkWalkLine("VR10/VR12 东侧道路保持畅通", 55.0, -4, 55.0, -39, 0.4, 0.35);
+  checkWalkLine("VR10/VR12 西侧道路保持畅通", -55.0, -4, -55.0, -39, 0.4, 0.35);
+  checkWalkLine("VR18-POND 观音殿北侧池苑步道畅通", 55.0, -36.5, 146.0, -36.5, 0.4, 0.35);
+  checkWalkLine("#24 后山门南北贯通(T04+T03)", 0, -137.6, 0, -148.5, 0.2, 0.35);
+  assert.ok(Math.abs(walk.sampleGround(0, -145.95).y - 3.082) < 0.01);
+  checkWalkLine("VR02-REST -> #32 内凹台阶与室内", 22, 202, 53, 202, 0.2, 0.35);
+  assert.ok(Math.abs(walk.sampleGround(50.45, 202).y - 0.15) < 0.01, "#32 recessed step must sit at exact Y=0.15m");
 
-  // 3. Discrete stair step-top precision on #02 south stair (7 risers of 1/7m; V9.3 stylobate +1.0m south)
-  const s1 = walk.sampleGround(0, 85.85).y; // bottom tread
-  const sTop = walk.sampleGround(0, 84.25).y; // top tread
+  // 3. Discrete stair step-top precision on #02 south stair (7 risers of 1/7m; V9.4 stylobate at Z=95+11=106)
+  const s1 = walk.sampleGround(0, 106.85).y; // bottom tread
+  const sTop = walk.sampleGround(0, 105.25).y; // top tread
   assert.ok(Math.abs(s1 - 1 / 7) < 0.02, `#02 bottom step expected ~0.143m, got ${s1.toFixed(3)}`);
   assert.ok(Math.abs(sTop - 1.0) < 0.02, `#02 top step expected ~1.000m, got ${sTop.toFixed(3)}`);
 
@@ -243,12 +268,12 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     screen02Col.maxY - screen02Col.minY >= 5.1,
     `#02 raised partition screen height must be >=5.1m, got ${(screen02Col.maxY - screen02Col.minY).toFixed(2)}m`,
   );
-  assert.equal(walk.isPositionBlocked(0, 110, 0, 0.42).blocked, false, "Former #38 spot at (0,110) must be passable");
-  assert.equal(walk.isPositionBlocked(0, 73.95, 1.0, 0.35).blocked, true, "Restored #02 carved screen between Maitreya & Skanda must block center");
-  assert.equal(walk.isPositionBlocked(3.8, 73.95, 1.0, 0.42).blocked, false, "#02 east aisle beside screen (x=+3.8) must remain passable");
-  assert.equal(walk.isPositionBlocked(-3.8, 73.95, 1.0, 0.42).blocked, false, "#02 west aisle beside screen (x=-3.8) must remain passable");
-  assert.equal(walk.isPositionBlocked(5.5, 73.95, 1.0, 0.42).blocked, false, "#02 outer east aisle (x=+5.5) must remain passable");
-  assert.equal(walk.isPositionBlocked(-5.5, 73.95, 1.0, 0.42).blocked, false, "#02 outer west aisle (x=-5.5) must remain passable");
+  assert.equal(walk.isPositionBlocked(0, 136, 0, 0.42).blocked, false, "Former #38 spot at (0,136) must be passable");
+  assert.equal(walk.isPositionBlocked(0, 94.95, 1.0, 0.35).blocked, true, "Restored #02 carved screen between Maitreya & Skanda must block center");
+  assert.equal(walk.isPositionBlocked(3.8, 94.95, 1.0, 0.42).blocked, false, "#02 east aisle beside screen (x=+3.8) must remain passable");
+  assert.equal(walk.isPositionBlocked(-3.8, 94.95, 1.0, 0.42).blocked, false, "#02 west aisle beside screen (x=-3.8) must remain passable");
+  assert.equal(walk.isPositionBlocked(5.5, 94.95, 1.0, 0.42).blocked, false, "#02 outer east aisle (x=+5.5) must remain passable");
+  assert.equal(walk.isPositionBlocked(-5.5, 94.95, 1.0, 0.42).blocked, false, "#02 outer west aisle (x=-5.5) must remain passable");
 
   // 5. Buddha statue, altar, grand offering table & pillar solid collision blocking (rebuilt #03 interior!)
   const blockedProbes: Array<[string, number, number, number]> = [
@@ -259,9 +284,9 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     ["#03 Rebuilt Grand Offering Table East Wing", 5.2, 1.8, -25.4],
     ["#03 Rebuilt Interior Golden Column (Row 2)", -11.2, 1.8, -21.8],
     ["#03 Rebuilt Interior Golden Column (Row 1)", 11.2, 1.8, -14.6],
-    ["#02 Maitreya Buddha", 0, 1.0, 75.4],
-    ["#04 Guanyin Statue", 63.5 + 3.6, 0.9, -14], // V9.3 shifted X=+63.5, rotY=-90 local -Z = world +X
-    ["#05 Dizang Statue", -63.5 - 3.6, 0.9, -14],
+    ["#02 Maitreya Buddha", 0, 1.0, 96.4],
+    ["#04 Guanyin Statue", 86.0 + 3.6, 0.9, -16], // V9.4 shifted X=+86.0, Z=-16, rotY=-90 local -Z = world +X
+    ["#05 Dizang Statue", -86.0 - 3.6, 0.9, -16],
     ["#03 Fortune Stick Stand", V93_FORTUNE_STAND_POS[0], V93_FORTUNE_STAND_POS[1], V93_FORTUNE_STAND_POS[2]],
   ];
   for (const [label, sx, sy, sz] of blockedProbes) {
@@ -336,7 +361,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.equal(vr21Rail, undefined, "VR21 must have ZERO artificial guardrail colliders!");
   assert.equal(roads.guardrailSegments, 2, `Only VR17E east embankment guardrail (2 segments) should remain, got ${roads.guardrailSegments}`);
   const vr17eRail = walk.isPositionBlocked(V93_VR17E_EAST_EDGE_X + 0.05, -67, 2.1, 0.35);
-  assert.equal(vr17eRail.blocked, true, "VR17E east embankment guardrail must remain intact at V9.3 X=92.75!");
+  assert.equal(vr17eRail.blocked, true, `VR17E east embankment guardrail must remain intact at V9.4 X=${V93_VR17E_EAST_EDGE_X}!`);
 
   const smoothedVr21 = getSmoothedVr21Points();
   const trailXs = smoothedVr21.map((p) => p.x);
@@ -407,15 +432,15 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.match(interactions.recordBow(st03.id), /至诚礼佛/);
   assert.match(interactions.strikeBell(), /晨钟鸣响/);
 
-  // 10. V9.3 expanded #03 proportions, grand stair & harmonized doors (re-proportioned height 24.2m, old frozen JSON untouched!)
+  // 10. V9.4 expanded #03 proportions, grand stair & harmonized doors (raised to 27.0m so 14.64m central Buddha clears beams!)
   const e03 = bundle.entities.find((e) => e.id === "#03")!;
   assert.equal(e03.bodySize.width, V93_MAIN_HALL_03_SPEC.bodyW);
   assert.equal(e03.bodySize.depth, V93_MAIN_HALL_03_SPEC.bodyD);
   assert.equal(e03.bodySize.height, V93_MAIN_HALL_03_SPEC.stH + V93_MAIN_HALL_03_SPEC.wallH + V93_MAIN_HALL_03_SPEC.roofH);
-  assert.equal(e03.bodySize.height, 24.2, `#03 re-proportioned total height must be 24.2m, got ${e03.bodySize.height}`);
-  assert.ok(e03.bodySize.height <= 26.0, `#03 total height must remain disciplined <= 26m, got ${e03.bodySize.height}`);
-  assert.equal(V93_MAIN_HALL_03_SPEC.wallH, 12.2, `#03 wall height must be 12.2m`);
-  assert.equal(V93_MAIN_HALL_03_SPEC.roofH, 10.2, `#03 roof height must be 10.2m`);
+  assert.equal(e03.bodySize.height, 27.0, `#03 re-proportioned total height must be 27.0m, got ${e03.bodySize.height}`);
+  assert.ok(e03.bodySize.height <= 28.0, `#03 total height must remain disciplined <= 28m, got ${e03.bodySize.height}`);
+  assert.equal(V93_MAIN_HALL_03_SPEC.wallH, 14.6, `#03 wall height must be 14.6m`);
+  assert.equal(V93_MAIN_HALL_03_SPEC.roofH, 10.6, `#03 roof height must be 10.6m`);
   assert.equal(V93_MAIN_HALL_03_SPEC.stairW, 18.4, `#03 grand entrance stair width must be 18.4m`);
   const door03 = doorSystem.doors.find((d) => d.spec.id === "DOOR_#03_SC")!;
   assert.ok(Math.abs(door03.spec.widthM - (V93_MAIN_HALL_03_SPEC.mainDoorW - 0.04)) < 0.01, `#03 main door width mismatch: ${door03.spec.widthM}`);
@@ -442,7 +467,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   const upgradedMinHeights: Array<[string, number]> = [
     ["#06", 12.5], ["#07", 12.5], ["#08", 11.8], ["#09", 11.8],
     ["#12", 10.8], ["#13", 10.8], ["#14", 11.4], ["#15", 11.4],
-    ["#16", 12.2], ["#17", 10.8], ["#18", 15.0], ["#19", 16.8],
+    ["#16", 12.2], ["#17", 10.8], ["#18", 19.0], ["#19", 21.5],
     ["#20", 11.0], ["#21", 10.4], ["#22", 9.6], ["#23", 8.8],
     ["#32", 5.2], ["#33", 5.2], ["#34", 5.2], ["#35", 8.4], ["#42", 6.0],
   ];
@@ -505,12 +530,12 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   // 10c. Western Courtyard dispersed C-class buildings & continuous walkable connectors
   const westBuildings = bundle.entities.filter((e) => e.anchor[0] < -100);
   assert.ok(westBuildings.length >= 4, `Expected >=4 dispersed buildings in Western Courtyard (x<-100), got ${westBuildings.length}`);
-  checkWalkLine("VR16W -> #16 五观堂 east stairs & threshold", -92.0, -20.0, -123.0, -20.0, 0.25, 0.35);
-  checkWalkLine("VR16W -> #17 云水僧寮 east stairs & threshold", -92.0, 14.0, -125.2, 14.0, 0.25, 0.35);
-  checkWalkLine("VR16W -> #33 西苑净房 east stairs & threshold", -92.0, 44.0, -128.6, 44.0, 0.25, 0.35);
-  checkWalkLine("West spine -> behind #16 -> #22 大寮 east stairs", -114.0, -4.2, -149.0, -4.2, 0.4, 0.35);
-  checkWalkLine("Behind #16 N-S -> #22 大寮 corner", -149.0, -4.2, -149.0, -20.0, 0.4, 0.35);
-  checkWalkLine("Corner -> #22 大寮 east stairs & threshold", -149.0, -20.0, -157.2, -20.0, 0.25, 0.35);
+  checkWalkLine("VR16W -> #16 五观堂 east stairs & threshold", -132.0, -24.0, -169.0, -24.0, 0.25, 0.35);
+  checkWalkLine("VR16W -> #17 云水僧寮 east stairs & threshold", -132.0, 28.0, -171.2, 28.0, 0.25, 0.35);
+  checkWalkLine("VR16W -> #33 西苑净房 east stairs & threshold", -132.0, 68.0, -174.6, 68.0, 0.25, 0.35);
+  checkWalkLine("West spine -> behind #16 -> #22 大寮 east stairs", -156.0, -6.2, -207.0, -6.2, 0.4, 0.35);
+  checkWalkLine("Behind #16 N-S -> #22 大寮 corner", -207.0, -6.2, -207.0, -24.0, 0.4, 0.35);
+  checkWalkLine("Corner -> #22 大寮 east stairs & threshold", -207.0, -24.0, -215.2, -24.0, 0.25, 0.35);
 
   const footprints = bundle.entities.map((e) => ({
     id: e.id,
@@ -541,9 +566,9 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   // 12. Layered perimeter walls & ZERO pass-through across orthogonal + diagonal edges
   const perimWallCols = terrain.colliders.filter((c) => c.id.startsWith("COL_PERIM_WALL_"));
   assert.ok(perimWallCols.length >= 120, `Expected >=120 continuous perimeter wall colliders, got ${perimWallCols.length}`);
-  assert.equal(walk.isPositionBlocked(0, 214, 0, 0.3).blocked, true, "South perimeter wall must block player");
-  assert.equal(walk.isPositionBlocked(121, 174, 0, 0.3).blocked, true, "Diagonal SE perimeter wall midpoint must block player");
-  assert.equal(walk.isPositionBlocked(-121, 174, 0, 0.3).blocked, true, "Diagonal SW perimeter wall midpoint must block player");
+  assert.equal(walk.isPositionBlocked(0, 254, 0, 0.3).blocked, true, "South perimeter wall must block player");
+  assert.equal(walk.isPositionBlocked(167, 212, 0, 0.3).blocked, true, "Diagonal SE perimeter wall midpoint must block player");
+  assert.equal(walk.isPositionBlocked(-163, 212, 0, 0.3).blocked, true, "Diagonal SW perimeter wall midpoint must block player");
 
   // 13. #03 bi-fold main door compact open footprint + live toggle close/open + wide sightline raycast
   assert.equal(door03.isOpen, true, "DOOR_#03_SC must be open by default");
@@ -599,31 +624,16 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     );
   }
 
-  // 13c. Plaque direct-front raycast clearance check across ALL key halls (zero floating darkTimber/roof fascia obstruction!)
+  // 13c. Plaque direct-front raycast clearance check across ALL plaques in scene (zero darkTimber/roof fascia obstruction!)
   const plaqueRc = new THREE.Raycaster();
-  const plaqueTargetNames = new Set([
-    "PLAQUE:云上梵境",
-    "PLAQUE:回头是岸",
-    "PLAQUE:山门殿",
-    "PLAQUE:天王殿",
-    "PLAQUE:大雄宝殿",
-    "PLAQUE:观音殿",
-    "PLAQUE:地藏殿",
-    "PLAQUE:法堂",
-    "PLAQUE:藏经阁",
-    "PLAQUE:莲池水榭",
-    "PLAQUE:静修禅堂",
-    "PLAQUE:东净房",
-    "PLAQUE:莲苑茶寮",
-    "PLAQUE:晨钟楼",
-    "PLAQUE:暮鼓楼",
-  ]);
   const plaqueCheckReport: Record<string, string> = {};
   const blockedPlaques: string[] = [];
+  let checkedPlaqueCount = 0;
   buildings.group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     const matName = (mesh.material as THREE.Material | undefined)?.name || "";
-    if (!mesh.isMesh || !plaqueTargetNames.has(matName)) return;
+    if (!mesh.isMesh || !matName.startsWith("PLAQUE:")) return;
+    checkedPlaqueCount += 1;
     const pos = new THREE.Vector3();
     mesh.getWorldPosition(pos);
     const q = new THREE.Quaternion();
@@ -648,11 +658,68 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     }
     plaqueCheckReport[matName.replace("PLAQUE:", "")] = worst;
   });
+  assert.ok(checkedPlaqueCount >= 40, `Expected >=40 plaque meshes scanned, got ${checkedPlaqueCount}`);
   assert.equal(blockedPlaques.length, 0, `Blocked plaques found: ${blockedPlaques.join(", ")}`);
 
-  // 13d. VR21 frame-by-frame continuous walking simulation from LANDMARKS.vr21 (0,-145.6) to PLAT01 summit!
+  // 13c2. Unified Han-Buddhist architectural realism elements: emerald roofs (#19/#23), Xuanzi polychrome friezes,
+  //       all 26 pillar couplet raycast clearance, and #01/#02 north-door dado clearance
+  let greenRoofMeshCount = 0;
+  let xuanziFriezeMeshCount = 0;
+  const coupletNames = new Set<string>();
+  const blockedCouplets: string[] = [];
+  buildings.group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const matName = (mesh.material as THREE.Material | undefined)?.name || "";
+    if (matName === "greenRoofTile") greenRoofMeshCount += 1;
+    if (matName === "xuanziFrieze") xuanziFriezeMeshCount += 1;
+    if (matName.startsWith("COUPLET:")) {
+      coupletNames.add(matName);
+      const pos = new THREE.Vector3();
+      mesh.getWorldPosition(pos);
+      const q = new THREE.Quaternion();
+      mesh.getWorldQuaternion(q);
+      const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
+      const box = new THREE.Box3().setFromObject(mesh);
+      for (const ty of [box.max.y - 0.12, pos.y, box.min.y + 0.12]) {
+        const target = new THREE.Vector3(pos.x, ty, pos.z);
+        const orig = target.clone().addScaledVector(normal, 3.0);
+        if (![orig.x, orig.y, orig.z, target.x, target.y, target.z].every(Number.isFinite)) continue;
+        plaqueRc.set(orig, target.clone().sub(orig).normalize());
+        const first = plaqueRc.intersectObject(buildings.group, true)[0];
+        if (!first) continue;
+        const hitMatName = ((first.object as THREE.Mesh).material as THREE.Material | undefined)?.name || "unknown";
+        if (hitMatName !== matName && first.distance < 2.94) {
+          blockedCouplets.push(`${matName}@y=${ty.toFixed(2)}:${hitMatName}(d=${first.distance.toFixed(2)})`);
+          break;
+        }
+      }
+    }
+  });
+  assert.ok(greenRoofMeshCount >= 1, `Expected batched emerald-jade glazed roof tile mesh (#19/#23) >= 1, got ${greenRoofMeshCount}`);
+  assert.ok(xuanziFriezeMeshCount >= 1, `Expected batched Xuanzi polychrome frieze mesh >= 1, got ${xuanziFriezeMeshCount}`);
+  assert.equal(coupletNames.size, 26, `Expected 26 unique vertical couplet boards across 13 halls, got ${coupletNames.size}`);
+  assert.equal(blockedCouplets.length, 0, `Blocked couplets found: ${blockedCouplets.join(", ")}`);
+
+  const northDoorBlockedByDado: string[] = [];
+  for (const ds of buildings.doorSpecs) {
+    if (!ds.id.startsWith("DOOR_#01_N") && !ds.id.startsWith("DOOR_#02_N")) continue;
+    const [dx, dy, dz] = ds.worldCenter;
+    const orig = new THREE.Vector3(dx, dy + 0.3, dz - 1.5);
+    plaqueRc.set(orig, new THREE.Vector3(0, 0, 1));
+    const first = plaqueRc.intersectObject(buildings.group, true)[0];
+    if (first && first.distance < 2.2) {
+      const hitMatName = ((first.object as THREE.Mesh).material as THREE.Material | undefined)?.name || "unknown";
+      if (hitMatName === "stoneRailing") {
+        northDoorBlockedByDado.push(`${ds.id}@d=${first.distance.toFixed(2)}`);
+      }
+    }
+  }
+  assert.equal(northDoorBlockedByDado.length, 0, `North doorways crossed by stoneRailing dado: ${northDoorBlockedByDado.join(", ")}`);
+
+  // 13d. VR21 frame-by-frame continuous walking simulation from LANDMARKS.vr21 (0,-191.6) to PLAT01 summit!
   let wx = 0;
-  let wz = -145.6;
+  let wz = -191.6;
   let wy = walk.sampleGround(wx, wz).y;
   let vr21WalkStalls = 0;
   const vr21StartY = wy;
@@ -685,8 +752,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
 
   // 13e. Fatang landing visual-vs-walkable parity check (no SPUR_#18 overhang!)
   roads.group.updateMatrixWorld(true);
-  const ftWalkY = walk.sampleGround(0, -50.0).y;
-  const downRc = new THREE.Raycaster(new THREE.Vector3(0, ftWalkY + 1.6, -50.0), new THREE.Vector3(0, -1, 0));
+  const ftWalkY = walk.sampleGround(0, -61.8).y;
+  const downRc = new THREE.Raycaster(new THREE.Vector3(0, ftWalkY + 1.6, -61.8), new THREE.Vector3(0, -1, 0));
   const ftVisHit = downRc.intersectObjects([roads.group, buildings.group], true)[0];
   const ftDiffM = ftVisHit ? ftVisHit.point.y - ftWalkY : 0;
   assert.ok(Math.abs(ftDiffM) < 0.25, `Fatang landing visual-vs-walkable diff must be <0.25m, got ${ftDiffM.toFixed(3)}m`);
@@ -698,25 +765,25 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     const hits = stairProbeRay.intersectObject(buildings.group, true);
     return hits[0] ? hits[0].point.y : -999;
   };
-  const s19Low = sampleStairVisY(0, -72.15, 3.4);
-  const s19Mid = sampleStairVisY(0, -72.9, 3.4);
-  const s19Top = sampleStairVisY(0, -73.65, 3.4);
+  const s19Low = sampleStairVisY(0, -100.45, 3.4);
+  const s19Mid = sampleStairVisY(0, -101.2, 3.4);
+  const s19Top = sampleStairVisY(0, -101.95, 3.4);
   assert.ok(s19Low > 2.4 && s19Mid > s19Low + 0.1 && s19Top > s19Mid + 0.1 && s19Top <= 3.45,
     `#19 outward stone stairs must visibly rise from 2.4->3.4m, got low=${s19Low.toFixed(2)} mid=${s19Mid.toFixed(2)} top=${s19Top.toFixed(2)}`);
-  const s18Low = sampleStairVisY(0, -49.55, 3.3);
-  const s18Top = sampleStairVisY(0, -51.05, 3.3);
+  const s18Low = sampleStairVisY(0, -59.85, 3.3);
+  const s18Top = sampleStairVisY(0, -61.35, 3.3);
   assert.ok(s18Low > 2.4 && s18Top > s18Low + 0.35, `#18 outward stairs must rise visibly, got ${s18Low.toFixed(2)}->${s18Top.toFixed(2)}`);
-  assert.ok(sampleStairVisY(52.55, -14, 0.9) > sampleStairVisY(51.05, -14, 0.9) + 0.35, "#04 outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-52.55, -14, 0.9) > sampleStairVisY(-51.05, -14, 0.9) + 0.35, "#05 outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-122.35, -20, 0.6) > sampleStairVisY(-121.45, -20, 0.6) + 0.2, "#16 outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-124.65, 14, 0.5) > sampleStairVisY(-124.05, 14, 0.5) + 0.15, "#17 outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-156.65, -20, 0.5) > sampleStairVisY(-156.05, -20, 0.5) + 0.15, "#22 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(75.05, -16, 0.9) > sampleStairVisY(73.55, -16, 0.9) + 0.35, "#04 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-75.05, -16, 0.9) > sampleStairVisY(-73.55, -16, 0.9) + 0.35, "#05 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-168.35, -24, 0.6) > sampleStairVisY(-167.45, -24, 0.6) + 0.2, "#16 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-170.65, 28, 0.5) > sampleStairVisY(-170.05, 28, 0.5) + 0.15, "#17 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-214.65, -24, 0.5) > sampleStairVisY(-214.05, -24, 0.5) + 0.15, "#22 outward stairs must rise visibly");
   // Confirm window mullions use darkTimber contrast against red/ochre/grey walls
   const buildingSrc = fs.readFileSync(
     path.resolve(process.cwd(), "src/v92Temple/world/v92BuildingBuilder.ts"),
     "utf8",
   );
-  const winBlock = buildingSrc.slice(buildingSrc.indexOf("function addFramedLatticeWindow"), buildingSrc.indexOf("function addCarvedStoneBench"));
+  const winBlock = buildingSrc.slice(buildingSrc.indexOf("function addFramedLatticeWindow"), buildingSrc.indexOf("function addCircularStoneMedallionWindow"));
   assert.ok(winBlock.includes("mats.darkTimber") && !winBlock.includes("mats.cinnabarWood"), "Window mullions must use mats.darkTimber for crisp wall contrast");
 
   // 14. VR21 continuous trail ribbon + buried earthen shoulders directly seated on terrain (zero floating cliff gaps!)
@@ -882,10 +949,10 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.equal(prayerPlaques.racks.length, 2, "Must provide 2 prayer plaque sanctuaries");
   assert.equal(prayerPlaques.racks[0].isPavilion, true, "Guanyin wish sanctuary must be an open Wishing Pavilion (祈愿亭)");
   assert.equal(prayerPlaques.plaqueCount, 48, "Must provide 48 wooden ema plaques (24×2)");
-  assert.equal(walk.isPositionBlocked(54.0, -40.5, 0, 0.3).blocked, true, "Guanyin wish pavilion rack must block");
-  assert.equal(walk.isPositionBlocked(54.0, -36.5, 0, 0.3).blocked, false, "Walkway in front of Wishing Pavilion must stay open");
-  assert.equal(walk.isPositionBlocked(104.5, -38.0, 0, 0.3).blocked, true, "Pond wish rack frame must block");
-  assert.ok(prayerPlaques.findNearest(54.0, 0, -36.5), "Wishing Pavilion proximity prompt must detect visitor");
+  assert.equal(walk.isPositionBlocked(68.0, -41.5, 0, 0.3).blocked, true, "Guanyin wish pavilion rack must block");
+  assert.equal(walk.isPositionBlocked(68.0, -37.5, 0, 0.3).blocked, false, "Walkway in front of Wishing Pavilion must stay open");
+  assert.equal(walk.isPositionBlocked(151.0, -38.0, 0, 0.3).blocked, true, "Pond wish rack frame must block");
+  assert.ok(prayerPlaques.findNearest(68.0, 0, -37.5), "Wishing Pavilion proximity prompt must detect visitor");
   prayerPlaques.refreshPlaques([
     { id: "w_test_1", category: "安康", text: "山河无恙", authorLabel: "云客", createdAt: Date.now(), slotIndex: 0 },
   ]);
@@ -980,7 +1047,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
       plaqueChecks: plaqueCheckReport,
       stair19Check: [Number(s19Low.toFixed(2)), Number(s19Mid.toFixed(2)), Number(s19Top.toFixed(2))],
       vr21FullWalkSim: {
-        start: [0, Number(vr21StartY.toFixed(2)), -145.6],
+        start: [0, Number(vr21StartY.toFixed(2)), -191.6],
         end: [Number(wx.toFixed(2)), Number(wy.toFixed(2)), Number(wz.toFixed(2))],
         stalls: vr21WalkStalls,
       },
@@ -1087,3 +1154,256 @@ test("V9.2 Phase 3B movement responsiveness: natural speeds, zero-drift stop, Ar
   assert.ok(pageSrc.includes("Math.min(window.devicePixelRatio || 1, 1.5)"), "DPR cap must be 1.5");
   assert.ok(pageSrc.includes("buildings.occluderBoxes.map"), "Label occlusion must use pre-batch Box3 bounds");
 });
+
+test("V9.3 two critical defects restoration: zero tree encroachments on #05/all roads & distinct Han-Buddhist hall massing", () => {
+  const prevDoc = (globalThis as Record<string, unknown>).document;
+  const prevWin = (globalThis as Record<string, unknown>).window;
+  const fakeCtx = {
+    fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "center", textBaseline: "middle",
+    clearRect() {}, fillRect() {}, strokeRect() {}, beginPath() {}, closePath() {},
+    moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, fillText() {}, strokeText() {},
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    getImageData() { return { data: new Uint8ClampedArray(16) }; },
+    putImageData() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    bezierCurveTo() {}, quadraticCurveTo() {}, rect() {}, arcTo() {}, ellipse() {}, setLineDash() {},
+    measureText() { return { width: 40 }; },
+  };
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({ width: 256, height: 256, getContext: () => fakeCtx }),
+  };
+  (globalThis as Record<string, unknown>).window = {};
+
+  try {
+    const bundle = loadV92ConstructionBundle();
+    const mats = createHeadlessMaterials();
+    const roads = buildV92Roads(bundle, mats);
+    const terrainA = buildV92Terrain(bundle, mats, roads.walkables);
+    const terrainB = buildV92Terrain(bundle, mats, roads.walkables);
+    const buildings = buildV92Buildings(bundle, mats);
+
+    // Explicitly verify no fabricated 文殊殿 exists in the 54-entity bundle
+    assert.equal(
+      bundle.entities.some((e) => e.name.includes("文殊")),
+      false,
+      "文殊殿 does not exist in masterplan bundle and must not be fabricated",
+    );
+
+    const walkBoxes = roads.walkables
+      .filter((w) => !w.id.includes("VR21"))
+      .map((w) => ({ id: w.id, minX: w.bounds.minX, maxX: w.bounds.maxX, minZ: w.bounds.minZ, maxZ: w.bounds.maxZ }));
+    const vr21Pts = getSmoothedVr21Points();
+    const distToVr21Edge = (x: number, z: number) => {
+      let minD = Infinity;
+      for (let i = 0; i < vr21Pts.length - 1; i++) {
+        const p0 = vr21Pts[i];
+        const p1 = vr21Pts[i + 1];
+        const dx = p1.x - p0.x;
+        const dz = p1.z - p0.z;
+        const len2 = dx * dx + dz * dz || 1;
+        const u = Math.max(0, Math.min(1, ((x - p0.x) * dx + (z - p0.z) * dz) / len2));
+        const d = Math.hypot(x - (p0.x + u * dx), z - (p0.z + u * dz)) - (p0.widthM + p1.widthM) * 0.25;
+        if (d < minD) minD = d;
+      }
+      return minD;
+    };
+
+    const m = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    let totalTrunks = 0;
+    let d05Hits = 0;
+    let centerHits = 0;
+    let trunkPadHits = 0;
+    let buildingWalkHits = 0;
+
+    terrainA.group.traverse((obj) => {
+      if (!(obj instanceof THREE.InstancedMesh) || !obj.name.includes("trunks")) return;
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, m);
+        pos.setFromMatrixPosition(m);
+        totalTrunks += 1;
+        if (pos.x >= -70.5 && pos.x <= -53.0 && pos.z >= -21.5 && pos.z <= -10.5) d05Hits += 1;
+        let minWalk = Infinity;
+        for (const b of walkBoxes) {
+          const dx = Math.max(b.minX - pos.x, 0, pos.x - b.maxX);
+          const dz = Math.max(b.minZ - pos.z, 0, pos.z - b.maxZ);
+          const d = dx === 0 && dz === 0 ? 0 : Math.hypot(dx, dz);
+          if (d < minWalk) minWalk = d;
+        }
+        const vr21D = distToVr21Edge(pos.x, pos.z);
+        if (minWalk === 0 || vr21D <= 0) centerHits += 1;
+        else if (minWalk < 0.72 || vr21D < 0.72) trunkPadHits += 1;
+
+        for (const bw of buildings.walkables) {
+          const bb = bw.bounds;
+          if (pos.x >= bb.minX - 0.3 && pos.x <= bb.maxX + 0.3 && pos.z >= bb.minZ - 0.3 && pos.z <= bb.maxZ + 0.3) {
+            buildingWalkHits += 1;
+            break;
+          }
+        }
+      }
+    });
+
+    assert.ok(totalTrunks >= 2000, `Expected >=2000 real InstancedMesh trunk instances scanned, got ${totalTrunks}`);
+    assert.equal(d05Hits, 0, `Expected 0 trees/shrubs in #05 地藏殿 front approach, found ${d05Hits}`);
+    assert.equal(centerHits, 0, `Expected 0 trees/shrubs centered on any active road/spur/plaza/VR21, found ${centerHits}`);
+    assert.equal(trunkPadHits, 0, `Expected 0 trees/shrubs inside road trunk clearance pad (<0.72m), found ${trunkPadHits}`);
+    assert.equal(buildingWalkHits, 0, `Expected 0 trees/shrubs on any building stair/apron, found ${buildingWalkHits}`);
+    assert.equal(terrainA.treeCount, terrainB.treeCount, "Terrain botanical count must be deterministic on reload");
+    assert.equal(terrainA.colliders.length, terrainB.colliders.length, "Terrain collider count must be deterministic on reload");
+
+    // Architectural differentiation checks
+    const roofSrc = fs.readFileSync(path.resolve(process.cwd(), "src/v92Temple/world/v92RoofStructure.ts"), "utf8");
+    const bldSrc = fs.readFileSync(path.resolve(process.cwd(), "src/v92Temple/world/v92BuildingBuilder.ts"), "utf8");
+    for (const style of ["wudian", "juanshan", "yingshan", "xuanshan", "xieshan"]) {
+      assert.ok(roofSrc.includes(`"${style}"`), `Roof builder must support ${style}`);
+    }
+    assert.ok(bldSrc.includes("isTwoStorySutra") && bldSrc.includes("floor2Y"), "#19 藏经阁 must build a true 2-story gallery");
+    assert.ok(bldSrc.includes("临水敞轩卷棚水榭") || bldSrc.includes("美人靠"), "#23 莲池水榭 must be an open-sided waterside pavilion");
+    assert.ok(bldSrc.includes("createOctagonalPagodaEaveTier"), "#11 钟楼 must feature an octagonal upper bell pavilion");
+    assert.ok(bldSrc.includes("抱厦"), "#02/#18 must include projecting baosha entrance porticos");
+    assert.ok(bldSrc.includes("中央攒尖采光天窗阁"), "#14 罗汉堂 must include central square daylight lantern pavilion");
+    assert.ok(bldSrc.includes("采光气楼"), "#08 药师殿 must include raised emerald clerestory monitor");
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as Record<string, unknown>).document;
+    else (globalThis as Record<string, unknown>).document = prevDoc;
+    if (prevWin === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWin;
+  }
+});
+
+test("V9.3 global architecture duplication elimination: zero duplicate entities/colliders, clean #03 balustrade, clear #19 shelves & single-assembly roofs", () => {
+  const prevDoc = (globalThis as Record<string, unknown>).document;
+  const prevWin = (globalThis as Record<string, unknown>).window;
+  const fakeCtx = {
+    fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "center", textBaseline: "middle",
+    clearRect() {}, fillRect() {}, strokeRect() {}, beginPath() {}, closePath() {},
+    moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, fillText() {}, strokeText() {},
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    getImageData() { return { data: new Uint8ClampedArray(16) }; },
+    putImageData() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    bezierCurveTo() {}, quadraticCurveTo() {}, rect() {}, arcTo() {}, ellipse() {}, setLineDash() {},
+    measureText() { return { width: 40 }; },
+  };
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({ width: 256, height: 256, getContext: () => fakeCtx }),
+  };
+  (globalThis as Record<string, unknown>).window = {};
+
+  try {
+    const bundle = loadV92ConstructionBundle();
+    const mats = createHeadlessMaterials();
+    const buildings = buildV92Buildings(bundle, mats);
+    try {
+      // 1. Unique built entity IDs (54 masterplan + 8 extra pagodas = 62)
+      assert.equal(buildings.builtEntityIds.length, 54 + V93_EXTRA_PAGODAS.length);
+      assert.equal(
+        new Set(buildings.builtEntityIds).size,
+        buildings.builtEntityIds.length,
+        "Built entity IDs must be strictly unique",
+      );
+
+      // 2. Zero duplicate collider IDs
+      const seenColIds = new Set<string>();
+      for (const col of buildings.colliders) {
+        assert.equal(seenColIds.has(col.id), false, `Duplicate collider ID found: ${col.id}`);
+        seenColIds.add(col.id);
+      }
+
+      // 3. #03 duplicate legacy south rails removed; unified balustrade remains
+      assert.equal(
+        buildings.colliders.some((c) => c.id === "COL_#03_RAIL_W" || c.id === "COL_#03_RAIL_E"),
+        false,
+        "Legacy duplicate #03 COL_#03_RAIL_W/E colliders must be removed",
+      );
+      assert.ok(
+        buildings.colliders.some((c) => c.id.startsWith("COL_#03_BAL_")),
+        "Unified #03 stone balustrade colliders COL_#03_BAL_* must remain",
+      );
+
+      // 4. Zero overlapping guardrail<->guardrail colliders
+      const guardrails = buildings.colliders.filter((c) => c.kind === "guardrail");
+      for (let i = 0; i < guardrails.length; i++) {
+        for (let j = i + 1; j < guardrails.length; j++) {
+          const a = guardrails[i];
+          const b = guardrails[j];
+          const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+          const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+          const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+          if (ox > 0.05 && oz > 0.05 && oy > 0.05) {
+            const minArea = Math.min((a.maxX - a.minX) * (a.maxZ - a.minZ), (b.maxX - b.minX) * (b.maxZ - b.minZ));
+            const ratio = minArea > 0 ? (ox * oz) / minArea : 0;
+            assert.ok(ratio <= 0.3, `Overlapping guardrails: ${a.id} <-> ${b.id} (ratio=${ratio.toFixed(2)})`);
+          }
+        }
+      }
+
+      // 5. Zero overlapping prop<->pillar colliders (#19 shelves clear of interior columns)
+      const props = buildings.colliders.filter((c) => c.kind === "prop");
+      const pillars = buildings.colliders.filter((c) => c.kind === "pillar");
+      for (const a of props) {
+        for (const b of pillars) {
+          const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+          const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+          const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+          if (ox > 0.05 && oz > 0.05 && oy > 0.1) {
+            const minArea = Math.min((a.maxX - a.minX) * (a.maxZ - a.minZ), (b.maxX - b.minX) * (b.maxZ - b.minZ));
+            const ratio = minArea > 0 ? (ox * oz) / minArea : 0;
+            assert.ok(ratio <= 0.25, `Prop pierces pillar: ${a.id} <-> ${b.id} (ratio=${ratio.toFixed(2)})`);
+          }
+        }
+      }
+
+      // 6. Source-level guards against reintroducing removed #01 3rd roof & leaked dougong buffers
+      const bldSrc = fs.readFileSync(path.resolve(process.cwd(), "src/v92Temple/world/v92BuildingBuilder.ts"), "utf8");
+      assert.equal(bldSrc.includes("山门中阁 16"), false, "#01 colliding 3rd-story roof must stay removed");
+      assert.ok(bldSrc.includes("doubleEave?: boolean"), "addInteriorRoofStructure must clamp beams inside double-eave waist");
+      assert.equal(bldSrc.includes("buildFourSidedDougongRing(parent, [],"), false, "addEaveDougong must track geometries instead of passing []");
+      assert.ok(bldSrc.includes("skipDoorFrame?: boolean"), "Stone-arch portals must suppress duplicate inner red door frames");
+      assert.equal(bldSrc.includes("if (mats && w >= 3.4 && wallCenterZ > 0)"), false, "Legacy auto-injected windows in buildSlottedWallZ must stay removed");
+      assert.ok(bldSrc.includes("skipSouth: true,"), "#03 Daxiong Hall must suppress boxy south-front patch windows");
+
+      // 7. V9.3-R2 expanded spacing guarantees (body/eave clearances without shrinking any hall)
+      const byId = new Map(bundle.entities.map((e) => [e.id, e]));
+      const eaveGap = (idA: string, idB: string) => {
+        const a = byId.get(idA)!;
+        const b = byId.get(idB)!;
+        const fp = (e: typeof a) => {
+          const rot = ((e.rotYDeg ?? 0) * Math.PI) / 180;
+          const bw = e.bodySize?.width ?? 6;
+          const bd = e.bodySize?.depth ?? 6;
+          const rw = Math.abs(Math.cos(rot)) * bw + Math.abs(Math.sin(rot)) * bd;
+          const rd = Math.abs(Math.sin(rot)) * bw + Math.abs(Math.cos(rot)) * bd;
+          const ov = e.eaveOverhangM ?? 1.2;
+          const cz = e.anchor[2] + (e.id === "#03" ? -1.6 : 0);
+          return { minX: e.anchor[0] - rw * 0.5 - ov, maxX: e.anchor[0] + rw * 0.5 + ov, minZ: cz - rd * 0.5 - ov, maxZ: cz + rd * 0.5 + ov };
+        };
+        const fa = fp(a);
+        const fb = fp(b);
+        return Math.hypot(
+          Math.max(fa.minX - fb.maxX, 0, fb.minX - fa.maxX),
+          Math.max(fa.minZ - fb.maxZ, 0, fb.minZ - fa.maxZ),
+        );
+      };
+      assert.ok(eaveGap("#03", "#04") >= 29.0, `#03-#04 eave gap too tight: ${eaveGap("#03", "#04").toFixed(2)}m`);
+      assert.ok(eaveGap("#03", "#05") >= 29.0, `#03-#05 eave gap too tight: ${eaveGap("#03", "#05").toFixed(2)}m`);
+      assert.ok(eaveGap("#04", "#15") >= 9.5, `#04-#15 eave gap too tight: ${eaveGap("#04", "#15").toFixed(2)}m`);
+      assert.ok(eaveGap("#05", "#14") >= 9.5, `#05-#14 eave gap too tight: ${eaveGap("#05", "#14").toFixed(2)}m`);
+      assert.ok(eaveGap("#06", "#14") >= 12.5, `#06-#14 eave gap too tight: ${eaveGap("#06", "#14").toFixed(2)}m`);
+      assert.ok(eaveGap("#07", "#15") >= 12.5, `#07-#15 eave gap too tight: ${eaveGap("#07", "#15").toFixed(2)}m`);
+      assert.ok(eaveGap("#06", "#08") >= 16.0, `#06-#08 eave gap too tight: ${eaveGap("#06", "#08").toFixed(2)}m`);
+      assert.ok(eaveGap("#20", "#21") >= 12.0, `#20-#21 eave gap too tight: ${eaveGap("#20", "#21").toFixed(2)}m`);
+      assert.ok(eaveGap("#16", "#17") >= 16.5, `#16-#17 eave gap too tight: ${eaveGap("#16", "#17").toFixed(2)}m`);
+      assert.ok(eaveGap("#28M", "#28S04") >= 15.5, `#28M-#28S04 eave gap too tight: ${eaveGap("#28M", "#28S04").toFixed(2)}m`);
+    } finally {
+      buildings.dispose();
+    }
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as Record<string, unknown>).document;
+    else (globalThis as Record<string, unknown>).document = prevDoc;
+    if (prevWin === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWin;
+  }
+});
+

@@ -71,28 +71,28 @@ interface Landmark {
 }
 
 const LANDMARKS: Landmark[] = [
-  { id: "gate", label: "南麓牌坊", x: 0, z: 188, yawDeg: 0 },
-  { id: "shanmen", label: "山门殿", x: 0, z: 141, yawDeg: 0 },
-  { id: "tianwang", label: "天王殿", x: 0, z: 89, yawDeg: 0 },
-  { id: "tianwangIn", label: "天王殿内", x: 0, z: 80.5, yawDeg: 0 },
+  { id: "gate", label: "南麓牌坊", x: 0, z: 224, yawDeg: 0 },
+  { id: "shanmen", label: "山门殿", x: 0, z: 181, yawDeg: 0 },
+  { id: "tianwang", label: "天王殿", x: 0, z: 112, yawDeg: 0 },
+  { id: "tianwangIn", label: "天王殿内", x: 0, z: 101.5, yawDeg: 0 },
   { id: "daxiong", label: "大雄宝殿", x: 0, z: 12, yawDeg: 0 },
   { id: "daxiongIn", label: "大雄宝殿内", x: 0, z: -10.5, yawDeg: 0 },
   { id: "fortune", label: "灵签案", x: 21.2, z: -10.6, yawDeg: 0 },
-  { id: "guanyin", label: "观音殿", x: 40, z: -14, yawDeg: -90 },
-  { id: "wishes", label: "祈愿亭", x: 54, z: -30.5, yawDeg: 0 },
-  { id: "dizang", label: "地藏殿", x: -40, z: -14, yawDeg: 90 },
-  { id: "bell", label: "钟楼", x: 45, z: 102, yawDeg: -90 },
-  { id: "fatang", label: "法堂", x: 0, z: -50.0, yawDeg: 0 },
-  { id: "sutra", label: "藏经阁", x: 0, z: -71.5, yawDeg: 0 },
-  { id: "rearGate", label: "后山门", x: 0, z: -91.8, yawDeg: 0 },
-  { id: "pagoda", label: "塔林", x: 0, z: -110, yawDeg: 0 },
-  { id: "pond", label: "莲池水榭", x: 96, z: -52, yawDeg: -90 },
-  { id: "teahouse", label: "莲苑茶寮", x: 155, z: -56, yawDeg: -90 },
-  { id: "meditate", label: "静修禅堂", x: 95, z: 38, yawDeg: -90 },
-  { id: "retreat", label: "静修精舍", x: 130, z: 30, yawDeg: -90 },
-  { id: "rest", label: "东净房阶", x: 36, z: 164, yawDeg: -90 },
-  { id: "vr21", label: "通天云径", x: 0, z: -145.6, yawDeg: 36 },
-  { id: "summit", label: "云海观景台", x: 0, z: -231, yawDeg: 0 },
+  { id: "guanyin", label: "观音殿", x: 55, z: -16, yawDeg: -90 },
+  { id: "wishes", label: "祈愿亭", x: 68, z: -36.5, yawDeg: 0 },
+  { id: "dizang", label: "地藏殿", x: -55, z: -16, yawDeg: 90 },
+  { id: "bell", label: "钟楼", x: 60, z: 134, yawDeg: -90 },
+  { id: "fatang", label: "法堂", x: 0, z: -56.0, yawDeg: 0 },
+  { id: "sutra", label: "藏经阁", x: 0, z: -96.0, yawDeg: 0 },
+  { id: "rearGate", label: "后山门", x: 0, z: -136.5, yawDeg: 0 },
+  { id: "pagoda", label: "塔林", x: 0, z: -156, yawDeg: 0 },
+  { id: "pond", label: "莲池水榭", x: 140, z: -52, yawDeg: -90 },
+  { id: "teahouse", label: "莲苑茶寮", x: 204, z: -56, yawDeg: -90 },
+  { id: "meditate", label: "静修禅堂", x: 134, z: 44, yawDeg: -90 },
+  { id: "retreat", label: "静修精舍", x: 192, z: 36, yawDeg: -90 },
+  { id: "rest", label: "东净房阶", x: 46, z: 202, yawDeg: -90 },
+  { id: "vr21", label: "通天云径", x: 0, z: -191.6, yawDeg: 36 },
+  { id: "summit", label: "云海观景台", x: 0, z: -277, yawDeg: 0 },
 ];
 
 const SKY_PRESETS: Record<
@@ -341,8 +341,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
     // Build V9.2 World (inheriting mature V7.4 PBR mats, curved roofs, dougong, botanical LOD trees, statues & plaques)
     const mats = createV92MaterialLibrary(maxAniso);
-    const terrain = buildV92Terrain(bundle, mats);
     const roads = buildV92Roads(bundle, mats);
+    const terrain = buildV92Terrain(bundle, mats, roads.walkables);
     const buildings = buildV92Buildings(bundle, mats);
     const doorSystem = createV92DoorSystem(buildings.doorSpecs, mats);
     const interactions = createV92InteractionSystem(

@@ -47,8 +47,8 @@ export interface V92PrayerPlaquesResult {
  * - East lotus pond west bank covered rack (`莲池祈愿牌架`, clear of VR18-POND @ X=96 & POND01 @ X>=111)
  */
 export const V93_PRAYER_PLAQUE_RACKS: readonly V92PrayerPlaqueRackSpec[] = [
-  { id: "WISH_RACK_GUANYIN", name: "祈愿亭", x: 54.0, y: 0, z: -40.5, rotYDeg: 0, isPavilion: true },
-  { id: "WISH_RACK_POND", name: "莲池祈愿牌架", x: 104.5, y: 0, z: -38.0, rotYDeg: -90, isPavilion: false },
+  { id: "WISH_RACK_GUANYIN", name: "祈愿亭", x: 68.0, y: 0, z: -41.5, rotYDeg: 0, isPavilion: true },
+  { id: "WISH_RACK_POND", name: "莲池祈愿牌架", x: 151.0, y: 0, z: -38.0, rotYDeg: -90, isPavilion: false },
 ];
 
 const CURATED_BLESSINGS: readonly string[] = [

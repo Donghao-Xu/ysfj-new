@@ -297,15 +297,15 @@ function addSlopeRibsAndRafters(
       const v = THREE.MathUtils.lerp(vStart, vEnd, s / 5);
       sample(u, v, p);
       const normal = evalNormal(u, v);
-      pts.push(p.clone().addScaledVector(normal, 0.032));
+      pts.push(p.clone().addScaledVector(normal, 0.045));
     }
-    ribGeos.push(buildCurvedTube(pts, 0.038, 4, 5));
+    ribGeos.push(buildCurvedTube(pts, 0.052, 5, 5));
 
     if (vEnd > 0.92) {
       const endPt = pts[pts.length - 1];
       const prevPt = pts[pts.length - 2];
       const dir = endPt.clone().sub(prevPt).normalize();
-      const cap = new THREE.CylinderGeometry(0.052, 0.052, 0.05, 6).toNonIndexed();
+      const cap = new THREE.CylinderGeometry(0.072, 0.072, 0.075, 8).toNonIndexed();
       cap.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
       cap.translate(endPt.x, endPt.y, endPt.z);
       capGeos.push(cap);
@@ -343,10 +343,24 @@ function addSlopeRibsAndRafters(
       }
     }
   }
+  // Continuous dark-timber `连檐` edge beam tying flying-rafter tips together underneath the eaves
+  if (includeRafters) {
+    const lianPts: THREE.Vector3[] = [];
+    const lianDrop = thickness + 0.12;
+    for (let s = 0; s <= 10; s++) {
+      const lp = new THREE.Vector3();
+      sample(s / 10, 0.992, lp);
+      lp.y -= lianDrop;
+      lianPts.push(lp);
+    }
+    rafterGeos.push(buildCurvedTube(lianPts, 0.09, 4, 10));
+  }
 }
 
 /**
- * Multi-tier sculpted imperial main ridge (`正脊`): flared plinth, recessed body band & thick coping cap.
+ * Multi-tier sculpted architectural rectangular-section imperial main ridge (`正脊`):
+ * flared plinth, recessed brick waist band, wide projecting coping cap, and optional central
+ * gilt `宝瓶 / 法轮` Dharma finial ornament for monumental Buddhist halls.
  */
 function addSculptedMainRidge(
   xStart: number,
@@ -358,21 +372,76 @@ function addSculptedMainRidge(
   ridgeGeos: THREE.BufferGeometry[],
   goldGeos: THREE.BufferGeometry[],
 ) {
-  const segs = 10;
-  const rScale = Math.max(0.75, Math.min(2.1, spanWidth / 22));
-  const basePts: THREE.Vector3[] = [];
-  const midPts: THREE.Vector3[] = [];
-  const capPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= segs; i++) {
-    const x = THREE.MathUtils.lerp(xStart, xEnd, i / segs);
-    const lift = evaluateFeiyanLift(Math.abs(x) / Math.max(1, rx), 0, feiyanLift * 0.14);
-    basePts.push(new THREE.Vector3(x, ridgeY + 0.08 + lift, 0));
-    midPts.push(new THREE.Vector3(x, ridgeY + 0.08 + 0.26 * rScale + lift, 0));
-    capPts.push(new THREE.Vector3(x, ridgeY + 0.08 + 0.52 * rScale + lift, 0));
+  const segs = 12;
+  const rScale = Math.max(0.85, Math.min(2.2, spanWidth / 20));
+  for (let i = 0; i < segs; i++) {
+    const u0 = i / segs;
+    const u1 = (i + 1) / segs;
+    const x0 = THREE.MathUtils.lerp(xStart, xEnd, u0);
+    const x1 = THREE.MathUtils.lerp(xStart, xEnd, u1);
+    const segLen = Math.abs(x1 - x0) + 0.06;
+    const midX = (x0 + x1) * 0.5;
+    const l0 = evaluateFeiyanLift(Math.abs(x0) / Math.max(1, rx), 0, feiyanLift * 0.16);
+    const l1 = evaluateFeiyanLift(Math.abs(x1) / Math.max(1, rx), 0, feiyanLift * 0.16);
+    const midY = ridgeY + 0.08 + (l0 + l1) * 0.5;
+    const slopeZ = Math.atan2(l1 - l0, x1 - x0);
+
+    // Flared base seat -> recessed brick body -> projecting tile cap!
+    const base = new THREE.BoxGeometry(segLen, 0.24 * rScale, 0.54 * rScale).toNonIndexed();
+    base.rotateZ(slopeZ);
+    base.translate(midX, midY + 0.1 * rScale, 0);
+    ridgeGeos.push(base);
+
+    const body = new THREE.BoxGeometry(segLen, 0.3 * rScale, 0.36 * rScale).toNonIndexed();
+    body.rotateZ(slopeZ);
+    body.translate(midX, midY + 0.34 * rScale, 0);
+    ridgeGeos.push(body);
+
+    const cap = new THREE.BoxGeometry(segLen + 0.03, 0.18 * rScale, 0.6 * rScale).toNonIndexed();
+    cap.rotateZ(slopeZ);
+    cap.translate(midX, midY + 0.54 * rScale, 0);
+    goldGeos.push(cap);
   }
-  ridgeGeos.push(buildCurvedTube(basePts, 0.26 * rScale, 6));
-  ridgeGeos.push(buildCurvedTube(midPts, 0.22 * rScale, 6));
-  goldGeos.push(buildCurvedTube(capPts, 0.14 * rScale, 6));
+
+  // Central sculpted gilded `宝瓶 / 法轮` Buddhist ridge finial on primary & major halls
+  if (spanWidth >= 20) {
+    const fScale = Math.max(0.85, Math.min(1.65, spanWidth / 28));
+    const midY = ridgeY + 0.08 + 0.63 * rScale;
+    goldGeos.push(
+      new THREE.CylinderGeometry(0.42 * fScale, 0.54 * fScale, 0.28 * fScale, 8).toNonIndexed().translate(0, midY + 0.14 * fScale, 0),
+      new THREE.SphereGeometry(0.36 * fScale, 10, 8).toNonIndexed().translate(0, midY + 0.52 * fScale, 0),
+      new THREE.ConeGeometry(0.2 * fScale, 0.72 * fScale, 8).toNonIndexed().translate(0, midY + 1.04 * fScale, 0),
+    );
+  }
+}
+
+/**
+ * Adds wide angled gable bargeboards (`博风板`) + hanging sculpted `悬鱼` pendant ornament
+ * along a `xieshan` or `xuanshan` gable edge so side silhouettes read genuinely crisp and layered.
+ */
+function addGableBargeboardAndPendant(
+  xPos: number,
+  topY: number,
+  edgeHalfZ: number,
+  edgeY: number,
+  ridgeGeos: THREE.BufferGeometry[],
+  goldGeos: THREE.BufferGeometry[],
+  scale = 1.0,
+) {
+  const drop = Math.max(0.4, topY - edgeY);
+  const slopeLen = Math.hypot(edgeHalfZ, drop) + 0.3;
+  const slopeAng = Math.atan2(drop, edgeHalfZ);
+  for (const s of [-1, 1] as const) {
+    const board = new THREE.BoxGeometry(0.18, 0.36 * scale, slopeLen).toNonIndexed();
+    board.rotateX(s * slopeAng);
+    board.translate(xPos, (topY + edgeY) * 0.5 + 0.02, s * edgeHalfZ * 0.5);
+    ridgeGeos.push(board);
+  }
+  // Central hanging `悬鱼` pendant medallion tucked right below the gable apex
+  goldGeos.push(
+    new THREE.BoxGeometry(0.14, 0.68 * scale, 0.44 * scale).toNonIndexed().translate(xPos, topY - 0.52 * scale, 0),
+    new THREE.ConeGeometry(0.22 * scale, 0.42 * scale, 6).toNonIndexed().rotateX(Math.PI).translate(xPos, topY - 0.98 * scale, 0),
+  );
 }
 
 function createChiwenFinial(scale: number, flipX: boolean): THREE.BufferGeometry {
@@ -405,8 +474,10 @@ function createHipBeast(x: number, y: number, z: number, scale: number): THREE.B
  * Watertight thick structural Xieshan / Xuanshan roof with verified downward-facing timber soffits,
  * solid closed fascia skirts, exposed underside rafters, eave purlins, and gables.
  */
+export type V93RoofStyle = "xieshan" | "xuanshan" | "wudian" | "juanshan" | "yingshan";
+
 export function createSolidCurvedXieshanRoof(options: {
-  style: "xieshan" | "xuanshan";
+  style: V93RoofStyle;
   spanWidth: number;
   spanDepth: number;
   eaveY: number;
@@ -425,10 +496,12 @@ export function createSolidCurvedXieshanRoof(options: {
     eaveY,
     ridgeY,
     thicknessM = Math.max(0.42, Math.min(0.88, Math.max(spanWidth, spanDepth) * 0.017)),
-    feiyanLift = style === "xieshan"
+    feiyanLift = style === "xieshan" || style === "wudian"
       ? Math.max(0.48, Math.min(1.65, Math.max(spanWidth, spanDepth) * 0.029))
-      : Math.max(0.32, Math.min(0.75, Math.max(spanWidth, spanDepth) * 0.024)),
-    juzheSag = style === "xieshan" ? 0.35 : 0.3,
+      : style === "juanshan"
+        ? Math.max(0.28, Math.min(0.62, Math.max(spanWidth, spanDepth) * 0.02))
+        : Math.max(0.24, Math.min(0.58, Math.max(spanWidth, spanDepth) * 0.02)),
+    juzheSag = style === "xieshan" || style === "wudian" ? 0.35 : style === "juanshan" ? 0.2 : 0.3,
     tilePitchMeters = 0.56,
     withChiwen = true,
     chiwenScale = Math.max(0.82, Math.min(1.85, spanWidth / 24)),
@@ -448,7 +521,104 @@ export function createSolidCurvedXieshanRoof(options: {
   const gableGeos: THREE.BufferGeometry[] = [];
   const goldGeos: THREE.BufferGeometry[] = [];
 
-  if (style === "xuanshan") {
+  if (style === "wudian") {
+    // 庑殿顶 (4-slope imperial hip roof — zero side gables, bold single ridge + 4 sweeping hip ridges with beasts!)
+    const ridgeHalfX = Math.max(0.8, rx - rz * 0.88);
+    for (const zSign of [-1, 1] as const) {
+      const fbSampler: SlopeSampler = (u, v, out) => {
+        const hx = THREE.MathUtils.lerp(ridgeHalfX, rx, v);
+        const x = THREE.MathUtils.lerp(-hx, hx, u);
+        out.set(x, evalY(v, Math.abs(x) / rx, v), zSign * v * rz);
+      };
+      const fbSh = buildSolidThickRoofShell(fbSampler, 16, 7, thicknessM, 3.2);
+      tileGeos.push(fbSh.topGeo);
+      soffitGeos.push(fbSh.soffitGeo, fbSh.fasciaGeo);
+      addSlopeRibsAndRafters(fbSampler, rx * 2, tilePitchMeters, thicknessM, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
+
+      for (const xSign of [-1, 1] as const) {
+        const hipPts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 6; k++) {
+          const p = new THREE.Vector3();
+          fbSampler(xSign > 0 ? 1 : 0, k / 6, p);
+          p.y += 0.16;
+          hipPts.push(p);
+        }
+        ridgeGeos.push(buildCurvedTube(hipPts, Math.max(0.19, Math.min(0.32, spanWidth * 0.0062)), 6));
+        if (spanWidth >= 18) {
+          for (const bt of [0.46, 0.6, 0.74, 0.87]) {
+            const bp = new THREE.Vector3();
+            fbSampler(xSign > 0 ? 1 : 0, bt, bp);
+            goldGeos.push(createHipBeast(bp.x, bp.y + 0.14, bp.z, spanWidth / 30));
+          }
+        }
+        goldGeos.push(createCornerWindBell(xSign * (rx - 0.08), evalY(1, 1, 1) - thicknessM * 0.65, zSign * (rz - 0.08)));
+      }
+    }
+    for (const xSign of [-1, 1] as const) {
+      const sideSampler: SlopeSampler = (u, v, out) => {
+        const hz = v * rz;
+        const z = THREE.MathUtils.lerp(-hz, hz, u);
+        const x = xSign * THREE.MathUtils.lerp(ridgeHalfX, rx, v);
+        out.set(x, evalY(v, Math.abs(x) / rx, Math.abs(z) / rz), z);
+      };
+      const sSh = buildSolidThickRoofShell(sideSampler, 12, 7, thicknessM, 2.6);
+      tileGeos.push(sSh.topGeo);
+      soffitGeos.push(sSh.soffitGeo, sSh.fasciaGeo);
+      addSlopeRibsAndRafters(sideSampler, rz * 2, tilePitchMeters, thicknessM, 0.04, 0.985, true, ribGeos, capGeos, rafterGeos);
+      if (withChiwen) {
+        goldGeos.push(createChiwenFinial(chiwenScale * 1.12, xSign > 0).translate(xSign * (ridgeHalfX - 0.05), ridgeY + 0.16, 0));
+      }
+    }
+    addSculptedMainRidge(-ridgeHalfX, ridgeHalfX, ridgeY, spanWidth, feiyanLift, rx, ridgeGeos, goldGeos);
+  } else if (style === "juanshan") {
+    // 卷棚顶 (graceful ridgeless rounded barrel-crown roof — zero hard ridge, soft Zen/garden silhouette!)
+    const evalJuanY = (v: number, xAbsNorm: number) => {
+      // Cosine roll over the crown so tangent at v=0 is horizontal (no sharp peak ridge!)
+      const crownDrop = 1 - Math.cos(v * Math.PI * 0.5);
+      const linear = Math.pow(v, 1.38);
+      const blend = 0.52 * crownDrop + 0.48 * linear;
+      return ridgeY - (ridgeY - eaveY) * blend + evaluateFeiyanLift(xAbsNorm, v, feiyanLift * 0.85);
+    };
+    for (const zSign of [-1, 1] as const) {
+      const sampler: SlopeSampler = (u, v, out) => {
+        const x = THREE.MathUtils.lerp(-rx, rx, u);
+        out.set(x, evalJuanY(v, Math.abs(x) / rx), zSign * v * rz);
+      };
+      const sh = buildSolidThickRoofShell(sampler, 14, 8, thicknessM * 0.9, 3.0);
+      tileGeos.push(sh.topGeo);
+      soffitGeos.push(sh.soffitGeo, sh.fasciaGeo);
+      addSlopeRibsAndRafters(sampler, rx * 2, tilePitchMeters, thicknessM * 0.9, 0.0, 0.985, true, ribGeos, capGeos, rafterGeos);
+    }
+    // Delicate low decorative collar ribs flanking the smooth rolled crown (no monumental ridge/chiwen!)
+    for (const xSign of [-1, 1] as const) {
+      for (const zSign of [-1, 1] as const) {
+        const edgePts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 6; k++) {
+          const v = k / 6;
+          edgePts.push(new THREE.Vector3(xSign * (rx - 0.06), evalJuanY(v, 0.98) + 0.06, zSign * v * rz));
+        }
+        ridgeGeos.push(buildCurvedTube(edgePts, 0.09, 5));
+      }
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-rz * 0.92, 0);
+      for (let gi = 0; gi <= 16; gi++) {
+        const gz = THREE.MathUtils.lerp(-rz * 0.92, rz * 0.92, gi / 16);
+        const gv = Math.min(1, Math.abs(gz) / rz);
+        const gy = evalJuanY(gv, 0.96) - thicknessM * 0.42 - (eaveY - thicknessM);
+        gShape.lineTo(gz, Math.max(0.05, gy));
+      }
+      gShape.lineTo(rz * 0.92, 0);
+      gShape.closePath();
+      const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.26, bevelEnabled: false });
+      const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
+      gRaw.translate(0, 0, -0.13);
+      gRaw.rotateY(Math.PI * 0.5);
+      gRaw.translate(xSign * (rx - 0.22), eaveY - thicknessM, 0);
+      gableGeos.push(gRaw);
+    }
+    goldGeos.push(new THREE.BoxGeometry(0.01, 0.01, 0.01).toNonIndexed().translate(0, ridgeY - 0.2, 0));
+  } else if (style === "xuanshan" || style === "yingshan") {
+    const isYing = style === "yingshan";
     for (const zSign of [-1, 1] as const) {
       const sampler: SlopeSampler = (u, v, out) => {
         const x = THREE.MathUtils.lerp(-rx, rx, u);
@@ -462,31 +632,66 @@ export function createSolidCurvedXieshanRoof(options: {
     addSculptedMainRidge(-rx, rx, ridgeY, spanWidth, feiyanLift, rx, ridgeGeos, goldGeos);
 
     for (const xSign of [-1, 1] as const) {
-      for (const zSign of [-1, 1] as const) {
-        const chuiji: THREE.Vector3[] = [];
-        for (let k = 0; k <= 5; k++) {
-          const v = k / 5;
-          chuiji.push(new THREE.Vector3(xSign * (rx - 0.05), evalY(v, 0.98, v) + 0.09, zSign * v * rz));
+      if (isYing) {
+        // 硬山顶 stepped masonry fire-gable parapet (`马头墙 / 封火硬山墙`) rising boldly above the roof slope!
+        const wallHAt = (gv: number) => evalY(gv, 0.98, gv) + 0.55;
+        const gShape = new THREE.Shape();
+        gShape.moveTo(-rz - 0.12, -0.45);
+        gShape.lineTo(-rz - 0.12, (wallHAt(1) - eaveY) + 0.15);
+        gShape.lineTo(-rz * 0.62, (wallHAt(0.62) - eaveY) + 0.42);
+        gShape.lineTo(-rz * 0.28, (wallHAt(0.28) - eaveY) + 0.48);
+        gShape.lineTo(0, (wallHAt(0) - eaveY) + 0.55);
+        gShape.lineTo(rz * 0.28, (wallHAt(0.28) - eaveY) + 0.48);
+        gShape.lineTo(rz * 0.62, (wallHAt(0.62) - eaveY) + 0.42);
+        gShape.lineTo(rz + 0.12, (wallHAt(1) - eaveY) + 0.15);
+        gShape.lineTo(rz + 0.12, -0.45);
+        gShape.closePath();
+        const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.48, bevelEnabled: false });
+        const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
+        gRaw.translate(0, 0, -0.24);
+        gRaw.rotateY(Math.PI * 0.5);
+        gRaw.translate(xSign * (rx - 0.2), eaveY, 0);
+        gableGeos.push(gRaw);
+        // Dark slate coping caps along the stepped horse-head fire-gable crest
+        for (const [z0, z1, capY] of [
+          [-rz - 0.22, -rz * 0.58, wallHAt(1) + 0.22],
+          [-rz * 0.66, -rz * 0.24, wallHAt(0.62) + 0.49],
+          [-rz * 0.32, rz * 0.32, wallHAt(0) + 0.62],
+          [rz * 0.24, rz * 0.66, wallHAt(0.62) + 0.49],
+          [rz * 0.58, rz + 0.22, wallHAt(1) + 0.22],
+        ] as Array<[number, number, number]>) {
+          ridgeGeos.push(
+            new THREE.BoxGeometry(0.76, 0.22, z1 - z0).toNonIndexed().translate(xSign * (rx - 0.2), capY, (z0 + z1) * 0.5),
+          );
         }
-        ridgeGeos.push(buildCurvedTube(chuiji, 0.105, 5));
+      } else {
+        for (const zSign of [-1, 1] as const) {
+          const chuiji: THREE.Vector3[] = [];
+          for (let k = 0; k <= 5; k++) {
+            const v = k / 5;
+            chuiji.push(new THREE.Vector3(xSign * (rx - 0.05), evalY(v, 0.98, v) + 0.09, zSign * v * rz));
+          }
+          ridgeGeos.push(buildCurvedTube(chuiji, 0.105, 5));
+        }
+        const gShape = new THREE.Shape();
+        gShape.moveTo(-rz * 0.92, 0);
+        for (let gi = 0; gi <= 14; gi++) {
+          const gz = THREE.MathUtils.lerp(-rz * 0.92, rz * 0.92, gi / 14);
+          const gv = Math.min(1, Math.abs(gz) / rz);
+          const gy = evalY(gv, 0.96, gv) - thicknessM * 0.45 - (eaveY - thicknessM);
+          gShape.lineTo(gz, Math.max(0.05, gy));
+        }
+        gShape.lineTo(rz * 0.92, 0);
+        gShape.closePath();
+        const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.28, bevelEnabled: false });
+        const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
+        gRaw.translate(0, 0, -0.14);
+        gRaw.rotateY(Math.PI * 0.5);
+        gRaw.translate(xSign * (rx - 0.24), eaveY - thicknessM, 0);
+        gableGeos.push(gRaw);
+        addGableBargeboardAndPendant(xSign * (rx - 0.08), ridgeY + 0.08, rz * 0.94, evalY(1, 0.96, 1) - 0.08, ridgeGeos, goldGeos, Math.max(0.75, Math.min(1.3, spanWidth / 22)));
       }
-      const gShape = new THREE.Shape();
-      gShape.moveTo(-rz * 0.92, 0);
-      for (let gi = 0; gi <= 14; gi++) {
-        const gz = THREE.MathUtils.lerp(-rz * 0.92, rz * 0.92, gi / 14);
-        const gv = Math.min(1, Math.abs(gz) / rz);
-        const gy = evalY(gv, 0.96, gv) - thicknessM * 0.45 - (eaveY - thicknessM);
-        gShape.lineTo(gz, Math.max(0.05, gy));
-      }
-      gShape.lineTo(rz * 0.92, 0);
-      gShape.closePath();
-      const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.28, bevelEnabled: false });
-      const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
-      gRaw.translate(0, 0, -0.14);
-      gRaw.rotateY(Math.PI * 0.5);
-      gRaw.translate(xSign * (rx - 0.24), eaveY - thicknessM, 0);
-      gableGeos.push(gRaw);
-      if (withChiwen) {
+      if (withChiwen && !isYing) {
         goldGeos.push(createChiwenFinial(chiwenScale, xSign > 0).translate(xSign * (rx - 0.08), ridgeY + 0.08, 0));
       }
     }
@@ -578,6 +783,16 @@ export function createSolidCurvedXieshanRoof(options: {
       shRaw.rotateY(Math.PI * 0.5);
       shRaw.translate(xSign * gableHalfX, shBaseY, 0);
       gableGeos.push(shRaw);
+      // Bargeboards (`博风板`) + hanging `悬鱼` pendant ornament framing Xieshan gable!
+      addGableBargeboardAndPendant(
+        xSign * (gableHalfX + 0.18),
+        ridgeY + 0.1,
+        shHz,
+        evalY(splitV, gableHalfX / rx, splitV) - 0.12,
+        ridgeGeos,
+        goldGeos,
+        Math.max(0.85, Math.min(1.55, spanWidth / 24)),
+      );
 
       if (withChiwen) {
         goldGeos.push(createChiwenFinial(chiwenScale, xSign > 0).translate(xSign * (gableHalfX - 0.05), ridgeY + 0.14, 0));
@@ -611,6 +826,7 @@ export function createSolidCurvedDoubleEaveSkirt(options: {
   juzheSag?: number;
   lowerFeiyanLift?: number;
   tilePitchMeters?: number;
+  withLowerBeasts?: boolean;
 }): CurvedRoofPack {
   const {
     inRx,
@@ -623,6 +839,7 @@ export function createSolidCurvedDoubleEaveSkirt(options: {
     juzheSag = 0.36,
     lowerFeiyanLift = Math.max(0.75, Math.min(1.55, Math.max(lowRx, lowRz) * 0.048)),
     tilePitchMeters = 0.56,
+    withLowerBeasts = false,
   } = options;
 
   const evalLowY = (t: number, xAbsNorm: number, zAbsNorm: number) =>
@@ -659,6 +876,13 @@ export function createSolidCurvedDoubleEaveSkirt(options: {
         hipPts.push(p);
       }
       ridgeGeos.push(buildCurvedTube(hipPts, Math.max(0.18, Math.min(0.28, lowRx * 0.01)), 6));
+      if (withLowerBeasts) {
+        for (const bt of [0.22, 0.36, 0.5, 0.64, 0.78, 0.91]) {
+          const bp = new THREE.Vector3();
+          sampleFB(xSign > 0 ? 1 : 0, bt, bp);
+          goldGeos.push(createHipBeast(bp.x, bp.y + 0.14, bp.z, 1.05));
+        }
+      }
       goldGeos.push(createCornerWindBell(xSign * (lowRx - 0.08), evalLowY(1, 1, 1) - thicknessM * 0.65, zSign * (lowRz - 0.08)));
     }
   }

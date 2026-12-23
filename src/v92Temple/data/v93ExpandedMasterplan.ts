@@ -7,50 +7,60 @@ import type { V92ErrataRoadRecord } from "./errataDataLoader";
  * Authorized independent revision layered IN MEMORY over immutable V9.2 frozen files
  * and v9.2-errata-r1-20261219. Old frozen files are NEVER overwritten or deleted.
  *
- * Key upgrades:
- * 1. Real east-west map expansion (~140,000㎡ -> ~196,000㎡+, core east-west widened ±56m..±92m,
- *    east lotus pond & retreat courtyard shifted +28m east, west outer wing expanded -29m west).
- * 2. Dignified architectural proportions:
- *    - #03 大雄宝殿: lowered total height (40.57m -> 23.8m) while widening slightly to 52×30m
- *      with harmonized doors (main 7.2×6.8m bifold, side 4.2×5.4m).
- *    - #01 山门殿: expanded to 40×16×14.8m (stylobate 44×18m).
- *    - #02 天王殿: expanded to 34×19×14.2m (stylobate 38×22m).
- *    - #04 观音殿 & #05 地藏殿: expanded substantially to 30×17×13.8m (approaching #01 scale!),
- *      shifted outward to X=±62m for generous 27.5m body-to-body / 23.3m eave-to-eave clear gaps.
- *    - Side & upper halls (#06-#09, #12-#15, #18-#19) broadened proportionally.
- * 3. Realigned roads & fire lanes (VR16W @ X=-92, VR17E @ X=+90, VR10 @ Z=-1.0, VR12 @ Z=-41.5,
- *    plus generous side spurs & pond/retreat routes) with zero overlaps.
+ * V9.4 Site-Wide Spacing Expansion:
+ * - Every hall keeps its full monumental footprint while expanding ALL inter-hall eave gaps
+ *   across the entire temple to ~16m–46m+ with wide, straight, unobstructed avenues.
+ * - Upper north terrace (Y=2.4m) deepened in memory from 43m -> 84m (Z in [-138, -54]) so
+ *   #03 <-> #18 (22.9m), #18 <-> #19 (20.4m), and #19 <-> #24 (19.5m) breathe generously.
+ * - Side courtyard avenues shifted out (VR10/VR12 @ ±55m, VR11 @ ±78m, VR16W/VR17E @ ±132m)
+ *   and flanking halls (#04/#05 @ ±86m, #14/#15 @ ±54m, #12/#13 @ ±102m) spread widely.
  */
 
-export const V93_MASTERPLAN_VERSION = "V9.3-Expanded-20261220";
+export const V93_MASTERPLAN_VERSION = "V9.4-Spacious-Masterplan-20261223";
 
-export const V93_EAST_SHIFT_M = 28; // East pond & retreat wing shift
-export const V93_VR17E_X = 90.0;
-export const V93_VR17E_HALF_W = 2.75; // 5.5m wide fire lane => [87.25, 92.75]
-export const V93_VR17E_EAST_EDGE_X = V93_VR17E_X + V93_VR17E_HALF_W; // 92.75
-export const V93_VR16W_X = -92.0;
+export const V93_EAST_SHIFT_M = 80; // East pond & retreat wing cleanly east of VR17E @ +132m
+export const V93_NORTH_SHIFT_M = -46; // Upper north terrace deepened -46m -> Pagoda forest & VR21 shift north -46m
+export const V93_AXIS_SIDE_ROAD_X = 55.0; // VR10/VR12 N-S avenues flanking #03 (eX=±28.9) & #04/#05 (burner @ ±66.2)
+export const V93_COURTYARD_AVENUE_X = 78.0; // VR11 N-S avenues dead-center between ±54 & ±102 halls
+export const V93_VR17E_X = 132.0;
+export const V93_VR17E_HALF_W = 2.75; // 5.5m wide fire lane => [129.25, 134.75]
+export const V93_VR17E_EAST_EDGE_X = V93_VR17E_X + V93_VR17E_HALF_W; // 134.75
+export const V93_VR16W_X = -132.0;
 
-export const V93_POND01_CENTER_X = 105 + V93_EAST_SHIFT_M; // 133.0
+export const V93_POND01_CENTER_X = 105 + V93_EAST_SHIFT_M; // 185.0
 export const V93_POND01_CENTER_Z = -52;
+
+// Upper terrace & Pagoda slope boundaries (in-memory overlay aligned with V93_NORTH_SHIFT_M)
+export const V93_TERRACE_SLOPE_SOUTH_Z = -42.0;
+export const V93_TERRACE_SLOPE_NORTH_Z = -54.0; // gentle 12m slope 0 -> 2.4m (20%)
+export const V93_UPPER_TERRACE_NORTH_Z = -138.0; // flat Y=2.4m terrace Z in [-138, -54] (84m deep!)
+export const V93_PAGODA_SLOPE_NORTH_Z = -191.0; // exact 53m slope 2.4 -> 5.686m (6.2%)
+
+// Key South & Central Z anchors referenced by road/terrain/building/UI builders
+export const V93_GATE39_Z = 214.0;
+export const V93_HALL01_Z = 164.0; // stylo [155.0, 173.0]
+export const V93_WALL38_Z = 136.0; // forecourt screen wall
+export const V93_HALL02_Z = 95.0; // stylo [84.0, 106.0]
+export const V93_HALL18_Z = -70.8; // Y=2.4m
+export const V93_HALL19_Z = -110.9; // Y=2.4m
+export const V93_GATE24_Z = -97.0 + V93_NORTH_SHIFT_M; // -143.0 (Y=2.71m)
+export const V93_HALL32_X = 54.0;
+export const V93_HALL32_Z = 200.0; // door west at X=51.0, Z=202.0; VR02-REST ends at X=50.3, Z=202.0
 
 /**
  * Soaring Cloud Peak Summit (`云海观景台`) & Winding Ancient Trail (`通天云径`) specs.
- * Peak sits cleanly above surrounding treeline (treeline stops at Y=36m / R=38m from summit),
- * surrounded by a dense multi-tier cloud sea drifting at Y=34..45m.
  */
 export const V93_SUMMIT_CENTER_X = 0;
-export const V93_SUMMIT_CENTER_Z = -238;
+export const V93_SUMMIT_CENTER_Z = -238 + V93_NORTH_SHIFT_M; // -284
 export const V93_SUMMIT_ELEVATION_Y = 58.0;
 export const V93_SUMMIT_WIDTH_M = 36.0;
 export const V93_SUMMIT_DEPTH_M = 28.0;
-export const V93_SUMMIT_SOUTH_EDGE_Z = V93_SUMMIT_CENTER_Z + V93_SUMMIT_DEPTH_M * 0.5; // -224.0
+export const V93_SUMMIT_SOUTH_EDGE_Z = V93_SUMMIT_CENTER_Z + V93_SUMMIT_DEPTH_M * 0.5; // -270.0
 export const V93_SUMMIT_TREELINE_MAX_Y = 36.0;
 export const V93_SUMMIT_CLEAR_RADIUS_M = 38.0;
 
 /**
- * Natural winding ancient mountain switchback trail (`通天云径`):
- * Wide organic S-curves across X in [-18m, +18m] give gentle hikeable mountain grades
- * (~21°–26° instead of jagged 36°–52° cliff walls!) from Y=5.686m to Y=58.0m peak!
+ * Natural winding ancient mountain switchback trail (`通天云径`), shifted north by V93_NORTH_SHIFT_M:
  */
 export const V93_VR21_WAYPOINTS: Array<{
   pos: [number, number, number];
@@ -58,17 +68,17 @@ export const V93_VR21_WAYPOINTS: Array<{
   steps?: number;
   widthM: number;
 }> = [
-  { pos: [0.0, 5.686, -145.9], kind: "trail", widthM: 3.4 },
-  { pos: [-10.5, 9.8, -153.0], kind: "trail", widthM: 3.3 },
-  { pos: [-18.5, 14.2, -160.5], kind: "trail", widthM: 3.2 },
-  { pos: [-10.0, 19.6, -168.5], kind: "trail", widthM: 3.2 },
-  { pos: [8.5, 25.4, -176.5], kind: "trail", widthM: 3.2 },
-  { pos: [18.5, 31.2, -184.5], kind: "trail", widthM: 3.1 },
-  { pos: [10.0, 36.8, -192.5], kind: "trail", widthM: 3.1 },
-  { pos: [-9.0, 42.6, -200.5], kind: "trail", widthM: 3.1 },
-  { pos: [-16.0, 48.0, -208.5], kind: "trail", widthM: 3.1 },
-  { pos: [-6.0, 53.2, -216.5], kind: "trail", widthM: 3.2 },
-  { pos: [0.0, 58.0, -224.0], kind: "trail", widthM: 3.4 },
+  { pos: [0.0, 5.686, -145.9 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.4 },
+  { pos: [-10.5, 9.8, -153.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.3 },
+  { pos: [-18.5, 14.2, -160.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
+  { pos: [-10.0, 19.6, -168.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
+  { pos: [8.5, 25.4, -176.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
+  { pos: [18.5, 31.2, -184.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
+  { pos: [10.0, 36.8, -192.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
+  { pos: [-9.0, 42.6, -200.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
+  { pos: [-16.0, 48.0, -208.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
+  { pos: [-6.0, 53.2, -216.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
+  { pos: [0.0, 58.0, -224.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.4 },
 ];
 
 export interface V93SmoothedTrailPoint {
@@ -76,16 +86,11 @@ export interface V93SmoothedTrailPoint {
   y: number;
   z: number;
   widthM: number;
-  s: number; // cumulative arc length from start
+  s: number;
 }
 
 let cachedSmoothedVr21: V93SmoothedTrailPoint[] | null = null;
 
-/**
- * Generates a single continuous Catmull-Rom sampled centerline for VR21 (通天云径)
- * with strictly monotonic gentle elevation progression and pinned exact endpoints.
- * Shared identically by terrain ridge sculpting, trail ribbon rendering, collision quads, and tests.
- */
 export function getSmoothedVr21Points(samples = 72): readonly V93SmoothedTrailPoint[] {
   if (samples === 72 && cachedSmoothedVr21) return cachedSmoothedVr21;
 
@@ -103,7 +108,6 @@ export function getSmoothedVr21Points(samples = 72): readonly V93SmoothedTrailPo
     );
   };
 
-  // First pass: dense XZ curve + width, then compute exact horizontal arc length
   const raw: Array<{ x: number; z: number; widthM: number }> = [];
   for (let i = 0; i <= samples; i++) {
     const u = (i / samples) * (n - 1);
@@ -118,7 +122,6 @@ export function getSmoothedVr21Points(samples = 72): readonly V93SmoothedTrailPo
     const widthM = ctrl[i1].widthM + (ctrl[i2].widthM - ctrl[i1].widthM) * t;
     raw.push({ x, z, widthM });
   }
-  // Pin exact start & end anchors
   raw[0].x = ctrl[0].pos[0];
   raw[0].z = ctrl[0].pos[2];
   raw[raw.length - 1].x = ctrl[n - 1].pos[0];
@@ -132,8 +135,6 @@ export function getSmoothedVr21Points(samples = 72): readonly V93SmoothedTrailPo
   const startY = ctrl[0].pos[1];
   const endY = ctrl[n - 1].pos[1];
 
-  // Smooth constant-grade elevation eased gently near entry & summit threshold
-  // (smoothstep slope stays very natural with zero sudden kinks or cliff steps!)
   const easeProfile = (u: number) => {
     const gentle = u * u * (3 - 2 * u);
     return u * 0.78 + gentle * 0.22;
@@ -169,79 +170,71 @@ export interface V93ExtraPagodaSpec {
 }
 
 /**
- * 8 additional organically clustered closed monumental pagodas expanding the north Pagoda Forest
+ * 8 additional organically clustered closed monumental pagodas spread wider across the north Pagoda Forest
  * alongside #25 (7-tier main), #26 (5-tier east), #37 (5-tier west) => 11 varied pagodas total!
- * All pagodas are solid sealed memorial structures with ZERO doors/entrances.
  */
 export const V93_EXTRA_PAGODAS: readonly V93ExtraPagodaSpec[] = [
-  { id: "PG_E1", name: "灵岩砖塔", x: 19.0, z: -118.0, width: 4.8, height: 15.2, tiers: 5, style: "square-tang", tone: "ochre" },
-  { id: "PG_W1", name: "静月石塔", x: -19.5, z: -119.5, width: 4.6, height: 13.8, tiers: 5, style: "octagonal", tone: "stone" },
-  { id: "PG_E2", name: "慈云覆钵塔", x: 46.5, z: -128.5, width: 5.2, height: 11.4, tiers: 3, style: "stupa", tone: "warm" },
-  { id: "PG_W2", name: "妙法覆钵塔", x: -46.5, z: -127.0, width: 5.0, height: 10.6, tiers: 3, style: "stupa", tone: "warm" },
-  { id: "PG_NE", name: "普慧七级塔", x: 24.5, z: -136.5, width: 5.6, height: 21.0, tiers: 7, style: "octagonal", tone: "ochre" },
-  { id: "PG_NW", name: "清凉五级塔", x: -24.5, z: -137.0, width: 5.1, height: 16.5, tiers: 5, style: "square-tang", tone: "stone" },
-  { id: "PG_E3", name: "松涛小塔", x: 56.5, z: -116.5, width: 3.8, height: 9.2, tiers: 3, style: "octagonal", tone: "stone" },
-  { id: "PG_W3", name: "竹韵小塔", x: -57.5, z: -117.5, width: 4.0, height: 9.8, tiers: 3, style: "square-tang", tone: "ochre" },
+  { id: "PG_E1", name: "灵岩砖塔", x: 24.0, z: -162.0, width: 4.8, height: 15.2, tiers: 5, style: "square-tang", tone: "ochre" },
+  { id: "PG_W1", name: "静月石塔", x: -24.5, z: -163.5, width: 4.6, height: 13.8, tiers: 5, style: "octagonal", tone: "stone" },
+  { id: "PG_E2", name: "慈云覆钵塔", x: 56.5, z: -175.5, width: 5.2, height: 11.4, tiers: 3, style: "stupa", tone: "warm" },
+  { id: "PG_W2", name: "妙法覆钵塔", x: -56.5, z: -174.0, width: 5.0, height: 10.6, tiers: 3, style: "stupa", tone: "warm" },
+  { id: "PG_NE", name: "普慧七级塔", x: 30.5, z: -183.5, width: 5.6, height: 21.0, tiers: 7, style: "octagonal", tone: "ochre" },
+  { id: "PG_NW", name: "清凉五级塔", x: -30.5, z: -184.0, width: 5.1, height: 16.5, tiers: 5, style: "square-tang", tone: "stone" },
+  { id: "PG_E3", name: "松涛小塔", x: 70.5, z: -160.5, width: 3.8, height: 9.2, tiers: 3, style: "octagonal", tone: "stone" },
+  { id: "PG_W3", name: "竹韵小塔", x: -71.5, z: -161.5, width: 4.0, height: 9.8, tiers: 3, style: "square-tang", tone: "ochre" },
 ];
 
-/**
- * Main Hall #03 unified structural specification (read by both building builder & tests).
- * Round 3 (`V93-CURRENT-VISUAL-AND-WALKABILITY-CRITICAL-FIX`):
- * Disciplined height reduction (30.8m -> 26.8m total: wallH 13.2m, roofH 11.8m) by recessing
- * the stepped Imperial caisson (`藻井`) inside the hollow upper roof cavity while keeping zero
- * horizontal tie-beams across the central nave and 100% unobstructed view of Buddha's 14.02m apex!
- */
 export const V93_MAIN_HALL_03_SPEC = {
   bodyW: 52.0,
   bodyD: 30.0,
-  bodyCZ: -1.6, // world Z center = -21.6 => body Z = [-36.6, -6.6]
+  bodyCZ: -1.6,
   styloW: 56.0,
   styloD: 34.4,
-  styloCZ: -0.9, // world Z center = -20.9 => stylo Z = [-38.1, -3.7]
+  styloCZ: -0.9,
   stH: 1.8,
-  wallH: 12.2,
-  roofH: 10.2, // total = 24.2m (lowered 2.6m more from 26.8m, W:H = 2.15:1 Tang/Song majesty; clears 14.02m apex!)
+  wallH: 14.6,
+  roofH: 10.6,
   eaveOverhang: 2.9,
   mainDoorW: 7.6,
   mainDoorH: 6.8,
-  sideDoorW: 4.8, // harmonized main/side ratio = 1.58
+  sideDoorW: 4.8,
   sideDoorH: 5.8,
-  sideDoorCX: 13.8, // centered cleanly inside the widened open flanking colonnade bay!
-  stairW: 18.4, // grand ceremonial stone stair with marble cheek walls & walkable dragon center strip
+  sideDoorCX: 13.8,
+  stairW: 18.4,
 } as const;
 
 export const V93_CAPACITY_AUDIT = {
   oldBaselineAreaSqm: 140000,
   dailyTargetVisitors: 3000,
   peakFestivalVisitors: 5000,
-  coreOutdoorPlazasSqm: 9800,
+  coreOutdoorPlazasSqm: 14800,
   majorHallsNetIndoorSqm: 4450,
-  westLivingCourtyardSqm: 5600,
-  eastRetreatCourtyardSqm: 6200,
-  notes: "Daily 3,000 & peak 5,000 targets preserved with wider E-W egress lanes (5.5m fire lanes VR16W/VR17E) and dispersed western living courtyard.",
+  westLivingCourtyardSqm: 7400,
+  eastRetreatCourtyardSqm: 8600,
+  notes: "V9.4 site-wide expansion separates every hall by >=16–46m eave-to-eave with straight 4–5.8m stone avenues and generous courtyards.",
 } as const;
 
 export const V93_BOUNDARY_VERTICES: V92BoundaryVertex[] = [
-  { id: "B01", x: -92, z: -320 },
-  { id: "B02", x: 92, z: -320 },
-  { id: "B03", x: 118, z: -240 },
-  { id: "B04", x: 156, z: -178 },
-  { id: "B05", x: 218, z: -135 },
-  { id: "B06", x: 232, z: -85 },
-  { id: "B07", x: 246, z: -10 },
-  { id: "B08", x: 232, z: 65 },
-  { id: "B09", x: 218, z: 118 },
-  { id: "B10", x: 126, z: 134 },
-  { id: "B11", x: 116, z: 214 },
-  { id: "B12", x: -116, z: 214 },
-  { id: "B13", x: -126, z: 134 },
-  { id: "B14", x: -288, z: 115 },
-  { id: "B15", x: -222, z: 48 },
-  { id: "B16", x: -278, z: -20 },
-  { id: "B17", x: -222, z: -92 },
-  { id: "B18", x: -246, z: -155 },
-  { id: "B19", x: -136, z: -222 },
-  { id: "B20", x: -118, z: -270 },
+  { id: "B01", x: -115, z: -372 },
+  { id: "B02", x: 115, z: -372 },
+  { id: "B03", x: 152, z: -286 },
+  { id: "B04", x: 214, z: -214 },
+  { id: "B05", x: 286, z: -158 },
+  { id: "B06", x: 298, z: -92 },
+  { id: "B07", x: 312, z: -10 },
+  { id: "B08", x: 298, z: 80 },
+  { id: "B09", x: 284, z: 146 },
+  { id: "B10", x: 176, z: 170 },
+  { id: "B11", x: 158, z: 254 },
+  { id: "B12", x: -158, z: 254 },
+  { id: "B13", x: -168, z: 170 },
+  { id: "B14", x: -340, z: 142 },
+  { id: "B15", x: -278, z: 58 },
+  { id: "B16", x: -336, z: -22 },
+  { id: "B17", x: -278, z: -108 },
+  { id: "B18", x: -302, z: -188 },
+  { id: "B19", x: -176, z: -268 },
+  { id: "B20", x: -146, z: -318 },
 ];
 
 export function computePolygonAreaSqm(verts: V92BoundaryVertex[]): number {
@@ -263,19 +256,22 @@ interface EntityOverride {
 }
 
 const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
-  // === Central Axis (Dignified Proportions) ===
+  // === Central Axis (Generous N-S Spacing!) ===
+  "#39": { anchor: [0, 0, V93_GATE39_Z] },
   "#01": {
+    anchor: [0, 0, V93_HALL01_Z],
     bodySize: { width: 40.0, depth: 16.0, height: 14.8 },
     stylobate: { width: 44.0, depth: 18.0, height: 1.2 },
     eaveOverhangM: 2.2,
   },
+  "#38": { anchor: [0, 0, V93_WALL38_Z] },
   "#02": {
+    anchor: [0, 0, V93_HALL02_Z],
     bodySize: { width: 34.0, depth: 19.0, height: 14.2 },
     stylobate: { width: 38.0, depth: 22.0, height: 1.0 },
     eaveOverhangM: 2.0,
   },
   "#03": {
-    // Keep entity record synced with V9.3 rendered proportions (old frozen JSON remains untouched!)
     bodySize: {
       width: V93_MAIN_HALL_03_SPEC.bodyW,
       depth: V93_MAIN_HALL_03_SPEC.bodyD,
@@ -292,113 +288,115 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     eaveOverhangM: V93_MAIN_HALL_03_SPEC.eaveOverhang,
   },
   "#18": {
-    anchor: [0, 2.4, -60.5],
-    bodySize: { width: 36.0, depth: 16.5, height: 15.2 },
+    anchor: [0, 2.4, V93_HALL18_Z],
+    bodySize: { width: 36.0, depth: 16.5, height: 19.2 },
     stylobate: { width: 40.0, depth: 19.0, height: 0.9 },
     eaveOverhangM: 1.8,
   },
   "#19": {
-    anchor: [0, 2.4, -82.6],
-    bodySize: { width: 38.0, depth: 15.6, height: 17.0 },
+    anchor: [0, 2.4, V93_HALL19_Z],
+    bodySize: { width: 38.0, depth: 15.6, height: 21.88 },
     stylobate: { width: 42.0, depth: 18.0, height: 1.0 },
     eaveOverhangM: 1.9,
   },
+  "#24": { anchor: [0, 2.71, V93_GATE24_Z] },
+  "#25": { anchor: [0, 4.38, -124.0 + V93_NORTH_SHIFT_M] },
 
-  // === Flanking Main Halls (#04/#05) — expanded further toward #01 grand scale! ===
+  // === Flanking Main Halls (#04/#05) — 46.5m clear X-gap from #03! ===
   "#04": {
-    anchor: [63.5, 0, -14.0],
-    bodySize: { width: 32.0, depth: 18.0, height: 14.4 },
+    anchor: [86.0, 0, -16.0],
+    bodySize: { width: 32.0, depth: 18.0, height: 18.7 },
     stylobate: { width: 36.0, depth: 21.6, height: 0.9 },
     eaveOverhangM: 1.65,
   },
   "#05": {
-    anchor: [-63.5, 0, -14.0],
-    bodySize: { width: 32.0, depth: 18.0, height: 14.4 },
+    anchor: [-86.0, 0, -16.0],
+    bodySize: { width: 32.0, depth: 18.0, height: 17.5 },
     stylobate: { width: 36.0, depth: 21.6, height: 0.9 },
     eaveOverhangM: 1.65,
   },
 
-  // === Middle & Forecourt Courtyard Halls (Expanded Spacing & Taller Dignified Proportions) ===
+  // === Middle & Forecourt Courtyard Halls (Wide E-W & N-S Avenues!) ===
   "#06": {
-    anchor: [-46.0, 0, 52.0],
-    bodySize: { width: 23.0, depth: 14.5, height: 12.6 },
+    anchor: [-54.0, 0, 78.0],
+    bodySize: { width: 23.0, depth: 14.5, height: 14.2 },
     stylobate: { width: 26.0, depth: 17.5, height: 0.65 },
     eaveOverhangM: 1.35,
   },
   "#07": {
-    anchor: [46.0, 0, 52.0],
-    bodySize: { width: 23.0, depth: 14.5, height: 12.6 },
+    anchor: [54.0, 0, 78.0],
+    bodySize: { width: 23.0, depth: 14.5, height: 14.2 },
     stylobate: { width: 26.0, depth: 17.5, height: 0.65 },
     eaveOverhangM: 1.35,
   },
   "#08": {
-    anchor: [-72.0, 0, 52.0],
-    bodySize: { width: 21.0, depth: 13.5, height: 12.0 },
+    anchor: [-102.0, 0, 78.0],
+    bodySize: { width: 21.0, depth: 13.5, height: 15.0 },
     stylobate: { width: 24.0, depth: 16.5, height: 0.65 },
     eaveOverhangM: 1.25,
   },
   "#09": {
-    anchor: [72.0, 0, 52.0],
-    bodySize: { width: 21.0, depth: 13.5, height: 12.0 },
+    anchor: [102.0, 0, 78.0],
+    bodySize: { width: 21.0, depth: 13.5, height: 15.0 },
     stylobate: { width: 24.0, depth: 16.5, height: 0.65 },
     eaveOverhangM: 1.25,
   },
-  "#10": { anchor: [-56.0, 0, 102.0] },
-  "#11": { anchor: [56.0, 0, 102.0] },
+  "#10": { anchor: [-78.0, 0, 134.0] },
+  "#11": { anchor: [78.0, 0, 134.0] },
   "#12": {
-    anchor: [-72.0, 0, 21.0],
-    bodySize: { width: 19.0, depth: 12.5, height: 11.0 },
+    anchor: [-102.0, 0, 30.0],
+    bodySize: { width: 19.0, depth: 12.5, height: 13.2 },
     stylobate: { width: 21.6, depth: 15.1, height: 0.55 },
     eaveOverhangM: 1.15,
   },
   "#13": {
-    anchor: [72.0, 0, 21.0],
+    anchor: [102.0, 0, 30.0],
     bodySize: { width: 19.0, depth: 12.5, height: 11.0 },
     stylobate: { width: 21.6, depth: 15.1, height: 0.55 },
     eaveOverhangM: 1.15,
   },
   "#14": {
-    anchor: [-46.0, 0, 21.0],
+    anchor: [-54.0, 0, 30.0],
     bodySize: { width: 20.0, depth: 13.0, height: 11.6 },
     stylobate: { width: 22.6, depth: 15.6, height: 0.55 },
     eaveOverhangM: 1.15,
   },
   "#15": {
-    anchor: [46.0, 0, 21.0],
+    anchor: [54.0, 0, 30.0],
     bodySize: { width: 20.0, depth: 13.0, height: 11.6 },
     stylobate: { width: 22.6, depth: 15.6, height: 0.55 },
     eaveOverhangM: 1.15,
   },
 
-  // === Western Bamboo Living Courtyard (`西苑禅居·五观院`, C-class dispersed west of VR16W!) ===
+  // === Western Bamboo Living Courtyard (west of VR16W @ -132m!) ===
   "#16": {
-    anchor: [-132.0, 0, -20.0],
+    anchor: [-178.0, 0, -24.0],
     rotYDeg: 90,
     bodySize: { width: 25.0, depth: 16.5, height: 12.4 },
     stylobate: { width: 28.0, depth: 19.4, height: 0.65 },
     eaveOverhangM: 1.3,
   },
   "#17": {
-    anchor: [-132.0, 0, 14.0],
+    anchor: [-178.0, 0, 28.0],
     rotYDeg: 90,
     bodySize: { width: 20.0, depth: 12.5, height: 11.0 },
     stylobate: { width: 22.4, depth: 14.9, height: 0.55 },
     eaveOverhangM: 1.2,
   },
   "#20": {
-    anchor: [64.0, 2.4, -59.0],
+    anchor: [92.0, 2.4, -68.0],
     bodySize: { width: 20.0, depth: 13.5, height: 11.2 },
     stylobate: { width: 22.6, depth: 16.0, height: 0.6 },
     eaveOverhangM: 1.2,
   },
   "#21": {
-    anchor: [64.0, 2.4, -87.0],
+    anchor: [92.0, 2.4, -112.0],
     bodySize: { width: 17.0, depth: 12.5, height: 10.6 },
     stylobate: { width: 19.4, depth: 14.9, height: 0.6 },
     eaveOverhangM: 1.15,
   },
   "#22": {
-    anchor: [-164.0, 0, -20.0],
+    anchor: [-222.0, 0, -24.0],
     rotYDeg: 90,
     bodySize: { width: 17.0, depth: 12.5, height: 9.8 },
     stylobate: { width: 19.4, depth: 14.9, height: 0.5 },
@@ -406,31 +404,31 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
   },
 
   // === South & North Ancillary Landmarks ===
-  "#30": { anchor: [32.0, 0, 158.0] },
-  "#31": { anchor: [-32.0, 0, 158.0] },
+  "#30": { anchor: [34.0, 0, 192.0] },
+  "#31": { anchor: [-34.0, 0, 192.0] },
   "#32": {
-    anchor: [44.0, 0, 162.0], // keep T05 exact recessed step alignment on VR02-REST
+    anchor: [V93_HALL32_X, 0, V93_HALL32_Z],
     bodySize: { width: 8.0, depth: 6.0, height: 5.4 },
     stylobate: { width: 9.4, depth: 7.4, height: 0.3 },
     eaveOverhangM: 0.95,
   },
   "#33": {
-    anchor: [-132.0, 0, 44.0],
+    anchor: [-178.0, 0, 68.0],
     rotYDeg: 90,
     bodySize: { width: 8.0, depth: 6.0, height: 5.4 },
     stylobate: { width: 9.4, depth: 7.4, height: 0.35 },
     eaveOverhangM: 0.95,
   },
-  "#40": { anchor: [30.0, 0, 114.0] },
-  "#41": { anchor: [-30.0, 0, 114.0] },
+  "#40": { anchor: [42.0, 0, 148.0] },
+  "#41": { anchor: [-42.0, 0, 148.0] },
 
-  // === Pagoda Forest Flanks ===
-  "#26": { anchor: [32.0, 4.38, -124.0] },
-  "#27": { anchor: [64.0, 5.13, -136.0] },
-  "#36": { anchor: [-64.0, 5.13, -136.0] },
-  "#37": { anchor: [-32.0, 4.38, -124.0] },
+  // === Pagoda Forest Flanks (shifted north -46m and spread wider!) ===
+  "#26": { anchor: [40.0, 4.38, -124.0 + V93_NORTH_SHIFT_M] },
+  "#27": { anchor: [78.0, 5.13, -138.0 + V93_NORTH_SHIFT_M] },
+  "#36": { anchor: [-78.0, 5.13, -138.0 + V93_NORTH_SHIFT_M] },
+  "#37": { anchor: [-40.0, 4.38, -124.0 + V93_NORTH_SHIFT_M] },
   "#42": {
-    anchor: [46.0, 3.27, -106.0],
+    anchor: [62.0, 3.27, -110.0 + V93_NORTH_SHIFT_M],
     bodySize: { width: 7.0, depth: 5.5, height: 6.2 },
     stylobate: { width: 8.4, depth: 6.9, height: 0.4 },
     eaveOverhangM: 1.0,
@@ -446,7 +444,7 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     anchor: [V93_SUMMIT_CENTER_X, V93_SUMMIT_ELEVATION_Y, V93_SUMMIT_CENTER_Z],
   },
 
-  // === East Retreat Courtyard & Lotus Pond (+28m East Shift; #28M & #28S raised for airy interiors!) ===
+  // === East Retreat Courtyard & Lotus Pond (+80m East Shift; generous spacing around #28M!) ===
   "POND01": { anchor: [V93_POND01_CENTER_X, 0, V93_POND01_CENTER_Z] },
   "#23": {
     anchor: [76 + V93_EAST_SHIFT_M, 0, -52.0],
@@ -455,33 +453,33 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     eaveOverhangM: 1.25,
   },
   "#34": {
-    anchor: [135.5 + V93_EAST_SHIFT_M, 0, -24.0],
+    anchor: [138 + V93_EAST_SHIFT_M, 0, -24.0],
     bodySize: { width: 8.0, depth: 6.0, height: 5.4 },
     stylobate: { width: 9.4, depth: 7.4, height: 0.35 },
     eaveOverhangM: 0.95,
   },
   "#35": {
-    anchor: [135.5 + V93_EAST_SHIFT_M, 0, -56.0],
+    anchor: [138 + V93_EAST_SHIFT_M, 0, -56.0],
     bodySize: { width: 15.0, depth: 10.5, height: 8.6 },
     stylobate: { width: 17.4, depth: 12.9, height: 0.45 },
     eaveOverhangM: 1.15,
   },
   "#28M": {
-    anchor: [84 + V93_EAST_SHIFT_M, 0, 38.0],
-    bodySize: { width: 40.0, depth: 22.0, height: 13.2 },
+    anchor: [84 + V93_EAST_SHIFT_M, 0, 44.0],
+    bodySize: { width: 40.0, depth: 22.0, height: 15.4 },
     stylobate: { width: 43.2, depth: 25.2, height: 0.8 },
     eaveOverhangM: 1.75,
   },
-  "#28S01": { anchor: [76 + V93_EAST_SHIFT_M, 0, -4.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S02": { anchor: [76 + V93_EAST_SHIFT_M, 0, 76.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S03": { anchor: [112 + V93_EAST_SHIFT_M, 0, -4.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S04": { anchor: [112 + V93_EAST_SHIFT_M, 0, 22.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S05": { anchor: [112 + V93_EAST_SHIFT_M, 0, 48.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S06": { anchor: [112 + V93_EAST_SHIFT_M, 0, 76.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S07": { anchor: [142 + V93_EAST_SHIFT_M, 0, -4.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S08": { anchor: [142 + V93_EAST_SHIFT_M, 0, 22.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S09": { anchor: [142 + V93_EAST_SHIFT_M, 0, 48.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
-  "#28S10": { anchor: [142 + V93_EAST_SHIFT_M, 0, 76.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S01": { anchor: [76 + V93_EAST_SHIFT_M, 0, -8.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S02": { anchor: [76 + V93_EAST_SHIFT_M, 0, 92.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S03": { anchor: [126 + V93_EAST_SHIFT_M, 0, -8.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S04": { anchor: [126 + V93_EAST_SHIFT_M, 0, 22.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S05": { anchor: [126 + V93_EAST_SHIFT_M, 0, 56.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S06": { anchor: [126 + V93_EAST_SHIFT_M, 0, 92.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S07": { anchor: [160 + V93_EAST_SHIFT_M, 0, -8.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S08": { anchor: [160 + V93_EAST_SHIFT_M, 0, 22.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S09": { anchor: [160 + V93_EAST_SHIFT_M, 0, 56.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
+  "#28S10": { anchor: [160 + V93_EAST_SHIFT_M, 0, 92.0], bodySize: { width: 8.0, depth: 6.6, height: 6.8 }, stylobate: { width: 9.6, depth: 8.2, height: 0.45 }, eaveOverhangM: 1.05 },
 };
 
 export function applyV93EntityOverrides(base: V92EntityRecord[]): V92EntityRecord[] {
@@ -499,118 +497,135 @@ export function applyV93EntityOverrides(base: V92EntityRecord[]): V92EntityRecor
   });
 }
 
+const sx = V93_AXIS_SIDE_ROAD_X; // 55.0
+const ax = V93_COURTYARD_AVENUE_X; // 78.0
+const ns = V93_NORTH_SHIFT_M; // -46
+const ex = V93_EAST_SHIFT_M; // 80
+
 const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, number][]; widthM?: number }> = {
-  // South forecourt spurs (keep VR02-REST aligned to #32 at X=40.3!)
-  "VR02-W": { waypoints: [[0, 0, 158], [-28.8, 0, 158]] },
-  "VR02-E": { waypoints: [[0, 0, 158], [28.8, 0, 158]] },
-  "VR02-REST": { waypoints: [[18, 0, 164], [40.3, 0, 164]] },
+  // South imperial axis & forecourt spurs
+  "VR01": { widthM: 6.0, waypoints: [[0, 0, 236], [0, 0, 214], [0, 0, 196]] },
+  "VR02": { widthM: 8.0, waypoints: [[0, 0, 196], [0, 0, 173]] },
+  "VR02-W": { waypoints: [[0, 0, 196], [-30.0, 0, 192]] },
+  "VR02-E": { waypoints: [[0, 0, 196], [30.0, 0, 192]] },
+  "VR02-REST": { waypoints: [[18, 0, 202], [50.3, 0, 202]] },
+  "VR04": { widthM: 5.4, waypoints: [[0, 0, 155.0], [0, 0, 137.3]] },
+  "VR05-W": { widthM: 3.4, waypoints: [[0, 0, 137.3], [-14.8, 0, 137.3], [-14.8, 0, 134.7], [0, 0, 134.7]] },
+  "VR05-E": { widthM: 3.4, waypoints: [[0, 0, 137.3], [14.8, 0, 137.3], [14.8, 0, 134.7], [0, 0, 134.7]] },
 
-  // Bell/Drum plaza cross routes
-  "VR06-W": { waypoints: [[0, 0, 108.7], [-20, 0, 107], [-32, 0, 107], [-40, 0, 102], [-47.5, 0, 102]] },
-  "VR06-E": { waypoints: [[0, 0, 108.7], [20, 0, 107], [32, 0, 107], [40, 0, 102], [47.5, 0, 102]] },
+  // Bell/Drum plaza cross routes (aligned to #10/#11 @ ±78, 134!)
+  "VR06-W": { widthM: 4.4, waypoints: [[0, 0, 134.7], [-28, 0, 134], [-58, 0, 134], [-69.5, 0, 134]] },
+  "VR06-E": { widthM: 4.4, waypoints: [[0, 0, 134.7], [28, 0, 134], [58, 0, 134], [69.5, 0, 134]] },
+  "VR07": { widthM: 5.0, waypoints: [[0, 0, 134.7], [0, 0, 106.0]] },
+  "VR08": { widthM: 6.4, waypoints: [[0, 0, 84.0], [0, 0, 32.0], [0, 0, -2.0]] },
 
-  // Middle courtyard east-west avenue (between #14/#15 and #06/#07)
-  "VR09-W": { waypoints: [[0, 0, 33], [-60, 0, 33]] },
-  "VR09-E": { waypoints: [[0, 0, 33], [60, 0, 33]] },
+  // Middle courtyard east-west avenue (centered dead-between Z=30 & Z=78!)
+  "VR09-W": { widthM: 4.6, waypoints: [[0, 0, 54.0], [-ax, 0, 54.0]] },
+  "VR09-E": { widthM: 4.6, waypoints: [[0, 0, 54.0], [ax, 0, 54.0]] },
 
-  // #03 Forecourt (VR10) & North Processional (VR12) flanking widened 52×30m #03 & ±62m #04/#05!
-  "VR10-W": { widthM: 4.2, waypoints: [[0, 0, -1.0], [-40.0, 0, -1.0], [-40.0, 0, -14.0]] },
-  "VR10-E": { widthM: 4.2, waypoints: [[0, 0, -1.0], [40.0, 0, -1.0], [40.0, 0, -14.0]] },
-  "VR12-W": { widthM: 3.8, waypoints: [[-40.0, 0, -14.0], [-40.0, 0, -41.5], [0, 0, -41.5]] },
-  "VR12-E": { widthM: 3.8, waypoints: [[40.0, 0, -14.0], [40.0, 0, -41.5], [0, 0, -41.5]] },
+  // #03 Forecourt (VR10) & North Processional (VR12) flanking #03 & ±86m #04/#05!
+  "VR10-W": { widthM: 4.6, waypoints: [[0, 0, -0.5], [-sx, 0, -0.5], [-sx, 0, -16.0]] },
+  "VR10-E": { widthM: 4.6, waypoints: [[0, 0, -0.5], [sx, 0, -0.5], [sx, 0, -16.0]] },
+  "VR12-W": { widthM: 4.4, waypoints: [[-sx, 0, -16.0], [-sx, 0, -43.5], [0, 0, -43.5]] },
+  "VR12-E": { widthM: 4.4, waypoints: [[sx, 0, -16.0], [sx, 0, -43.5], [0, 0, -43.5]] },
 
-  // North-south side courtyard corridors (X=±60m sits cleanly between inner ±46m & outer ±72m halls!)
-  "VR11-W1": { waypoints: [[-47.5, 0, 102], [-60.0, 0, 74], [-60.0, 0, 46], [-60.0, 0, 33]] },
-  "VR11-W2": { waypoints: [[-60.0, 0, 33], [-60.0, 0, 21], [-60.0, 0, 6], [-40.0, 0, 6], [-40.0, 0, -14.0]] },
-  "VR11-E1": { waypoints: [[47.5, 0, 102], [60.0, 0, 74], [60.0, 0, 46], [60.0, 0, 33]] },
-  "VR11-E2": { waypoints: [[60.0, 0, 33], [60.0, 0, 21], [60.0, 0, 6], [40.0, 0, 6], [40.0, 0, -14.0]] },
-  "VR11-RESTW": { waypoints: [[-92.0, 0, 44.0], [-114.0, 0, 44.0], [-127.4, 0, 44.0]] },
+  // Straight north-south side courtyard avenues (X=±78m dead-center between ±54 & ±102 halls!)
+  "VR11-W1": { widthM: 4.2, waypoints: [[-69.5, 0, 134], [-ax, 0, 108], [-ax, 0, 78], [-ax, 0, 54.0]] },
+  "VR11-W2": { widthM: 4.2, waypoints: [[-ax, 0, 54.0], [-ax, 0, 30], [-ax, 0, 7], [-sx, 0, 7], [-sx, 0, -16.0]] },
+  "VR11-E1": { widthM: 4.2, waypoints: [[69.5, 0, 134], [ax, 0, 108], [ax, 0, 78], [ax, 0, 54.0]] },
+  "VR11-E2": { widthM: 4.2, waypoints: [[ax, 0, 54.0], [ax, 0, 30], [ax, 0, 7], [sx, 0, 7], [sx, 0, -16.0]] },
+  "VR11-RESTW": { widthM: 3.6, waypoints: [[V93_VR16W_X, 0, 68.0], [-156.0, 0, 68.0], [-173.4, 0, 68.0]] },
 
-  // Upper terrace links (clear of widened #18/#19 & flush with #24 at Z=-92.8!)
-  "VR13": { widthM: 5.8, waypoints: [[0, 0, -41.5], [0, 0, -43.5], [0, 2.4, -49.5]] },
-  "VR14-W": { waypoints: [[0, 2.4, -49.5], [-32, 2.4, -49.5], [-32, 2.4, -60], [-32, 2.4, -71.5], [-24, 2.4, -71.5], [-24, 2.4, -92.8], [0, 2.4, -92.8]] },
-  "VR14-E": { waypoints: [[0, 2.4, -49.5], [32, 2.4, -49.5], [32, 2.4, -60], [32, 2.4, -82], [32, 2.4, -92.8], [0, 2.4, -92.8]] },
+  // Upper terrace links (clear of widened #18 @ -70.8 & #19 @ -110.9, flush with #24 @ -138.8!)
+  "VR13": { widthM: 5.8, waypoints: [[0, 0, -43.5], [0, 0, -45.5], [0, 2.4, -55.5]] },
+  "VR14-W": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [-38, 2.4, -55.5], [-38, 2.4, -89.0], [-38, 2.4, -138.8], [0, 2.4, -138.8]] },
+  "VR14-E": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [38, 2.4, -55.5], [38, 2.4, -89.0], [38, 2.4, -138.8], [0, 2.4, -138.8]] },
+  "VR15N": { widthM: 5.5, waypoints: [[V93_VR16W_X, 2.71, V93_GATE24_Z], [-24, 2.71, V93_GATE24_Z], [24, 2.71, V93_GATE24_Z], [V93_VR17E_X, 2.71, V93_GATE24_Z]] },
 
-  // Expanded East & West Fire Lanes (`VR16W` @ -92, `VR17E` @ +90)
+  // Expanded East & West Fire Lanes (`VR16W` @ -132, `VR17E` @ +132)
   "VR16W": {
     widthM: 5.5,
     waypoints: [
-      [-28.8, 0, 158],
-      [-28.8, 0, 165],
-      [V93_VR16W_X, 0, 165],
+      [-28.8, 0, 196],
+      [-28.8, 0, 205],
+      [V93_VR16W_X, 0, 205],
       [V93_VR16W_X, 0, -12],
-      [V93_VR16W_X, 1.4, -52],
-      [V93_VR16W_X, 2.4, -95],
-      [-24, 2.71, -97],
+      [V93_VR16W_X, 1.4, -50],
+      [V93_VR16W_X, 2.4, -138],
+      [-24, 2.71, V93_GATE24_Z],
     ],
   },
   "VR17E": {
     widthM: 5.5,
     waypoints: [
-      [18, 0, 158],
-      [18, 0, 170],
-      [V93_VR17E_X, 0, 170],
+      [18, 0, 196],
+      [18, 0, 210],
+      [V93_VR17E_X, 0, 210],
       [V93_VR17E_X, 0, -29],
       [V93_VR17E_X, 0, -32],
-      [V93_VR17E_X, 2.4, -72],
-      [V93_VR17E_X, 2.4, -95],
-      [24, 2.71, -97],
+      [V93_VR17E_X, 2.4, -76],
+      [V93_VR17E_X, 2.4, -138],
+      [24, 2.71, V93_GATE24_Z],
     ],
   },
 
-  // East Pond & Retreat Courtyard (+28m East Shift; Z=-35.5 clears expanded #04 north stylobate at -32.0!)
+  // East Pond & Retreat Courtyard (+80m East Shift)
   "VR18-POND": {
     waypoints: [
-      [40.0, 0, -14],
-      [40.0, 0, -35.5],
-      [68 + V93_EAST_SHIFT_M, 0, -35.5],
-      [68 + V93_EAST_SHIFT_M, 0, -52],
-      [68 + V93_EAST_SHIFT_M, 0, -89.5],
+      [sx, 0, -16],
+      [sx, 0, -36.5],
+      [68 + ex, 0, -36.5],
+      [68 + ex, 0, -52],
+      [68 + ex, 0, -89.5],
     ],
   },
   "VR18-TEA": {
     waypoints: [
-      [68 + V93_EAST_SHIFT_M, 0, -89.5],
-      [127.8 + V93_EAST_SHIFT_M, 0, -89.5],
-      [127.8 + V93_EAST_SHIFT_M, 0, -56],
-      [127.8 + V93_EAST_SHIFT_M, 0, -24],
-      [131.8 + V93_EAST_SHIFT_M, 0, -24],
+      [68 + ex, 0, -89.5],
+      [129 + ex, 0, -89.5],
+      [129 + ex, 0, -56],
+      [129 + ex, 0, -24],
+      [134 + ex, 0, -24],
     ],
   },
   "VR16-MAIN": {
+    widthM: 4.2,
     waypoints: [
-      [60.0, 0, 33],
-      [68 + V93_EAST_SHIFT_M, 0, 33],
-      [68 + V93_EAST_SHIFT_M, 0, 38],
-      [72 + V93_EAST_SHIFT_M, 0, 38],
+      [ax, 0, 54.0],
+      [68 + ex, 0, 54.0],
+      [68 + ex, 0, 44],
+      [72 + ex, 0, 44],
     ],
   },
-  "VR16-COURTYARD": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 12], [102 + V93_EAST_SHIFT_M, 0, 64]] },
-  "VR16-B15": { waypoints: [[72 + V93_EAST_SHIFT_M, 0, 38], [68 + V93_EAST_SHIFT_M, 0, 12], [76 + V93_EAST_SHIFT_M, 0, 2], [102 + V93_EAST_SHIFT_M, 0, 12]] },
-  "VR16-B16": { waypoints: [[72 + V93_EAST_SHIFT_M, 0, 38], [68 + V93_EAST_SHIFT_M, 0, 64], [76 + V93_EAST_SHIFT_M, 0, 70], [102 + V93_EAST_SHIFT_M, 0, 64]] },
-  "VR16-B17": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 12], [102 + V93_EAST_SHIFT_M, 0, -4], [107.7 + V93_EAST_SHIFT_M, 0, -4]] },
-  "VR17-B31": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 12], [102 + V93_EAST_SHIFT_M, 0, 22], [107.7 + V93_EAST_SHIFT_M, 0, 22]] },
-  "VR17-B34": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 64], [102 + V93_EAST_SHIFT_M, 0, 48], [107.7 + V93_EAST_SHIFT_M, 0, 48]] },
-  "VR17-B35": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 64], [102 + V93_EAST_SHIFT_M, 0, 76], [107.7 + V93_EAST_SHIFT_M, 0, 76]] },
-  "VR17-B36": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 12], [127 + V93_EAST_SHIFT_M, 0, 12], [127 + V93_EAST_SHIFT_M, 0, -4], [137.7 + V93_EAST_SHIFT_M, 0, -4]] },
-  "VR17-B37": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 12], [127 + V93_EAST_SHIFT_M, 0, 12], [127 + V93_EAST_SHIFT_M, 0, 22], [137.7 + V93_EAST_SHIFT_M, 0, 22]] },
-  "VR17-B38": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 64], [127 + V93_EAST_SHIFT_M, 0, 64], [127 + V93_EAST_SHIFT_M, 0, 48], [137.7 + V93_EAST_SHIFT_M, 0, 48]] },
-  "VR17-B39": { waypoints: [[102 + V93_EAST_SHIFT_M, 0, 64], [127 + V93_EAST_SHIFT_M, 0, 64], [127 + V93_EAST_SHIFT_M, 0, 76], [137.7 + V93_EAST_SHIFT_M, 0, 76]] },
+  "VR16-COURTYARD": { waypoints: [[112 + ex, 0, 10], [112 + ex, 0, 74]] },
+  "VR16-B15": { waypoints: [[72 + ex, 0, 44], [68 + ex, 0, 12], [76 + ex, 0, 2], [112 + ex, 0, 10]] },
+  "VR16-B16": { waypoints: [[72 + ex, 0, 44], [68 + ex, 0, 74], [76 + ex, 0, 82], [112 + ex, 0, 74]] },
+  "VR16-B17": { waypoints: [[112 + ex, 0, 10], [112 + ex, 0, -8], [121.5 + ex, 0, -8]] },
+  "VR17-B31": { waypoints: [[112 + ex, 0, 10], [112 + ex, 0, 22], [121.5 + ex, 0, 22]] },
+  "VR17-B34": { waypoints: [[112 + ex, 0, 74], [112 + ex, 0, 56], [121.5 + ex, 0, 56]] },
+  "VR17-B35": { waypoints: [[112 + ex, 0, 74], [112 + ex, 0, 92], [121.5 + ex, 0, 92]] },
+  "VR17-B36": { waypoints: [[112 + ex, 0, 10], [142 + ex, 0, 10], [142 + ex, 0, -8], [155.5 + ex, 0, -8]] },
+  "VR17-B37": { waypoints: [[112 + ex, 0, 10], [142 + ex, 0, 10], [142 + ex, 0, 22], [155.5 + ex, 0, 22]] },
+  "VR17-B38": { waypoints: [[112 + ex, 0, 74], [142 + ex, 0, 74], [142 + ex, 0, 56], [155.5 + ex, 0, 56]] },
+  "VR17-B39": { waypoints: [[112 + ex, 0, 74], [142 + ex, 0, 74], [142 + ex, 0, 92], [155.5 + ex, 0, 92]] },
 
-  // Pagoda forest outer loops (shifted outward to ±104m)
-  "VR19": { waypoints: [[0, 3.8, -139], [52, 4.3, -139], [60, 4.8, -145], [64, 5.2, -155], [104, 5.2, -148], [104, 5.2, -144.5]] },
-  "VR19W": { waypoints: [[0, 3.8, -139], [-52, 4.3, -139], [-60, 4.8, -145], [-64, 5.2, -155], [-104, 5.2, -145]] },
-  "VR20R1-S1": { waypoints: [[104, 2.7, -92], [104, 3.1, -102]] },
-  "VR20R1-S2": { waypoints: [[104, 3.1, -102], [104, 3.6, -112]] },
-  "VR20R1-S3": { waypoints: [[104, 3.6, -112], [104, 4.1, -122]] },
-  "VR20R1-S4": { waypoints: [[104, 4.1, -122], [104, 4.6, -132]] },
-  "VR20R1-S5": { waypoints: [[104, 4.6, -132], [104, 5.2, -144.5]] },
-  "VR20M": { waypoints: [[104, 5.2, -144.5], [104, 5.5, -148], [0, 5.686, -145.9]] },
-  "VR20R2-S6": { waypoints: [[-104, 2.7, -92], [-104, 3.1, -102]] },
-  "VR20R2-S7": { waypoints: [[-104, 3.1, -102], [-104, 3.6, -112]] },
-  "VR20R2-S8": { waypoints: [[-104, 3.6, -112], [-104, 4.1, -122]] },
-  "VR20R2-S9": { waypoints: [[-104, 4.1, -122], [-104, 4.6, -132]] },
-  "VR20R2-S10": { waypoints: [[-104, 4.6, -132], [-104, 5.2, -145]] },
+  // Pagoda forest loops (shifted north -46m and out to ±132m!)
+  "VR19-GATE": { widthM: 3.8, waypoints: [[0, 2.4, -138.8], [0, 3.082, -146.25], [0, 3.392, -154.0]] },
+  "VR19-LOOPE": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [34, 4.0, -156.0], [42, 4.5, -172.0], [30, 5.1, -184.0], [0, 5.314, -185.0]] },
+  "VR19-LOOPW": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [-34, 4.0, -156.0], [-42, 4.5, -172.0], [-30, 5.1, -184.0], [0, 5.314, -185.0]] },
+  "VR19": { waypoints: [[0, 3.8, -139 + ns], [62, 4.3, -139 + ns], [74, 4.8, -145 + ns], [78, 5.2, -155 + ns], [V93_VR17E_X, 5.2, -148 + ns], [V93_VR17E_X, 5.2, -144.5 + ns]] },
+  "VR19W": { waypoints: [[0, 3.8, -139 + ns], [-62, 4.3, -139 + ns], [-74, 4.8, -145 + ns], [-78, 5.2, -155 + ns], [V93_VR16W_X, 5.2, -145 + ns]] },
+  "VR20R1-S1": { waypoints: [[V93_VR17E_X, 2.7, -92 + ns], [V93_VR17E_X, 3.1, -102 + ns]] },
+  "VR20R1-S2": { waypoints: [[V93_VR17E_X, 3.1, -102 + ns], [V93_VR17E_X, 3.6, -112 + ns]] },
+  "VR20R1-S3": { waypoints: [[V93_VR17E_X, 3.6, -112 + ns], [V93_VR17E_X, 4.1, -122 + ns]] },
+  "VR20R1-S4": { waypoints: [[V93_VR17E_X, 4.1, -122 + ns], [V93_VR17E_X, 4.6, -132 + ns]] },
+  "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.6, -132 + ns], [V93_VR17E_X, 5.2, -144.5 + ns]] },
+  "VR20M": { waypoints: [[V93_VR17E_X, 5.2, -144.5 + ns], [V93_VR17E_X, 5.5, -148 + ns], [0, 5.686, -145.9 + ns]] },
+  "VR20R2-S6": { waypoints: [[V93_VR16W_X, 2.7, -92 + ns], [V93_VR16W_X, 3.1, -102 + ns]] },
+  "VR20R2-S7": { waypoints: [[V93_VR16W_X, 3.1, -102 + ns], [V93_VR16W_X, 3.6, -112 + ns]] },
+  "VR20R2-S8": { waypoints: [[V93_VR16W_X, 3.6, -112 + ns], [V93_VR16W_X, 4.1, -122 + ns]] },
+  "VR20R2-S9": { waypoints: [[V93_VR16W_X, 4.1, -122 + ns], [V93_VR16W_X, 4.6, -132 + ns]] },
+  "VR20R2-S10": { waypoints: [[V93_VR16W_X, 4.6, -132 + ns], [V93_VR16W_X, 5.2, -145 + ns]] },
 
   // Winding Natural Ancient Mountain Trail (`通天云径`) ascending to soaring 58m summit peak!
   "VR21": {
@@ -631,7 +646,7 @@ export function applyV93RoadOverrides(base: V92ErrataRoadRecord[]): V92ErrataRoa
     if (r.id === "VR18-POND" && r.junctionNodes) {
       next.junctionNodes = r.junctionNodes.map((jn) =>
         jn.nodeId === "N-VR17E-POND-CROSS"
-          ? { ...jn, pos: [V93_VR17E_X, 0, -35.5] }
+          ? { ...jn, pos: [V93_VR17E_X, 0, -36.5] }
           : jn,
       );
     }
@@ -640,6 +655,7 @@ export function applyV93RoadOverrides(base: V92ErrataRoadRecord[]): V92ErrataRoa
         ...r.terrainTransitionSpec,
         eastEdgeX: V93_VR17E_EAST_EDGE_X,
         blendRangeX: [V93_VR17E_EAST_EDGE_X, V93_VR17E_EAST_EDGE_X + 1.5],
+        guardrailZRange: [V93_UPPER_TERRACE_NORTH_Z, V93_TERRACE_SLOPE_SOUTH_Z],
       };
     }
     return next;
