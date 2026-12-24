@@ -385,21 +385,21 @@ export function createV92WalkSystem(
     }
   }
 
-  // Ensure VR17E×VR18-POND intersection is traversable in both directions (V9.4 coords)
+  // Ensure VR17E×VR18-POND intersection is traversable in both directions (V9.5 coords)
   if (nodePos.has("N-VR17E-POND-CROSS")) {
     const pCross = nodePos.get("N-VR17E-POND-CROSS")!;
     if (nodePos.has("N-TRIPLE-E")) {
       addUndirectedEdge("N-TRIPLE-E", "N-VR17E-POND-CROSS", "VR18-POND", [
         nodePos.get("N-TRIPLE-E")!,
-        [55.0, 0, -36.5],
+        [64.0, 0, -36.5],
         pCross,
       ]);
     }
     if (nodePos.has("N-LOTUS-NW")) {
       addUndirectedEdge("N-VR17E-POND-CROSS", "N-LOTUS-NW", "VR18-POND", [
         pCross,
-        [148.0, 0, -36.5],
-        [148.0, 0, -52],
+        [184.0, 0, -36.5],
+        [184.0, 0, -52],
         nodePos.get("N-LOTUS-NW")!,
       ]);
     }

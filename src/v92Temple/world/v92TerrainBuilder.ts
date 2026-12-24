@@ -46,12 +46,12 @@ export interface V92TerrainBuildResult {
 
 const GRID_COLS = 6;
 const GRID_ROWS = 8;
-const WORLD_MIN_X = -290;
-const WORLD_MAX_X = 250; // span 540 => 6 x 90.0m exact (covers V9.3 [-275, +235])
-const WORLD_MIN_Z = -340;
-const WORLD_MAX_Z = 230; // span 570 => 8 x 71.25m exact (covers V9.3 north peak [-320..+214])
-const CHUNK_W = (WORLD_MAX_X - WORLD_MIN_X) / GRID_COLS; // 90.0m
-const CHUNK_D = (WORLD_MAX_Z - WORLD_MIN_Z) / GRID_ROWS; // 71.25m
+const WORLD_MIN_X = -460;
+const WORLD_MAX_X = 390; // span 850 => 6 x 141.67m exact (covers V9.5 [-430, +356])
+const WORLD_MIN_Z = -400;
+const WORLD_MAX_Z = 280; // span 680 => 8 x 85.0m exact (covers V9.5 north peak [-372..+262])
+const CHUNK_W = (WORLD_MAX_X - WORLD_MIN_X) / GRID_COLS;
+const CHUNK_D = (WORLD_MAX_Z - WORLD_MIN_Z) / GRID_ROWS;
 
 /**
  * Check if a chunk rectangle overlaps the 20-vertex boundary polygon.
@@ -296,6 +296,42 @@ export function buildV92Terrain(
         mats.terrain,
       );
       mesh.name = chunkId;
+      if (isActive && roadWalkables && roadWalkables.length > 0) {
+        const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+        const margin = 4.5;
+        let touched = false;
+        for (let vi = 0; vi < pos.count; vi++) {
+          const vx = pos.getX(vi);
+          const vy = pos.getY(vi);
+          const vz = pos.getZ(vi);
+          if (vy < -0.15) continue; // Keep pond bed untouched
+          let minDepress = vy;
+          for (const surf of roadWalkables) {
+            if (surf.kind !== "road" && surf.kind !== "apron") continue;
+            if (surf.id.startsWith("WALK_VR21") || surf.id.startsWith("WALK_CAP_")) continue;
+            const b = surf.bounds;
+            if (vx < b.minX - margin || vx > b.maxX + margin || vz < b.minZ - margin || vz > b.maxZ + margin) continue;
+            const padX = Math.min(0.45, (b.maxX - b.minX) * 0.45);
+            const padZ = Math.min(0.45, (b.maxZ - b.minZ) * 0.45);
+            const cx = Math.max(b.minX + padX, Math.min(b.maxX - padX, vx));
+            const cz = Math.max(b.minZ + padZ, Math.min(b.maxZ - padZ, vz));
+            const sy = surf.sampleY(cx, cz);
+            if (sy === null) continue;
+            if (vy >= sy - 0.45 && vy <= sy + 1.35) {
+              const target = sy - 0.22;
+              if (target < minDepress) minDepress = target;
+            }
+          }
+          if (minDepress < vy) {
+            pos.setY(vi, minDepress);
+            touched = true;
+          }
+        }
+        if (touched) {
+          pos.needsUpdate = true;
+          mesh.geometry.computeVertexNormals();
+        }
+      }
       group.add(mesh);
       geometries.push(mesh.geometry);
 
@@ -571,38 +607,47 @@ export function buildV92Terrain(
     return true;
   };
 
-  // Explicit exclusion boxes matching paved courtyards, plazas, wishing pavilion, building entrance spurs
-  // (including #05 地藏殿 front approach!) & V9.3 connectors
+  // Explicit exclusion boxes matching V9.5 paved courtyards, plazas, wishing pavilion, building entrance spurs
+  // (including #05 地藏殿 front approach, #18/#19/#20/#21 upper terrace corridors, & west-expanded halls!)
   const ex = V93_EAST_SHIFT_M;
   const plazaAndCorridorExclusions: Array<[number, number, number, number]> = [
-    [-11.5, 11.5, 222.5, 237.5], // WALK_ENTRY_PLAZA
+    [-11.5, 11.5, 230.5, 245.5], // WALK_ENTRY_PLAZA
     [-33.5, 33.5, -5.0, 23.5], // WALK_MAIN_COURTYARD
-    [-35.5, 35.5, 26.5, 83.5], // WALK_MID_COURTYARD
-    [-136.0, 136.0, -147.0, -139.0], // VR15N north fire lane corridor
-    [52.0, 72.0 + ex, -44.5, -32.5], // VR18-POND + Wishing Pavilion walkway
-    // Entrance spurs & ceremonial forecourts (clears #05 地藏殿 doorway + ALL expanded side hall approaches!)
-    [53.0, 70.5, -21.5, -10.5], // #04 观音殿 front approach + burner
-    [-70.5, -53.0, -21.5, -10.5], // #05 地藏殿 front approach + burner
-    [-43.0, -23.0, 74.0, 82.0], // #06 祖师殿 front approach
-    [23.0, 43.0, 74.0, 82.0], // #07 伽蓝殿 front approach
-    [-92.0, -76.0, 74.0, 82.0], // #08 药师殿 front approach
-    [76.0, 92.0, 74.0, 82.0], // #09 普贤殿 front approach
-    [-74.0, -56.0, 130.5, 137.5], // #10 鼓楼 front approach
-    [56.0, 74.0, 130.5, 137.5], // #11 钟楼 front approach
-    [-93.0, -76.0, 26.5, 33.5], // #12 禅修堂 front approach
-    [76.0, 93.0, 26.5, 33.5], // #13 延寿客堂 front approach
-    [-44.5, -30.0, 26.5, 33.5], // #14 罗汉堂 front approach
-    [30.0, 44.5, 26.5, 33.5], // #15 祖堂 front approach
-    [-15.5, 15.5, -63.5, -54.0], // #18 法堂 front landing
-    [-15.5, 15.5, -104.0, -92.5], // #19 藏经阁 front landing
+    [-37.5, 37.5, 26.5, 83.5], // WALK_MID_COURTYARD
+    [-172.0, 172.0, -147.0, -139.0], // VR15N north fire lane corridor
+    [60.0, 72.0 + ex, -44.5, -32.5], // VR18-POND + Wishing Pavilion walkway
+    // Entrance spurs & ceremonial forecourts
+    [62.0, 88.5, -21.5, -10.5], // #04 观音殿 front approach + burner
+    [-88.5, -62.0, -21.5, -10.5], // #05 地藏殿 front approach + burner
+    [-55.0, -32.0, 74.0, 82.0], // #06 祖师殿 front approach
+    [32.0, 55.0, 74.0, 82.0], // #07 伽蓝殿 front approach
+    [-114.0, -92.0, 74.0, 82.0], // #08 药师殿 front approach
+    [92.0, 114.0, 74.0, 82.0], // #09 普贤殿 front approach
+    [-90.0, -82.0, 130.5, 137.5], // #10 鼓楼 front approach
+    [82.0, 90.0, 130.5, 137.5], // #11 钟楼 front approach
+    [-115.0, -92.0, 26.5, 33.5], // #12 禅修堂 front approach
+    [92.0, 115.0, 26.5, 33.5], // #13 延寿客堂 front approach
+    [-56.5, -32.0, 26.5, 33.5], // #14 罗汉堂 front approach
+    [32.0, 56.5, 26.5, 33.5], // #15 祖堂 front approach
+    [-41.0, 41.0, -63.5, -54.0], // #18 法堂 front landing + E/W arms
+    [-41.0, 41.0, -104.5, -92.5], // #19 藏经阁 front landing + E/W arms
+    [-170.0, -35.0, -72.0, -65.0], // #20 west upper terrace avenue
+    [35.0, 170.0, -72.0, -65.0], // #21 east upper terrace avenue
+    [-122.5, -115.5, -87.0, -65.0], // #20 west-facing stair spur
+    [93.5, 101.0, -87.0, -65.0], // #21 west-facing stair spur
     [63.0 + ex, 74.0 + ex, 40.5, 47.5], // #28M 静修主禅堂 front approach
-    [-159.8, -152.2, -28.5, 72.5], // WEST_SPINE full paved street
-    [-173.0, -129.0, -27.5, -20.5], // WEST_CONN_16
-    [-173.0, -129.0, 24.5, 31.5], // WEST_CONN_17
-    [-177.0, -129.0, 64.5, 71.5], // WEST_CONN_33
-    [-210.5, -153.0, -9.5, -2.5], // WEST_CONN_22_EW behind #16
-    [-210.5, -203.5, -27.5, -2.5], // WEST_CONN_22_NS
-    [-218.0, -203.0, -27.5, -20.5], // WEST_CONN_22_IN
+    [189.0, 195.0, -9.0, 4.0], // SPUR_#28S01
+    [182.0, 195.0, 72.5, 107.0], // SPUR_#28S02_W + IN
+    [251.5, 261.5, -39.0, -33.0], // SPUR_#34
+    [251.5, 258.5, -75.0, -69.0], // SPUR_#35
+    [83.5, 88.5, -155.5, -141.5], // SPUR_#42
+    [-199.8, -192.2, -28.5, 82.5], // WEST_SPINE full paved street
+    [-217.0, -165.0, -27.5, -20.5], // WEST_CONN_16
+    [-218.0, -165.0, 28.5, 35.5], // WEST_CONN_17
+    [-221.0, -165.0, 74.5, 81.5], // WEST_CONN_33
+    [-263.5, -193.0, -9.5, -2.5], // WEST_CONN_22_EW behind #16
+    [-263.5, -256.5, -27.5, -2.5], // WEST_CONN_22_NS
+    [-272.0, -256.0, -27.5, -20.5], // WEST_CONN_22_IN
     [70.0 + ex, 114.0 + ex, 68.0, 80.0], // VR16-B16 cottage connector (dynamic)
   ];
 
@@ -974,8 +1019,8 @@ export function buildV92Terrain(
   }
 
   // Serene bamboo screen pockets framing the dispersed Western Living Courtyard (#16, #17, #22, #33)
-  for (const bx of [-148, -156, -176, -182, -120, -142]) {
-    for (const bz of [-36, -4, 30, 56]) {
+  for (const bx of [-182, -196, -220, -248, -286, -320]) {
+    for (const bz of [-42, -4, 34, 68]) {
       const rx = bx + (rand() - 0.5) * 3.5;
       const rz = bz + (rand() - 0.5) * 3.5;
       if (isSpotClear(rx, rz, 2.2, 2.2, 0.8)) {

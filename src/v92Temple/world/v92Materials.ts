@@ -15,6 +15,9 @@ export interface V92MaterialLibrary {
   mountainEarth: THREE.MeshStandardMaterial;
   bambooMossStone: THREE.MeshStandardMaterial;
   courtyardPlaza: THREE.MeshStandardMaterial;
+  roadPathStone?: THREE.MeshStandardMaterial;
+  roadPathImperial?: THREE.MeshStandardMaterial;
+  roadPathMountain?: THREE.MeshStandardMaterial;
   whiteMarble: THREE.MeshStandardMaterial;
   plasterWall: THREE.MeshStandardMaterial;
   plasterWarm: THREE.MeshStandardMaterial;
@@ -43,6 +46,12 @@ export interface V92MaterialLibrary {
   dizangClerestoryLattice: THREE.MeshStandardMaterial;
   dizangUpperBlackPlaque: THREE.MeshStandardMaterial;
   dizangValanceBanner: THREE.MeshStandardMaterial;
+  sutraOrangeRoofTile: THREE.MeshStandardMaterial;
+  sutraRedBrick: THREE.MeshStandardMaterial;
+  sutraLapisBack: THREE.MeshStandardMaterial;
+  sutraDadoMandala: THREE.MeshStandardMaterial;
+  sutraDragonCornice: THREE.MeshStandardMaterial;
+  sutraGoldBundle: THREE.MeshStandardMaterial;
   cinnabarWood: THREE.MeshStandardMaterial;
   darkTimber: THREE.MeshStandardMaterial;
   goldRoofTile: THREE.MeshStandardMaterial;
@@ -149,43 +158,337 @@ function drawStoneGrid(
 }
 
 /**
- * Traditional Han-Buddhist temple forecourt ordered brick-stone paving:
- * Balanced square/rectangular ashlar grid, crisp uniform mortar joints, subtle warm-cool
- * mineral stone patina, and soft double-course framing lines.
+ * Traditional Han-Buddhist temple plaza paving matching reference photo:
+ * Crisp running-bond (工字错缝) rectangular warm/cool light-gray ashlar granite slabs,
+ * distinct dark charcoal recessed mortar joints, fine crystalline salt-and-pepper grain,
+ * and subtle bevelled stone edges.
  */
 function drawCourtyardPlazaStone(ctx: CanvasRenderingContext2D, s: number) {
-  ctx.fillStyle = "#625e55"; // clean uniform recessed mortar joint
+  // Deep dark charcoal mortar joints for crisp rhythmic grid readability
+  ctx.fillStyle = "#2b2926";
   ctx.fillRect(0, 0, s, s);
+
   const cols = 4;
-  const rows = 4;
+  const rows = 8; // 2:1 elongated rectangular running-bond granite slabs
   const cw = s / cols;
   const ch = s / rows;
-  const gap = 3.5;
+  const gapX = Math.max(3, Math.round(s * 0.0042));
+  const gapY = Math.max(3, Math.round(s * 0.0052));
   let seed = 7331;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  const palette = ["#9b9589", "#a39d90", "#918c81", "#98948b", "#aba496"];
+  const palette = [
+    "#9c9a95",
+    "#a4a29c",
+    "#918f8a",
+    "#99958e",
+    "#aba8a1",
+    "#8b8984",
+    "#9f9d99",
+    "#94928e",
+  ];
   for (let r = 0; r < rows; r++) {
     const offX = (r % 2) * (cw * 0.5);
     for (let c = -1; c <= cols; c++) {
       const x = c * cw + offX;
       const y = r * ch;
       const baseHex = palette[Math.floor(rand() * palette.length)];
-      const col = new THREE.Color(baseHex).offsetHSL(0, (rand() - 0.5) * 0.02, (rand() - 0.5) * 0.045);
+      const col = new THREE.Color(baseHex).offsetHSL(
+        (rand() - 0.5) * 0.01,
+        (rand() - 0.5) * 0.018,
+        (rand() - 0.5) * 0.05,
+      );
+      const sx = x + gapX;
+      const sy = y + gapY;
+      const sw = cw - gapX * 2;
+      const sh = ch - gapY * 2;
       ctx.fillStyle = `#${col.getHexString()}`;
-      ctx.fillRect(x + gap, y + gap, cw - gap * 2, ch - gap * 2);
+      ctx.fillRect(sx, sy, sw, sh);
 
-      // Subtle bevel edge highlight on north/west edges for real chiselled stone relief
-      ctx.fillStyle = "rgba(255,250,240,0.08)";
-      ctx.fillRect(x + gap, y + gap, cw - gap * 2, 2);
-      ctx.fillRect(x + gap, y + gap, 2, ch - gap * 2);
-      ctx.fillStyle = "rgba(35,32,26,0.09)";
-      ctx.fillRect(x + gap, y + ch - gap - 2, cw - gap * 2, 2);
-      ctx.fillRect(x + cw - gap - 2, y + gap, 2, ch - gap * 2);
+      // Subtle internal flame-finished / dressed granite tonal wash
+      const g = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+      g.addColorStop(0, "rgba(255,254,250,0.06)");
+      g.addColorStop(0.55, "rgba(0,0,0,0.0)");
+      g.addColorStop(1, "rgba(28,26,24,0.08)");
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, sy, sw, sh);
+
+      // Fine bush-hammered salt-and-pepper granite grain
+      for (let i = 0; i < 42; i++) {
+        const px = sx + rand() * sw;
+        const py = sy + rand() * sh;
+        const pw = 1.5 + rand() * 3.0;
+        const ph = 1.2 + rand() * 2.2;
+        ctx.fillStyle =
+          rand() > 0.48
+            ? `rgba(240,238,232,${(0.05 + rand() * 0.09).toFixed(3)})`
+            : `rgba(42,40,37,${(0.06 + rand() * 0.1).toFixed(3)})`;
+        ctx.fillRect(px, py, pw, ph);
+      }
+
+      // Crisp chiselled chamfer edge highlight & recessed shadow
+      ctx.fillStyle = "rgba(255,252,245,0.11)";
+      ctx.fillRect(sx, sy, sw, 2);
+      ctx.fillRect(sx, sy, 2, sh);
+      ctx.fillStyle = "rgba(24,22,20,0.16)";
+      ctx.fillRect(sx, sy + sh - 2, sw, 2);
+      ctx.fillRect(sx + sw - 2, sy, 2, sh);
     }
   }
+}
+
+function drawCourtyardPlazaBump(ctx: CanvasRenderingContext2D, s: number) {
+  ctx.fillStyle = "#181818"; // deeply recessed mortar seams
+  ctx.fillRect(0, 0, s, s);
+  const cols = 4;
+  const rows = 8;
+  const cw = s / cols;
+  const ch = s / rows;
+  const gapX = Math.max(3, Math.round(s * 0.0042));
+  const gapY = Math.max(3, Math.round(s * 0.0052));
+  let seed = 7331;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let r = 0; r < rows; r++) {
+    const offX = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const sx = c * cw + offX + gapX;
+      const sy = r * ch + gapY;
+      const sw = cw - gapX * 2;
+      const sh = ch - gapY * 2;
+      const v = Math.floor(205 + (rand() - 0.5) * 26);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(sx, sy, sw, sh);
+      for (let i = 0; i < 28; i++) {
+        const pv = Math.floor(185 + rand() * 52);
+        ctx.fillStyle = `rgba(${pv},${pv},${pv},0.45)`;
+        ctx.fillRect(sx + rand() * sw, sy + rand() * sh, 2 + rand() * 3, 2 + rand() * 3);
+      }
+    }
+  }
+}
+
+/**
+ * Traditional Han-Buddhist monastery stone pathway matching reference photo:
+ * Outer smooth dressed granite curb bands (`压边长条石`), smooth central spine runner
+ * (`中轴平条石`), and two flanking bays of staggered weathered rectangular flagstones
+ * (`两侧横铺错缝石板`) with crisp dark recessed mortar seams & occasional warm stone slabs.
+ */
+function drawTempleRoadStone(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  variant: "standard" | "imperial" | "mountain" = "standard",
+) {
+  // Deep charcoal recessed stone joints
+  ctx.fillStyle = "#2d2c26";
+  ctx.fillRect(0, 0, s, s);
+
+  let seed = variant === "imperial" ? 2109 : variant === "mountain" ? 4413 : 5827;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const paintStoneSlab = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    baseHex: string,
+    grainAmt: number,
+    isSmoothBand: boolean,
+  ) => {
+    const col = new THREE.Color(baseHex).offsetHSL(
+      (rand() - 0.5) * 0.012,
+      (rand() - 0.5) * 0.025,
+      (rand() - 0.5) * (isSmoothBand ? 0.032 : 0.065),
+    );
+    ctx.fillStyle = `#${col.getHexString()}`;
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle worn sheen / weathering across stone slab
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, "rgba(255,253,245,0.06)");
+    g.addColorStop(0.5, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(26,24,20,0.11)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+
+    // Granite / dressed-stone pitting & mineral flecks
+    const count = Math.round(grainAmt * ((w * h) / (s * s)) * 2200);
+    for (let i = 0; i < count; i++) {
+      const px = x + rand() * w;
+      const py = y + rand() * h;
+      const pw = 1.4 + rand() * 3.6;
+      const ph = 1.2 + rand() * 2.6;
+      ctx.fillStyle =
+        rand() > 0.5
+          ? `rgba(232,229,220,${(0.05 + rand() * 0.08).toFixed(3)})`
+          : `rgba(38,36,30,${(0.07 + rand() * 0.11).toFixed(3)})`;
+      ctx.fillRect(px, py, pw, ph);
+    }
+
+    // Subtle darker worn border seam bevel
+    ctx.fillStyle = "rgba(255,252,244,0.09)";
+    ctx.fillRect(x, y, w, 2);
+    ctx.fillRect(x, y, 2, h);
+    ctx.fillStyle = "rgba(24,23,19,0.19)";
+    ctx.fillRect(x, y + h - 2.5, w, 2.5);
+    ctx.fillRect(x + w - 2.5, y, 2.5, h);
+  };
+
+  // Band proportions across U (road width): left curb | left bay | center spine | right bay | right curb
+  const curbW = variant === "imperial" ? s * 0.085 : s * 0.095;
+  const spineW = variant === "imperial" ? s * 0.16 : s * 0.125;
+  const spineX = (s - spineW) * 0.5;
+  const leftBayX = curbW;
+  const leftBayW = spineX - curbW;
+  const rightBayX = spineX + spineW;
+  const rightBayW = s - curbW - rightBayX;
+  const seam = Math.max(4, Math.round(s * 0.0062));
+
+  const curbColor = variant === "imperial" ? "#a6a39c" : variant === "mountain" ? "#8b8983" : "#96948e";
+  const spineColor = variant === "imperial" ? "#adaaa2" : variant === "mountain" ? "#918f88" : "#9e9c96";
+
+  // 1. Left & right continuous dressed granite curbs (`压边长条石`)
+  const curbSegs = 2;
+  for (let i = 0; i < curbSegs; i++) {
+    const segH = s / curbSegs;
+    const cy = i * segH;
+    paintStoneSlab(seam * 0.5, cy + seam * 0.5, curbW - seam, segH - seam, curbColor, 0.75, true);
+    paintStoneSlab(
+      s - curbW + seam * 0.5,
+      ((cy + segH * 0.35) % s) + seam * 0.5,
+      curbW - seam,
+      segH - seam,
+      curbColor,
+      0.75,
+      true,
+    );
+    // Wrapped duplicate for seamless vertical repeat on right curb
+    if ((cy + segH * 0.35) % s > segH) {
+      paintStoneSlab(
+        s - curbW + seam * 0.5,
+        ((cy + segH * 0.35) % s) - s + seam * 0.5,
+        curbW - seam,
+        segH - seam,
+        curbColor,
+        0.75,
+        true,
+      );
+    }
+  }
+
+  // 2. Central smooth dressed granite spine band (`中轴平条石`)
+  const spineSegs = 2;
+  for (let i = 0; i < spineSegs; i++) {
+    const segH = s / spineSegs;
+    const sy = i * segH;
+    paintStoneSlab(
+      spineX + seam * 0.5,
+      sy + seam * 0.5,
+      spineW - seam,
+      segH - seam,
+      spineColor,
+      0.65,
+      true,
+    );
+  }
+
+  // 3. Flanking bays: staggered rectangular weathered flagstones (with rare warm sandstone accents!)
+  const bayPalette =
+    variant === "imperial"
+      ? ["#9e9b93", "#95928a", "#a5a299", "#8f8c84", "#9a958b"]
+      : variant === "mountain"
+        ? ["#7e7c75", "#73716b", "#86837b", "#6f6d67", "#8a8072"]
+        : ["#8a8881", "#7e7c76", "#918e86", "#83817a", "#787670", "#9c8b76"];
+
+  const fillBay = (bx: number, bw: number, rows: number) => {
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      // Split each row into 2 staggered transverse rectangular slabs (sometimes 1 broad slab, sometimes 2 asymmetric)
+      const splitRatio = rand() < 0.2 ? 1.0 : r % 2 === 0 ? 0.34 + rand() * 0.18 : 0.52 + rand() * 0.18;
+      if (splitRatio >= 0.99) {
+        const hex = bayPalette[Math.floor(rand() * (bayPalette.length - 1))];
+        paintStoneSlab(bx + seam * 0.5, y + seam * 0.5, bw - seam, rh - seam, hex, 1.05, false);
+      } else {
+        const w1 = bw * splitRatio;
+        const w2 = bw - w1;
+        const hex1 =
+          rand() < 0.14
+            ? bayPalette[bayPalette.length - 1]
+            : bayPalette[Math.floor(rand() * (bayPalette.length - 1))];
+        const hex2 = bayPalette[Math.floor(rand() * (bayPalette.length - 1))];
+        paintStoneSlab(bx + seam * 0.5, y + seam * 0.5, w1 - seam, rh - seam, hex1, 1.1, false);
+        paintStoneSlab(bx + w1 + seam * 0.5, y + seam * 0.5, w2 - seam, rh - seam, hex2, 1.1, false);
+      }
+    }
+  };
+  fillBay(leftBayX, leftBayW, 8);
+  fillBay(rightBayX, rightBayW, 8);
+
+  // Subtle damp edge darkening immediately beside outer curbs & spine seams
+  const leftEdge = ctx.createLinearGradient(0, 0, curbW * 1.4, 0);
+  leftEdge.addColorStop(0, "rgba(38,40,32,0.22)");
+  leftEdge.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = leftEdge;
+  ctx.fillRect(0, 0, curbW * 1.4, s);
+
+  const rightEdge = ctx.createLinearGradient(s, 0, s - curbW * 1.4, 0);
+  rightEdge.addColorStop(0, "rgba(38,40,32,0.22)");
+  rightEdge.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = rightEdge;
+  ctx.fillRect(s - curbW * 1.4, 0, curbW * 1.4, s);
+}
+
+function drawTempleRoadBump(ctx: CanvasRenderingContext2D, s: number) {
+  ctx.fillStyle = "#1a1a1a"; // deep joints
+  ctx.fillRect(0, 0, s, s);
+  const curbW = s * 0.095;
+  const spineW = s * 0.125;
+  const spineX = (s - spineW) * 0.5;
+  const seam = Math.max(4, Math.round(s * 0.0062));
+  ctx.fillStyle = "#d8d8d8";
+  ctx.fillRect(seam * 0.5, seam * 0.5, curbW - seam, s * 0.5 - seam);
+  ctx.fillRect(seam * 0.5, s * 0.5 + seam * 0.5, curbW - seam, s * 0.5 - seam);
+  ctx.fillRect(s - curbW + seam * 0.5, seam * 0.5, curbW - seam, s * 0.5 - seam);
+  ctx.fillRect(s - curbW + seam * 0.5, s * 0.5 + seam * 0.5, curbW - seam, s * 0.5 - seam);
+  ctx.fillRect(spineX + seam * 0.5, seam * 0.5, spineW - seam, s * 0.5 - seam);
+  ctx.fillRect(spineX + seam * 0.5, s * 0.5 + seam * 0.5, spineW - seam, s * 0.5 - seam);
+
+  let seed = 5827;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const fillBayBump = (bx: number, bw: number, rows: number) => {
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      const splitRatio = rand() < 0.2 ? 1.0 : r % 2 === 0 ? 0.34 + rand() * 0.18 : 0.52 + rand() * 0.18;
+      if (splitRatio >= 0.99) {
+        const v = Math.floor(195 + rand() * 35);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(bx + seam * 0.5, y + seam * 0.5, bw - seam, rh - seam);
+      } else {
+        const w1 = bw * splitRatio;
+        const w2 = bw - w1;
+        const v1 = Math.floor(190 + rand() * 40);
+        const v2 = Math.floor(190 + rand() * 40);
+        ctx.fillStyle = `rgb(${v1},${v1},${v1})`;
+        ctx.fillRect(bx + seam * 0.5, y + seam * 0.5, w1 - seam, rh - seam);
+        ctx.fillStyle = `rgb(${v2},${v2},${v2})`;
+        ctx.fillRect(bx + w1 + seam * 0.5, y + seam * 0.5, w2 - seam, rh - seam);
+      }
+    }
+  };
+  fillBayBump(curbW, spineX - curbW, 8);
+  fillBayBump(spineX + spineW, s - curbW - (spineX + spineW), 8);
 }
 
 function drawRoofTiles(
@@ -221,55 +524,97 @@ function drawRoofTiles(
 }
 
 /**
- * Natural compacted mountain earth trail (`通天云径`) texture:
- * Warm forest soil, subtle pebble speckles, fallen pine needles & organic damp moss variation.
- * Zero artificial brick grids or sharp rectangular joints.
+ * Ancient forest flagstone mountain trail (`通天云径`) matching reference photo:
+ * Rich dark reddish-brown mountain forest humus & damp mossy crevices tightly fitted
+ * with irregular organic warm purplish-taupe / weathered sandstone stepping slabs.
  */
 function drawMountainEarthTrail(ctx: CanvasRenderingContext2D, s: number) {
-  ctx.fillStyle = "#6e5c45";
+  ctx.fillStyle = "#48382e"; // dark damp mountain humus base between slabs
   ctx.fillRect(0, 0, s, s);
   let seed = 9187;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  // Soft organic soil & humus patches
+  // Organic forest humus, fallen leaf loam & subtle damp shaded moss in crevices
   for (let i = 0; i < 420; i++) {
     const x = rand() * s;
     const y = rand() * s;
-    const r = 6 + rand() * 24;
+    const r = 8 + rand() * 26;
     const p = rand();
     ctx.fillStyle =
       p > 0.72
-        ? "rgba(136, 114, 82, 0.22)"
-        : p > 0.42
-          ? "rgba(82, 66, 48, 0.24)"
-          : p > 0.16
-            ? "rgba(96, 98, 66, 0.18)"
-            : "rgba(154, 140, 116, 0.14)";
+        ? "rgba(96, 68, 52, 0.28)"
+        : p > 0.44
+          ? "rgba(52, 42, 34, 0.30)"
+          : p > 0.22
+            ? "rgba(74, 86, 48, 0.24)"
+            : "rgba(110, 86, 70, 0.18)";
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Scattered tiny gravel pebbles
-  for (let i = 0; i < 240; i++) {
-    const x = rand() * s;
-    const y = rand() * s;
-    const rw = 1.5 + rand() * 3.8;
-    const rh = 1.2 + rand() * 2.8;
-    ctx.fillStyle = rand() > 0.5 ? "rgba(158, 150, 134, 0.45)" : "rgba(92, 84, 72, 0.45)";
-    ctx.beginPath();
-    ctx.ellipse(x, y, rw, rh, rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+
+  // Tightly fitted organic polygonal warm reddish-grey / taupe mountain flagstones
+  const slabPalette = ["#8d7b74", "#96847a", "#7c6d67", "#877a72", "#9e8d82", "#726660", "#8e8078"];
+  const rows = 5;
+  const rh = s / rows;
+  for (let r = 0; r < rows; r++) {
+    const cols = rand() > 0.4 ? 2 : 3;
+    let curX = (r % 2) * 18;
+    for (let c = 0; c < cols; c++) {
+      const targetW = s / cols;
+      const cx = curX + targetW * 0.5;
+      const cy = r * rh + rh * 0.5;
+      curX += targetW;
+      const hw = targetW * (0.42 + rand() * 0.04);
+      const hh = rh * (0.39 + rand() * 0.05);
+      const pts: Array<[number, number]> = [
+        [cx - hw * (0.88 + rand() * 0.16), cy - hh * (0.68 + rand() * 0.26)],
+        [cx - hw * (0.2 + rand() * 0.25), cy - hh * (0.88 + rand() * 0.14)],
+        [cx + hw * (0.4 + rand() * 0.28), cy - hh * (0.8 + rand() * 0.2)],
+        [cx + hw * (0.86 + rand() * 0.15), cy - hh * (0.3 + rand() * 0.35)],
+        [cx + hw * (0.84 + rand() * 0.16), cy + hh * (0.5 + rand() * 0.32)],
+        [cx + hw * (0.22 + rand() * 0.3), cy + hh * (0.84 + rand() * 0.15)],
+        [cx - hw * (0.42 + rand() * 0.25), cy + hh * (0.8 + rand() * 0.18)],
+        [cx - hw * (0.88 + rand() * 0.14), cy + hh * (0.38 + rand() * 0.3)],
+      ];
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+
+      // Dark outer crevice shadow
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "rgba(30, 26, 20, 0.55)";
+      ctx.stroke();
+
+      const col = new THREE.Color(slabPalette[Math.floor(rand() * slabPalette.length)]).offsetHSL(
+        (rand() - 0.5) * 0.015,
+        (rand() - 0.5) * 0.03,
+        (rand() - 0.5) * 0.06,
+      );
+      ctx.fillStyle = `#${col.getHexString()}`;
+      ctx.fill();
+
+      // Soft weathered grain on slab face
+      ctx.save();
+      ctx.clip();
+      for (let i = 0; i < 36; i++) {
+        ctx.fillStyle = rand() > 0.5 ? "rgba(230,218,208,0.08)" : "rgba(42,34,30,0.12)";
+        ctx.fillRect(cx - hw + rand() * hw * 2, cy - hh + rand() * hh * 2, 3 + rand() * 14, 2 + rand() * 6);
+      }
+      ctx.restore();
+    }
   }
-  // Subtle fallen pine needles
+
+  // Scattered tiny fallen needles & soil grit in crevices
   ctx.lineWidth = 1.2;
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = rand() * s;
     const y = rand() * s;
     const ang = rand() * Math.PI * 2;
-    const len = 5 + rand() * 10;
-    ctx.strokeStyle = rand() > 0.45 ? "rgba(118, 86, 48, 0.42)" : "rgba(86, 96, 54, 0.36)";
+    const len = 5 + rand() * 11;
+    ctx.strokeStyle = rand() > 0.45 ? "rgba(104, 72, 46, 0.42)" : "rgba(68, 80, 42, 0.42)";
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
@@ -560,8 +905,25 @@ export function createV92MaterialLibrary(
     makeCanvasTexture(256, drawPerimeterWallPlaster, 2, 1, maxAnisotropy),
   );
   const courtyardPlazaTex = trackTex(
-    makeCanvasTexture(512, drawCourtyardPlazaStone, 1, 1, maxAnisotropy),
+    makeCanvasTexture(1024, drawCourtyardPlazaStone, 1, 1, maxAnisotropy),
   );
+  const courtyardPlazaBumpTex = trackTex(
+    makeCanvasTexture(1024, drawCourtyardPlazaBump, 1, 1, maxAnisotropy),
+  );
+  courtyardPlazaBumpTex.colorSpace = THREE.NoColorSpace;
+  const roadPathStoneTex = trackTex(
+    makeCanvasTexture(1024, (c, s) => drawTempleRoadStone(c, s, "standard"), 1, 1, maxAnisotropy),
+  );
+  const roadPathImperialTex = trackTex(
+    makeCanvasTexture(1024, (c, s) => drawTempleRoadStone(c, s, "imperial"), 1, 1, maxAnisotropy),
+  );
+  const roadPathMountainTex = trackTex(
+    makeCanvasTexture(1024, (c, s) => drawTempleRoadStone(c, s, "mountain"), 1, 1, maxAnisotropy),
+  );
+  const roadPathBumpTex = trackTex(
+    makeCanvasTexture(1024, drawTempleRoadBump, 1, 1, maxAnisotropy),
+  );
+  roadPathBumpTex.colorSpace = THREE.NoColorSpace;
   const imperialRedTex = trackTex(
     makeCanvasTexture(
       256,
@@ -687,8 +1049,8 @@ export function createV92MaterialLibrary(
   const mountainEarth = trackMat(
     new THREE.MeshStandardMaterial({
       map: mountainEarthTex,
-      color: 0xbda98c,
-      roughness: 0.96,
+      color: 0xd6cec5,
+      roughness: 0.94,
       metalness: 0.0,
       transparent: false,
       opacity: 1.0,
@@ -716,8 +1078,10 @@ export function createV92MaterialLibrary(
   const courtyardPlaza = trackMat(
     new THREE.MeshStandardMaterial({
       map: courtyardPlazaTex,
-      color: 0xd4cfc5,
-      roughness: 0.86,
+      bumpMap: courtyardPlazaBumpTex,
+      bumpScale: 0.032,
+      color: 0xe6e4df,
+      roughness: 0.87,
       metalness: 0.02,
       transparent: false,
       opacity: 1.0,
@@ -729,7 +1093,66 @@ export function createV92MaterialLibrary(
       polygonOffsetUnits: -2,
     }),
   );
-  courtyardPlaza.envMapIntensity = 0.5;
+  courtyardPlaza.envMapIntensity = 0.48;
+
+  // Dedicated 3-band formal temple pathway materials (curbs + staggered weathered flagstones + center spine)
+  const roadPathStone = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: roadPathStoneTex,
+      bumpMap: roadPathBumpTex,
+      bumpScale: 0.034,
+      color: 0xe4e2dc,
+      roughness: 0.87,
+      metalness: 0.02,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  roadPathStone.envMapIntensity = 0.48;
+  const roadPathImperial = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: roadPathImperialTex,
+      bumpMap: roadPathBumpTex,
+      bumpScale: 0.032,
+      color: 0xe8e5de,
+      roughness: 0.85,
+      metalness: 0.02,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+  );
+  roadPathImperial.envMapIntensity = 0.5;
+  const roadPathMountain = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: roadPathMountainTex,
+      bumpMap: roadPathBumpTex,
+      bumpScale: 0.036,
+      color: 0xdedbd4,
+      roughness: 0.89,
+      metalness: 0.01,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  roadPathMountain.envMapIntensity = 0.46;
 
   // Clone & refine mature V7.4 PBR architectural materials for dignified weathered Han-Buddhist hues
   const whiteMarble = trackMat(v74Pool.base.granite.clone());
@@ -1521,6 +1944,206 @@ export function createV92MaterialLibrary(
     }),
   );
 
+  // #19 藏经阁 photo-faithful Minnan exterior + polychrome interior materials
+  const sutraOrangeTileTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#c96820";
+      ctx.fillRect(0, 0, s, s);
+      const cols = 16;
+      const cw = s / cols;
+      for (let i = 0; i < cols; i++) {
+        const g = ctx.createLinearGradient(i * cw, 0, (i + 1) * cw, 0);
+        g.addColorStop(0.0, "#96420e");
+        g.addColorStop(0.28, "#de7b28");
+        g.addColorStop(0.55, "#ee9a36");
+        g.addColorStop(0.85, "#b95614");
+        g.addColorStop(1.0, "#7f3409");
+        ctx.fillStyle = g;
+        ctx.fillRect(i * cw, 0, cw, s);
+      }
+      ctx.strokeStyle = "rgba(80,28,4,0.42)";
+      ctx.lineWidth = 2;
+      for (let y = 0; y < s; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+    },
+    3,
+    2,
+    maxAnisotropy,
+  );
+  trackTex(sutraOrangeTileTex);
+  const sutraOrangeRoofTile = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: sutraOrangeTileTex,
+      color: 0xf4a046,
+      roughness: 0.34,
+      metalness: 0.18,
+    }),
+  );
+
+  const sutraBrickTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#c9b39d";
+      ctx.fillRect(0, 0, s, s);
+      const rows = 16;
+      const cols = 6;
+      const rh = s / rows;
+      const cw = s / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const shade = ((r * 7 + c * 13) & 7) * 5;
+          ctx.fillStyle = `rgb(${168 + shade}, ${76 + Math.floor(shade * 0.5)}, ${48 + Math.floor(shade * 0.35)})`;
+          ctx.fillRect(c * cw + off + 3, r * rh + 3, cw - 6, rh - 6);
+        }
+      }
+    },
+    3,
+    2,
+    maxAnisotropy,
+  );
+  trackTex(sutraBrickTex);
+  const sutraRedBrick = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: sutraBrickTex,
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.0,
+    }),
+  );
+
+  const sutraLapisBack = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x163984,
+      roughness: 0.72,
+      metalness: 0.05,
+    }),
+  );
+
+  const sutraDadoTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      // Vibrant orange/gold ground with blue-and-red lotus mandala panels matching #19 interior photo
+      ctx.fillStyle = "#d96d22";
+      ctx.fillRect(0, 0, s, s);
+      // Top & bottom lotus-petal cyan/crimson border bands
+      ctx.fillStyle = "#175e8c";
+      ctx.fillRect(0, 0, s, 44);
+      ctx.fillRect(0, s - 44, s, 44);
+      ctx.fillStyle = "#f2c64b";
+      for (let x = 16; x < s; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, 22, 8, 0, Math.PI * 2);
+        ctx.arc(x, s - 22, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Two framed floral mandala medallions
+      for (const cx of [s * 0.25, s * 0.75]) {
+        ctx.strokeStyle = "#f2cb58";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(cx - 102, 68, 204, s - 136);
+        ctx.fillStyle = "#1d4f8a";
+        ctx.beginPath();
+        ctx.arc(cx, s * 0.5, 86, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#c93b22";
+        ctx.beginPath();
+        ctx.arc(cx, s * 0.5, 58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f2cc5a";
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(a) * 70, s * 0.5 + Math.sin(a) * 70, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(cx, s * 0.5, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    3,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(sutraDadoTex);
+  const sutraDadoMandala = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: sutraDadoTex,
+      color: 0xffffff,
+      roughness: 0.62,
+      metalness: 0.08,
+    }),
+  );
+
+  const sutraDragonTex = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      // Rich blue/crimson/emerald/gold carved dragon & dharma-wheel cornice frieze
+      ctx.fillStyle = "#183e82";
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = "#b52b22";
+      ctx.fillRect(0, s * 0.62, s, s * 0.38);
+      ctx.fillStyle = "#267d57";
+      ctx.fillRect(0, 0, s, s * 0.16);
+      // Central golden dharma wheel flanked by sinuous golden dragons
+      ctx.strokeStyle = "#f3cc54";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(s * 0.5, s * 0.38, 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#f3cc54";
+      ctx.beginPath();
+      ctx.arc(s * 0.5, s * 0.38, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#e8a832";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(22, s * 0.42);
+      ctx.bezierCurveTo(s * 0.16, s * 0.18, s * 0.28, s * 0.58, s * 0.4, s * 0.34);
+      ctx.moveTo(s - 22, s * 0.42);
+      ctx.bezierCurveTo(s * 0.84, s * 0.18, s * 0.72, s * 0.58, s * 0.6, s * 0.34);
+      ctx.stroke();
+      // Lower bright framed cloud medallions
+      for (let x = 28; x < s; x += 96) {
+        ctx.fillStyle = "#1e5c8e";
+        ctx.fillRect(x, s * 0.68, 68, s * 0.24);
+        ctx.strokeStyle = "#f2cb58";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, s * 0.68, 68, s * 0.24);
+        ctx.fillStyle = "#f2cb58";
+        ctx.beginPath();
+        ctx.arc(x + 34, s * 0.8, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    3,
+    1,
+    maxAnisotropy,
+  );
+  trackTex(sutraDragonTex);
+  const sutraDragonCornice = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: sutraDragonTex,
+      color: 0xffffff,
+      roughness: 0.5,
+      metalness: 0.14,
+    }),
+  );
+
+  const sutraGoldBundle = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xeab935,
+      roughness: 0.68,
+      metalness: 0.08,
+    }),
+  );
+
   const bronzeBell = v74Pool.bronzeBell;
   const lacquerDrum = v74Pool.lacquerDrum;
   const carvedDoor = cinnabarWood;
@@ -1559,6 +2182,12 @@ export function createV92MaterialLibrary(
     dizangClerestoryLattice,
     dizangUpperBlackPlaque,
     dizangValanceBanner,
+    sutraOrangeRoofTile,
+    sutraRedBrick,
+    sutraLapisBack,
+    sutraDadoMandala,
+    sutraDragonCornice,
+    sutraGoldBundle,
     cinnabarWood,
     darkTimber,
     jinzhuanFloor,
@@ -1691,8 +2320,12 @@ export function createV92MaterialLibrary(
   const getCoupletMaterial = (text: string): THREE.MeshStandardMaterial => {
     const existing = coupletCache.get(text);
     if (existing) return existing;
-    const isGate01 = text === "净地何须扫" || text === "空门不用关";
-    const mat = buildCoupletMat(text, `COUPLET:${text}`, isGate01);
+    const isRoyalBlue =
+      text === "净地何须扫" ||
+      text === "空门不用关" ||
+      text === "万卷贝叶藏智慧" ||
+      text === "千年法乳润群生";
+    const mat = buildCoupletMat(text, `COUPLET:${text}`, isRoyalBlue);
     coupletCache.set(text, mat);
     return mat;
   };
@@ -1790,6 +2423,9 @@ export function createV92MaterialLibrary(
     mountainEarth,
     bambooMossStone,
     courtyardPlaza,
+    roadPathStone,
+    roadPathImperial,
+    roadPathMountain,
     whiteMarble,
     plasterWall,
     plasterWarm,
@@ -1818,6 +2454,12 @@ export function createV92MaterialLibrary(
     dizangClerestoryLattice,
     dizangUpperBlackPlaque,
     dizangValanceBanner,
+    sutraOrangeRoofTile,
+    sutraRedBrick,
+    sutraLapisBack,
+    sutraDadoMandala,
+    sutraDragonCornice,
+    sutraGoldBundle,
     cinnabarWood,
     darkTimber,
     goldRoofTile,
@@ -1849,6 +2491,64 @@ export function createV92MaterialLibrary(
     statues: v74Pool.statues,
     v74Pool,
     getPlaqueMaterial: (title: string) => {
+      if (title === "藏经阁") {
+        const key = "PLAQUE:藏经阁";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 360;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#163372";
+          ctx.fillRect(0, 0, cw, ch);
+          // Ornate pale-gold carved outer frame matching #19 reference photo
+          ctx.strokeStyle = "#e6bf4d";
+          ctx.lineWidth = 18;
+          ctx.strokeRect(10, 10, cw - 20, ch - 20);
+          ctx.strokeStyle = "#f7d972";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(30, 30, cw - 60, ch - 60);
+          // Corner floral bosses
+          ctx.fillStyle = "#e6bf4d";
+          for (const bx of [26, cw - 26]) {
+            for (const by of [26, ch - 26]) {
+              ctx.beginPath();
+              ctx.arc(bx, by, 12, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          // Traditional right-to-left royal blue & gold inscription: 閣 經 藏
+          const chars = ["閣", "經", "藏"];
+          ctx.fillStyle = "#f6d25d";
+          ctx.shadowColor = "rgba(0,0,0,0.5)";
+          ctx.shadowBlur = 4;
+          ctx.font = `700 186px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, 224 + idx * 288, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.3,
+            metalness: 0.24,
+            emissive: new THREE.Color(0x0c1b3e),
+            emissiveIntensity: 0.14,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
       if (title === "大雄宝殿") {
         const key = "PLAQUE:大雄宝殿";
         const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;

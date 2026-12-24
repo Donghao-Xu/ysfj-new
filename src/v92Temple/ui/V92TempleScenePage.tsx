@@ -71,26 +71,27 @@ interface Landmark {
 }
 
 const LANDMARKS: Landmark[] = [
-  { id: "gate", label: "南麓牌坊", x: 0, z: 224, yawDeg: 0 },
-  { id: "shanmen", label: "山门殿", x: 0, z: 181, yawDeg: 0 },
+  { id: "gate", label: "南麓牌坊", x: 0, z: 234, yawDeg: 0 },
+  { id: "shanmen", label: "山门殿", x: 0, z: 187, yawDeg: 0 },
   { id: "tianwang", label: "天王殿", x: 0, z: 112, yawDeg: 0 },
   { id: "tianwangIn", label: "天王殿内", x: 0, z: 101.5, yawDeg: 0 },
   { id: "daxiong", label: "大雄宝殿", x: 0, z: 12, yawDeg: 0 },
   { id: "daxiongIn", label: "大雄宝殿内", x: 0, z: -10.5, yawDeg: 0 },
   { id: "fortune", label: "灵签案", x: 21.2, z: -10.6, yawDeg: 0 },
-  { id: "guanyin", label: "观音殿", x: 55, z: -16, yawDeg: -90 },
-  { id: "wishes", label: "祈愿亭", x: 68, z: -36.5, yawDeg: 0 },
-  { id: "dizang", label: "地藏殿", x: -55, z: -16, yawDeg: 90 },
-  { id: "bell", label: "钟楼", x: 60, z: 134, yawDeg: -90 },
+  { id: "guanyin", label: "观音殿", x: 64, z: -16, yawDeg: -90 },
+  { id: "wishes", label: "祈愿亭", x: 84, z: -36.5, yawDeg: 0 },
+  { id: "dizang", label: "地藏殿", x: -64, z: -16, yawDeg: 90 },
+  { id: "bell", label: "钟楼", x: 76, z: 134, yawDeg: -90 },
   { id: "fatang", label: "法堂", x: 0, z: -56.0, yawDeg: 0 },
   { id: "sutra", label: "藏经阁", x: 0, z: -96.0, yawDeg: 0 },
   { id: "rearGate", label: "后山门", x: 0, z: -136.5, yawDeg: 0 },
   { id: "pagoda", label: "塔林", x: 0, z: -156, yawDeg: 0 },
-  { id: "pond", label: "莲池水榭", x: 140, z: -52, yawDeg: -90 },
-  { id: "teahouse", label: "莲苑茶寮", x: 204, z: -56, yawDeg: -90 },
-  { id: "meditate", label: "静修禅堂", x: 134, z: 44, yawDeg: -90 },
-  { id: "retreat", label: "静修精舍", x: 192, z: 36, yawDeg: -90 },
-  { id: "rest", label: "东净房阶", x: 46, z: 202, yawDeg: -90 },
+  { id: "pond", label: "莲池水榭", x: 176, z: -52, yawDeg: -90 },
+  { id: "teahouse", label: "莲苑茶寮", x: 248, z: -72, yawDeg: -90 },
+  { id: "meditate", label: "静修禅堂", x: 172, z: 44, yawDeg: -90 },
+  { id: "retreat", label: "静修精舍", x: 234, z: 28.2, yawDeg: -90 },
+  { id: "westCourt", label: "西苑五观院", x: -196, z: -24, yawDeg: 90 },
+  { id: "rest", label: "东净房阶", x: 72, z: 202, yawDeg: -90 },
   { id: "vr21", label: "通天云径", x: 0, z: -191.6, yawDeg: 36 },
   { id: "summit", label: "云海观景台", x: 0, z: -277, yawDeg: 0 },
 ];
@@ -460,12 +461,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     cloudGroup.add(cloudLayerA, cloudLayerB);
     scene.add(cloudGroup);
 
-    // Camera (near=0.15 < RADIUS=0.42 reduces Z-fighting at long view distance while keeping 0.27m lens-to-wall clearance)
+    // Camera (near=0.25 < RADIUS=0.42 cuts depth ratio in half from 9333->4800 while keeping safe lens-to-wall clearance)
     const camera = new THREE.PerspectiveCamera(
       56,
       container.clientWidth / Math.max(1, container.clientHeight),
-      0.15,
-      1400,
+      0.25,
+      1200,
     );
     camera.rotation.order = "YXZ";
     camera.add(incenseRig.group);
@@ -486,7 +487,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       y: 0,
       z: 188,
       yaw: 0, // 0 = facing north (-Z)
-      pitch: 0.02,
+      pitch: 0.04,
       overview: false,
       bobPhase: 0,
       ritualType: null as null | "anjali" | "bow",
@@ -494,8 +495,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       ritualDuration: 0,
     };
 
-    const EYE_H = V74_WALKER_SPEC.eyeHeight; // 1.62m exact
-    const RADIUS = 0.42; // Exceeds camera.near (0.10m) by 0.32m to prevent near-plane wall clipping
+    const EYE_H = Math.max(V74_WALKER_SPEC.eyeHeight, 1.88); // Comfortable monumental-temple standing eye height (1.88m)
+    const RADIUS = 0.42; // Exceeds camera.near (0.25m) to prevent near-plane wall clipping
 
     let activeNearby: V92NearbyStation | null = null;
     let activeDoor: V92NearbyDoor | null = null;

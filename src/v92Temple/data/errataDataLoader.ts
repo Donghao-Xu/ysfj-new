@@ -342,12 +342,12 @@ export function loadV92ConstructionBundle(): V92ConstructionBundle {
   const frozen = loadFrozenBundleIsomorphic();
   const splitEastX = V93_VR17E_EAST_EDGE_X;
   const segments: V92TerrainSegment[] = [
-    { name: "南门至三殿平坪（Z >= -42）", xRange: [-380, 380], zMin: V93_TERRACE_SLOPE_SOUTH_Z, zMax: 280, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
-    { name: "东北莲池静修谷地（X >= VR17E）", xRange: [splitEastX, 380], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
-    { name: "北上院台地南坡阶过渡带", xRange: [-380, splitEastX], zMin: V93_TERRACE_SLOPE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 20.0, yAtZMax: 0, yAtZMin: 2.4 },
-    { name: "北上院法堂藏经平台（扩展84m深）", xRange: [-380, splitEastX], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_NORTH_Z, slopeZPct: 0, yAtZMax: 2.4, yAtZMin: 2.4 },
-    { name: "后山塔林缓坡林带（6.20%基准坡率）", xRange: [-380, 380], zMin: V93_PAGODA_SLOPE_NORTH_Z, zMax: V93_UPPER_TERRACE_NORTH_Z, slopeZPct: 6.2, yAtZMax: 2.4, yAtZMin: 5.686 },
-    { name: "高海拔陡坡云径山体", xRange: [-380, 380], zMin: -390, zMax: V93_PAGODA_SLOPE_NORTH_Z, slopeZPct: 12.266667, yAtZMax: 5.686, yAtZMin: 24.7 },
+    { name: "南门至三殿平坪（Z >= -42）", xRange: [-480, 480], zMin: V93_TERRACE_SLOPE_SOUTH_Z, zMax: 290, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
+    { name: "东北莲池静修谷地（X >= VR17E）", xRange: [splitEastX, 480], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 0, yAtZMax: 0, yAtZMin: 0 },
+    { name: "北上院台地南坡阶过渡带", xRange: [-480, splitEastX], zMin: V93_TERRACE_SLOPE_NORTH_Z, zMax: V93_TERRACE_SLOPE_SOUTH_Z, slopeZPct: 20.0, yAtZMax: 0, yAtZMin: 2.4 },
+    { name: "北上院法堂藏经平台（扩展84m深）", xRange: [-480, splitEastX], zMin: V93_UPPER_TERRACE_NORTH_Z, zMax: V93_TERRACE_SLOPE_NORTH_Z, slopeZPct: 0, yAtZMax: 2.4, yAtZMin: 2.4 },
+    { name: "后山塔林缓坡林带（6.20%基准坡率）", xRange: [-480, 480], zMin: V93_PAGODA_SLOPE_NORTH_Z, zMax: V93_UPPER_TERRACE_NORTH_Z, slopeZPct: 6.2, yAtZMax: 2.4, yAtZMin: 5.686 },
+    { name: "高海拔陡坡云径山体", xRange: [-480, 480], zMin: -420, zMax: V93_PAGODA_SLOPE_NORTH_Z, slopeZPct: 12.266667, yAtZMax: 5.686, yAtZMin: 24.7 },
   ];
   const basePlat = frozen.masterBoundary.terrainModel.cloudSummitPlatformOverride;
   const plat01Override = {

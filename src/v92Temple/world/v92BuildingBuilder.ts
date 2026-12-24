@@ -193,7 +193,7 @@ function addInteriorWallLiners(
   includeFaces: { n?: boolean; s?: boolean; w?: boolean; e?: boolean } = { n: true, w: true, e: true },
 ) {
   const linerT = 0.04;
-  const inset = wallThick * 0.5 + linerT * 0.5 + 0.015;
+  const inset = wallThick * 0.5 + linerT * 0.5 + 0.04;
   const innerW = Math.max(0.4, bw - wallThick - 0.08);
   const innerD = Math.max(0.4, bd - wallThick - 0.08);
   const h = Math.max(0.5, wallH - 0.08);
@@ -237,26 +237,26 @@ function addFramedLatticeWindow(
   parent.add(wg);
 
   const frameT = Math.max(0.08, Math.min(0.16, h * 0.065));
-  const frameD = depth + 0.1;
-  // Warm dimmed aged parchment backing recessed flush inside wall plane
-  addBox(wg, geometries, w - frameT * 1.4, h - frameT * 1.4, depth - 0.02, 0, 0, 0, mats.windowBacking);
+  const frameD = depth + 0.18;
+  // Warm dimmed aged parchment backing proud of wall plane (35mm clear on both faces, zero Z-fighting!)
+  addBox(wg, geometries, w - frameT * 1.4, h - frameT * 1.4, depth + 0.07, 0, 0, 0, mats.windowBacking);
   // Outer dark-timber jambs, lintel & bottom sill rail
   addBox(wg, geometries, frameT, h, frameD, -w * 0.5 + frameT * 0.5, 0, 0, mats.darkTimber);
   addBox(wg, geometries, frameT, h, frameD, w * 0.5 - frameT * 0.5, 0, 0, mats.darkTimber);
   addBox(wg, geometries, w + 0.08, frameT, frameD + 0.04, 0, h * 0.5 - frameT * 0.5, 0, mats.darkTimber);
   addBox(wg, geometries, w + 0.16, frameT * 1.15, frameD + 0.12, 0, -h * 0.5 + frameT * 0.4, 0, mats.stoneRailing);
 
-  // Inner dark-timber mullions on BOTH exterior & interior faces for crisp contrast against red/ochre/grey walls
+  // Inner dark-timber mullions cleanly proud of backing on BOTH exterior & interior faces
   const barT = 0.048;
   const innerW = w - frameT * 2;
   const innerH = h - frameT * 2;
   for (let c = 1; c < mullionCols; c++) {
     const mx = -innerW * 0.5 + (innerW * c) / mullionCols;
-    addBox(wg, geometries, barT, innerH, depth + 0.06, mx, 0, 0, mats.darkTimber);
+    addBox(wg, geometries, barT, innerH, depth + 0.12, mx, 0, 0, mats.darkTimber);
   }
   for (let r = 1; r < mullionRows; r++) {
     const my = -innerH * 0.5 + (innerH * r) / mullionRows;
-    addBox(wg, geometries, innerW, barT, depth + 0.06, 0, my, 0, mats.darkTimber);
+    addBox(wg, geometries, innerW, barT, depth + 0.12, 0, my, 0, mats.darkTimber);
   }
 }
 
@@ -1267,8 +1267,8 @@ function addGuanyinInteriorPhotoRebuild(
   const ceilY = stH + wallH - 0.12;
   const altarZ = -bd * 0.24; // -4.32m (aligns with world X=73.6 Guanyin collider probe!)
 
-  // 1. Glossy warm cream-beige limestone floor overlay
-  addBox(parent, geometries, bw - 0.52, 0.012, bd - 0.52, 0, stH + 0.008, 0, mats.guanyinCreamFloor, false, true);
+  // 1. Glossy warm cream-beige limestone floor overlay (36mm proud of stylobate, zero Z-fighting!)
+  addBox(parent, geometries, bw - 0.52, 0.036, bd - 0.52, 0, stH + 0.018, 0, mats.guanyinCreamFloor, false, true);
 
   // 2. Interior cream plaster walls framed by horizontal & vertical vermilion timber beams
   for (const side of [-1, 1] as const) {
@@ -2270,11 +2270,11 @@ function addCalligraphyPlaque(
 
   // Gilded outer cornice molding rails (top, bottom, left, right)
   const trimT = isGrand ? 0.14 : 0.075;
-  const trimZ = depth * 0.5 + 0.032;
-  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.068, 0, h * 0.5 + trimT * 0.68, trimZ, mats.gildedBronze);
-  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.068, 0, -(h * 0.5 + trimT * 0.68), trimZ, mats.gildedBronze);
-  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.068, -(w * 0.5 + trimT * 0.68), 0, trimZ, mats.gildedBronze);
-  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.068, w * 0.5 + trimT * 0.68, 0, trimZ, mats.gildedBronze);
+  const trimZ = depth * 0.5 + 0.056;
+  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.08, 0, h * 0.5 + trimT * 0.68, trimZ, mats.gildedBronze);
+  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.08, 0, -(h * 0.5 + trimT * 0.68), trimZ, mats.gildedBronze);
+  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.08, -(w * 0.5 + trimT * 0.68), 0, trimZ, mats.gildedBronze);
+  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.08, w * 0.5 + trimT * 0.68, 0, trimZ, mats.gildedBronze);
 
   // Four gilded corner cloud bosses on grand plaques
   if (isGrand) {
@@ -2310,7 +2310,7 @@ function addCalligraphyPlaque(
   const faceGeo = new THREE.PlaneGeometry(w, h);
   geometries.push(faceGeo);
   const face = new THREE.Mesh(faceGeo, mats.getPlaqueMaterial(title));
-  face.position.z = depth * 0.5 + 0.035;
+  face.position.z = depth * 0.5 + 0.068;
   frame.add(face);
   parent.add(frame);
 }
@@ -2362,7 +2362,7 @@ function addPillarCouplets(
     const faceGeo = new THREE.PlaneGeometry(boardW, boardH);
     geometries.push(faceGeo);
     const face = new THREE.Mesh(faceGeo, mats.getCoupletMaterial(text));
-    face.position.z = depth * 0.5 + 0.012;
+    face.position.z = depth * 0.5 + 0.042;
     grp.add(face);
     parent.add(grp);
   }
@@ -3493,14 +3493,14 @@ export function buildV92Buildings(
       deckMesh.receiveShadow = true;
       eGroup.add(deckMesh);
 
-      const medGeo = new THREE.CylinderGeometry(5.6, 5.6, 0.016, 8);
-      const innerMedGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.016, 16);
+      const medGeo = new THREE.CylinderGeometry(5.6, 5.6, 0.032, 8);
+      const innerMedGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.032, 16);
       geometries.push(medGeo, innerMedGeo);
       const med = new THREE.Mesh(medGeo, mats.bluestone);
-      med.position.y = 0.008;
+      med.position.y = 0.016;
       med.receiveShadow = true;
       const innerMed = new THREE.Mesh(innerMedGeo, mats.graniteFlagstone);
-      innerMed.position.y = 0.024;
+      innerMed.position.y = 0.048;
       innerMed.receiveShadow = true;
       eGroup.add(med, innerMed);
 
@@ -3755,7 +3755,7 @@ export function buildV92Buildings(
 
       addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, mats.whiteMarble, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, stD, stH, mats);
-      addBox(eGroup, geometries, bw - 0.5, 0.006, bd - 0.5, 0, stH + 0.003, 0, mats.jinzhuanFloor);
+      addBox(eGroup, geometries, bw - 0.5, 0.036, bd - 0.5, 0, stH + 0.018, 0, mats.jinzhuanFloor);
       const lowerH = bh * 0.42;
       const wallT = 0.5;
       const bellWallMat = pickBuildingWallMat(entity.id, mats);
@@ -3804,8 +3804,8 @@ export function buildV92Buildings(
       for (const side of [-1, 1] as const) {
         addBox(eGroup, geometries, 0.28, stH + 0.14, btRun + 0.18, side * (3.8 * 0.5 + 0.16), (stH + 0.14) * 0.5, stD * 0.5 + btRun * 0.5, mats.whiteMarble, false, true);
       }
-      const tA = localPtToWorld(entity.anchor, entity.rotYDeg, -stW * 0.48, 0, -stD * 0.48);
-      const tB = localPtToWorld(entity.anchor, entity.rotYDeg, stW * 0.48, 0, stD * 0.48);
+      const tA = localPtToWorld(entity.anchor, entity.rotYDeg, -stW * 0.505, 0, -stD * 0.505);
+      const tB = localPtToWorld(entity.anchor, entity.rotYDeg, stW * 0.505, 0, stD * 0.505);
       walkables.push(
         makeRectWalkable({
           id: `WALK_INTERIOR_${entity.id}`,
@@ -4013,7 +4013,7 @@ export function buildV92Buildings(
       // Grey-granite stylobate base matching reference photo's solemn stepped stone terrace
       addBox(eGroup, geometries, stW, stH, bd, 0, stH * 0.5, 0, mats.graniteFlagstone, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, bd, stH, mats);
-      addBox(eGroup, geometries, bw - 0.6, 0.006, bd - 0.6, 0, stH + 0.003, 0, mats.jinzhuanFloor);
+      addBox(eGroup, geometries, bw - 0.6, 0.036, bd - 0.6, 0, stH + 0.018, 0, mats.jinzhuanFloor);
 
       // Proud deep-crimson rectangular timber door frames (stone arches completely removed!)
       const sDoors = [
@@ -4247,7 +4247,7 @@ export function buildV92Buildings(
       // Aged weathered grey granite stylobate foundation + glossy pale-grey stone interior floor matching photo
       addBox(eGroup, geometries, stW, stH, bd + 1.4, 0, stH * 0.5, 0, mats.graniteFlagstone, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, bd + 1.4, stH, mats);
-      addBox(eGroup, geometries, bw - 0.6, 0.008, bd - 0.6, 0, stH + 0.004, 0, mats.paleStoneFloor);
+      addBox(eGroup, geometries, bw - 0.6, 0.036, bd - 0.6, 0, stH + 0.018, 0, mats.paleStoneFloor);
 
       // Crimson palace-lattice `格扇门` doors (tall upper dark grid + crimson stiles/rails, all 6 passable)
       const sDoors = [
@@ -4496,20 +4496,21 @@ export function buildV92Buildings(
         // Molded 3-tier `须弥座` Sumeru plinth framing split marble stylobate with recessed 18.4m grand stair slot!
         // Dark weathered grey granite plinth base matching reference photo so bright white-marble balustrade pops!
         const mainDepth = stairBackZ - northStyloZ;
-        addBox(eGroup, geometries, styloW, stH, mainDepth, 0, stH * 0.5, (northStyloZ + stairBackZ) * 0.5, mats.graniteFlagstone, false, true);
+        const plinthH = Math.max(0.2, stH - 0.12);
+        addBox(eGroup, geometries, styloW, plinthH, mainDepth, 0, plinthH * 0.5, (northStyloZ + stairBackZ) * 0.5, mats.graniteFlagstone, false, true);
         const flankW = (styloW - spec03.stairW) * 0.5;
-        addBox(eGroup, geometries, flankW, stH, 3.0, -(stairHalfW + flankW * 0.5), stH * 0.5, stairBackZ + 1.5, mats.graniteFlagstone, false, true);
-        addBox(eGroup, geometries, flankW, stH, 3.0, stairHalfW + flankW * 0.5, stH * 0.5, stairBackZ + 1.5, mats.graniteFlagstone, false, true);
-        // Pale marble top terrace cap slab flush over granite plinth
-        addBox(eGroup, geometries, styloW + 0.12, 0.12, mainDepth + 0.08, 0, stH - 0.04, (northStyloZ + stairBackZ) * 0.5, mats.whiteMarble, false, true);
-        addBox(eGroup, geometries, flankW + 0.06, 0.12, 3.08, -(stairHalfW + flankW * 0.5), stH - 0.04, stairBackZ + 1.5, mats.whiteMarble, false, true);
-        addBox(eGroup, geometries, flankW + 0.06, 0.12, 3.08, stairHalfW + flankW * 0.5, stH - 0.04, stairBackZ + 1.5, mats.whiteMarble, false, true);
+        addBox(eGroup, geometries, flankW, plinthH, 3.0, -(stairHalfW + flankW * 0.5), plinthH * 0.5, stairBackZ + 1.5, mats.graniteFlagstone, false, true);
+        addBox(eGroup, geometries, flankW, plinthH, 3.0, stairHalfW + flankW * 0.5, plinthH * 0.5, stairBackZ + 1.5, mats.graniteFlagstone, false, true);
+        // Pale marble top terrace cap slab flush at exact stH (zero protrusion above interior floor!)
+        addBox(eGroup, geometries, styloW + 0.12, 0.12, mainDepth + 0.08, 0, stH - 0.06, (northStyloZ + stairBackZ) * 0.5, mats.whiteMarble, false, true);
+        addBox(eGroup, geometries, flankW + 0.06, 0.12, 3.08, -(stairHalfW + flankW * 0.5), stH - 0.06, stairBackZ + 1.5, mats.whiteMarble, false, true);
+        addBox(eGroup, geometries, flankW + 0.06, 0.12, 3.08, stairHalfW + flankW * 0.5, stH - 0.06, stairBackZ + 1.5, mats.whiteMarble, false, true);
         buildXumizuoTrimAroundStylobate(eGroup, geometries, styloW, styloD, stH, mats, {
           zOffset: spec03.styloCZ,
           skipSouthRange: [-stairHalfW, stairHalfW],
         });
-        // Glossy mirror-polished deep burgundy-brown interior floor matching #03 reference photo
-        addBox(eGroup, geometries, bw - 0.8, 0.008, bd - 0.8, 0, stH + 0.004, bodyCZ, mats.maroonPolishedFloor);
+        // Glossy mirror-polished deep burgundy-brown interior floor cleanly 44mm above marble terrace
+        addBox(eGroup, geometries, bw - 0.8, 0.044, bd - 0.8, 0, stH + 0.022, bodyCZ, mats.maroonPolishedFloor);
 
         // Grand white marble cheek walls (`垂带石`) flanking the 18.4m ceremonial stair + sculpted foot-of-stair newels
         // (Single unified wraparound carved stone balustrade + COL_#03_BAL_* created cleanly below — duplicate legacy rail removed!)
@@ -4993,19 +4994,19 @@ export function buildV92Buildings(
       addBox(eGroup, geometries, 7.1, stH, 1.8, 0.15, stH * 0.5, 2.0, mats.whiteMarble, false, true);
       addBox(eGroup, geometries, 0.3, 0.15, 1.8, -3.55, 0.075, 2.0, mats.stairTread, false, true);
 
-      const wallH = 3.55;
+      const wallH = 4.65;
       addBox(eGroup, geometries, 0.35, wallH, 8, 3, stH + wallH * 0.5, 0, h32WallMat, true, true, occluders);
       addBox(eGroup, geometries, 6, wallH, 0.35, 0, stH + wallH * 0.5, -4, h32WallMat, true, true, occluders);
       addBox(eGroup, geometries, 6, wallH, 0.35, 0, stH + wallH * 0.5, 4, h32WallMat, true, true, occluders);
       addBox(eGroup, geometries, 0.35, wallH, 5.1, -3, stH + wallH * 0.5, -1.45, h32WallMat, true, true, occluders);
       addBox(eGroup, geometries, 0.35, wallH, 1.1, -3, stH + wallH * 0.5, 3.45, h32WallMat, true, true, occluders);
-      addBox(eGroup, geometries, 0.35, wallH - 2.4, 1.8, -3, stH + 2.4 + (wallH - 2.4) * 0.5, 2.0, h32WallMat, false, true, occluders);
+      addBox(eGroup, geometries, 0.35, wallH - 3.0, 1.8, -3, stH + 3.0 + (wallH - 3.0) * 0.5, 2.0, h32WallMat, false, true, occluders);
       addInteriorWallLiners(eGroup, geometries, 6, 8, wallH, 0.35, stH, mats, 0, { n: true, s: true, e: true });
-      addBox(eGroup, geometries, 0.44, 2.4, 0.16, -3, stH + 1.2, 1.18, mats.cinnabarWood);
-      addBox(eGroup, geometries, 0.44, 2.4, 0.16, -3, stH + 1.2, 2.82, mats.cinnabarWood);
-      addBox(eGroup, geometries, 0.46, 0.2, 1.96, -3, stH + 2.48, 2.0, mats.cinnabarWood);
-      addCalligraphyPlaque(eGroup, geometries, "东净房", 1.65, 0.44, -3.32, stH + 2.75, 2.0, -Math.PI * 0.5, mats);
-      addLegacyCurvedHallRoof(eGroup, geometries, 6.2, 8.2, 1.55, stH + wallH, 0.72, mats.greyRoofTile, mats, "xuanshan", false, occluders);
+      addBox(eGroup, geometries, 0.44, 3.0, 0.16, -3, stH + 1.5, 1.18, mats.cinnabarWood);
+      addBox(eGroup, geometries, 0.44, 3.0, 0.16, -3, stH + 1.5, 2.82, mats.cinnabarWood);
+      addBox(eGroup, geometries, 0.46, 0.2, 1.96, -3, stH + 3.08, 2.0, mats.cinnabarWood);
+      addCalligraphyPlaque(eGroup, geometries, "东净房", 1.8, 0.52, -3.32, stH + 3.62, 2.0, -Math.PI * 0.5, mats);
+      addLegacyCurvedHallRoof(eGroup, geometries, 6.2, 8.2, 2.85, stH + wallH, 0.92, mats.greyRoofTile, mats, "xuanshan", false, occluders);
 
       const h32dx = V93_HALL32_X - 44.0;
       const h32dz = V93_HALL32_Z - 162.0;
@@ -5016,7 +5017,7 @@ export function buildV92Buildings(
         worldCenter: [41.0 + h32dx, stH, 164.0 + h32dz],
         rotYDeg: -90,
         widthM: 1.72,
-        heightM: 2.36,
+        heightM: 2.96,
         thicknessM: 0.08,
         initialOpen: true,
         swingDir: -1,
@@ -5024,11 +5025,11 @@ export function buildV92Buildings(
       });
 
       colliders.push(
-        { id: "COL_#32_E", minX: 46.8 + h32dx, maxX: 47.2 + h32dx, minZ: 158 + h32dz, maxZ: 166 + h32dz, minY: 0, maxY: 4, kind: "wall" },
-        { id: "COL_#32_N", minX: 41 + h32dx, maxX: 47 + h32dx, minZ: 157.8 + h32dz, maxZ: 158.2 + h32dz, minY: 0, maxY: 4, kind: "wall" },
-        { id: "COL_#32_S", minX: 41 + h32dx, maxX: 47 + h32dx, minZ: 165.8 + h32dz, maxZ: 166.2 + h32dz, minY: 0, maxY: 4, kind: "wall" },
-        { id: "COL_#32_W_N", minX: 40.82 + h32dx, maxX: 41.18 + h32dx, minZ: 158 + h32dz, maxZ: 163.1 + h32dz, minY: 0, maxY: 4, kind: "wall" },
-        { id: "COL_#32_W_S", minX: 40.82 + h32dx, maxX: 41.18 + h32dx, minZ: 164.9 + h32dz, maxZ: 166 + h32dz, minY: 0, maxY: 4, kind: "wall" },
+        { id: "COL_#32_E", minX: 46.8 + h32dx, maxX: 47.2 + h32dx, minZ: 158 + h32dz, maxZ: 166 + h32dz, minY: 0, maxY: 5.5, kind: "wall" },
+        { id: "COL_#32_N", minX: 41 + h32dx, maxX: 47 + h32dx, minZ: 157.8 + h32dz, maxZ: 158.2 + h32dz, minY: 0, maxY: 5.5, kind: "wall" },
+        { id: "COL_#32_S", minX: 41 + h32dx, maxX: 47 + h32dx, minZ: 165.8 + h32dz, maxZ: 166.2 + h32dz, minY: 0, maxY: 5.5, kind: "wall" },
+        { id: "COL_#32_W_N", minX: 40.82 + h32dx, maxX: 41.18 + h32dx, minZ: 158 + h32dz, maxZ: 163.1 + h32dz, minY: 0, maxY: 5.5, kind: "wall" },
+        { id: "COL_#32_W_S", minX: 40.82 + h32dx, maxX: 41.18 + h32dx, minZ: 164.9 + h32dz, maxZ: 166 + h32dz, minY: 0, maxY: 5.5, kind: "wall" },
       );
 
       walkables.push(
@@ -5119,7 +5120,9 @@ export function buildV92Buildings(
 
       addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, isGuanyin04 || isDizang05 ? mats.graniteFlagstone : mats.whiteMarble, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, stD, stH, mats);
-      addBox(eGroup, geometries, bw - 0.5, 0.006, bd - 0.5, 0, stH + 0.003, 0, mats.jinzhuanFloor);
+      if (!isGuanyin04 && !isTwoStorySutra) {
+        addBox(eGroup, geometries, bw - 0.5, 0.036, bd - 0.5, 0, stH + 0.018, 0, mats.jinzhuanFloor);
+      }
 
       const doorW = Math.min(3.8, Math.max(2.6, bw * 0.2));
       const doorH = isGuanyin04
@@ -5135,6 +5138,7 @@ export function buildV92Buildings(
                 : isHall0607 || isHall12
                   ? 4.4
                   : Math.min(4.0, wallH * 0.72);
+      const wallMat19 = isTwoStorySutra ? mats.wallInteriorWarm : sideWallMat;
       buildSlottedWallZ(
         eGroup, geometries, bd * 0.5, bw, wallH, 0.48, stH,
         [{
@@ -5147,20 +5151,22 @@ export function buildV92Buildings(
           swingDir: -1,
           style: "lattice",
         }],
-        sideWallMat, mats.cinnabarWood, entity.anchor, entity.rotYDeg,
+        isTwoStorySutra ? mats.sutraRedBrick : sideWallMat, mats.cinnabarWood, entity.anchor, entity.rotYDeg,
         `${entity.id}_S`, colliders, mats, doorSpecs, entity.id, occluders,
       );
-      buildRhythmicWallWindowBays(eGroup, geometries, bw, bd, stH, wallH, 0.48, mats, {
-        southDoorHalfW: doorW * 0.5 + 0.85,
-        skipSouth: isDizang05,
-        baySpacing: entity.id === "#14" || entity.id === "#19" ? 4.2 : entity.id === "#05" ? 5.8 : 5.2,
-        mullionCols: entity.id === "#05" ? 3 : entity.id === "#19" ? 5 : 4,
-        mullionRows: entity.id === "#05" ? 4 : 3,
-        winHeightRatio: entity.id === "#05" ? 0.5 : 0.44,
-      });
-      addBox(eGroup, geometries, bw, wallH, 0.48, 0, stH + wallH * 0.5, -bd * 0.5, sideWallMat, true, true, occluders);
-      addBox(eGroup, geometries, 0.48, wallH, bd, -bw * 0.5, stH + wallH * 0.5, 0, sideWallMat, true, true, occluders);
-      addBox(eGroup, geometries, 0.48, wallH, bd, bw * 0.5, stH + wallH * 0.5, 0, sideWallMat, true, true, occluders);
+      if (!isTwoStorySutra) {
+        buildRhythmicWallWindowBays(eGroup, geometries, bw, bd, stH, wallH, 0.48, mats, {
+          southDoorHalfW: doorW * 0.5 + 0.85,
+          skipSouth: isDizang05,
+          baySpacing: entity.id === "#14" ? 4.2 : entity.id === "#05" ? 5.8 : 5.2,
+          mullionCols: entity.id === "#05" ? 3 : 4,
+          mullionRows: entity.id === "#05" ? 4 : 3,
+          winHeightRatio: entity.id === "#05" ? 0.5 : 0.44,
+        });
+      }
+      addBox(eGroup, geometries, bw, wallH, 0.48, 0, stH + wallH * 0.5, -bd * 0.5, wallMat19, true, true, occluders);
+      addBox(eGroup, geometries, 0.48, wallH, bd, -bw * 0.5, stH + wallH * 0.5, 0, isTwoStorySutra ? mats.sutraRedBrick : sideWallMat, true, true, occluders);
+      addBox(eGroup, geometries, 0.48, wallH, bd, bw * 0.5, stH + wallH * 0.5, 0, isTwoStorySutra ? mats.sutraRedBrick : sideWallMat, true, true, occluders);
       colliders.push(
         localBoxToWorldCollider(`COL_${entity.id}_N`, entity.anchor, entity.rotYDeg, -bw * 0.5, bw * 0.5, -bd * 0.5 - 0.3, -bd * 0.5 + 0.3, 0, wallH + 2, "wall"),
         localBoxToWorldCollider(`COL_${entity.id}_W`, entity.anchor, entity.rotYDeg, -bw * 0.5 - 0.3, -bw * 0.5 + 0.3, -bd * 0.5, bd * 0.5, 0, wallH + 2, "wall"),
@@ -5185,106 +5191,161 @@ export function buildV92Buildings(
 
       // Rich interior furnishings tailored to each hall's monastic purpose!
       if (entity.id === "#19") {
-        // Layered carved timber sutra bookshelves (`万卷经架`) filled with boxed sutra sets (`函套`),
-        // thread-bound volumes (`线装书`), cream title labels (`题签`), and rolled scrolls (`卷轴`).
-        const shelfXs = [6.4, 13.0, 15.8];
-        const shelfH = 3.85;
-        const shelfD = 5.2;
-        const shelfW = 0.64;
-        const shelfZ = -1.2;
-        const shelfLevels = [0.42, 1.12, 1.82, 2.52, 3.22];
+        // Photo-faithful #19 藏经阁 interior:
+        // - Pale whitewashed upper walls, warm ochre stone tile floor, vermilion ceiling w/ emerald key-fret edge
+        // - Full-width north dark-wood bookcase w/ lapis-blue cubby backing, central blue Buddha niche & dragon cornice
+        // - Long front offering table draped in deep crimson cloth + pleated saffron-gold valance + pale marble top
+        // - East & west floor-to-ceiling pigeonhole sutra walls w/ polychrome mandala dado, dragon cornice & yellow bundles
+        addBox(eGroup, geometries, bw - 0.8, 0.038, bd - 0.8, 0, stH + 0.019, 0, mats.guanyinCreamFloor, false, true);
+        // Vermilion ceiling rim border framed by teal/emerald Xuanzi band
+        addBox(eGroup, geometries, bw - 0.9, 0.16, 0.72, 0, stH + wallH - 0.24, -bd * 0.5 + 0.6, mats.xuanziFrieze);
+        addBox(eGroup, geometries, bw - 0.9, 0.16, 0.72, 0, stH + wallH - 0.24, bd * 0.5 - 0.6, mats.xuanziFrieze);
+        addBox(eGroup, geometries, 0.72, 0.16, bd - 1.2, -bw * 0.5 + 0.6, stH + wallH - 0.24, 0, mats.xuanziFrieze);
+        addBox(eGroup, geometries, 0.72, 0.16, bd - 1.2, bw * 0.5 - 0.6, stH + wallH - 0.24, 0, mats.xuanziFrieze);
+
+        const tmpMat = new THREE.Matrix4();
+        const tmpQ = new THREE.Quaternion();
+        const tmpQScroll = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI * 0.5));
+        const tmpPos = new THREE.Vector3();
+        const tmpScale = new THREE.Vector3();
         const boxSetMats: THREE.Matrix4[] = [];
         const labelMats: THREE.Matrix4[] = [];
         const bookMats: THREE.Matrix4[] = [];
         const scrollMats: THREE.Matrix4[] = [];
         const scrollRodMats: THREE.Matrix4[] = [];
-        const tmpMat = new THREE.Matrix4();
-        const tmpQ = new THREE.Quaternion();
-        const tmpQScroll = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * 0.5, 0, 0));
-        const tmpPos = new THREE.Vector3();
-        const tmpScale = new THREE.Vector3();
+        const bundleMats: THREE.Matrix4[] = [];
+        const ribbonMats: THREE.Matrix4[] = [];
 
+        // 1) North rear lapis-blue bookcase wall (`主尊蓝底经柜`) framing central Amitabha Buddha!
+        const nWallZ = -bd * 0.5 + 0.78;
+        const cabW = bw - 4.4;
+        const cabH = 6.9;
+        const nicheHalfW = 3.25;
+        // Central deep lapis-blue recessed shrine niche cleanly behind Amitabha
+        addBox(eGroup, geometries, nicheHalfW * 2, cabH, 0.16, 0, stH + cabH * 0.5, nWallZ - 0.26, mats.sutraLapisBack);
+        addBox(eGroup, geometries, 0.24, cabH, 0.88, -nicheHalfW, stH + cabH * 0.5, nWallZ + 0.1, mats.darkTimber);
+        addBox(eGroup, geometries, 0.24, cabH, 0.88, nicheHalfW, stH + cabH * 0.5, nWallZ + 0.1, mats.darkTimber);
+        // Left & right full-width lapis-blue cubby bookcases
+        const wingW = cabW * 0.5 - nicheHalfW;
+        const rearLevels = [1.05, 2.25, 3.45, 4.65, 5.85];
         for (const side of [-1, 1] as const) {
-          for (const bx of shelfXs) {
-            const sx = side * bx;
-            // Base kick plinth & top cornice header
-            addBox(eGroup, geometries, shelfW + 0.08, 0.22, shelfD + 0.08, sx, stH + 0.11, shelfZ, mats.darkTimber);
-            addBox(eGroup, geometries, shelfW + 0.14, 0.2, shelfD + 0.14, sx, stH + shelfH - 0.1, shelfZ, mats.cinnabarWood);
-            // Thin solid center backing spine so books read crisp from both aisles
-            addBox(eGroup, geometries, 0.05, shelfH - 0.36, shelfD - 0.12, sx, stH + shelfH * 0.5, shelfZ, mats.darkTimber);
-            // 4 vertical bay dividers
-            for (const dz of [-2.52, -0.84, 0.84, 2.52]) {
-              addBox(eGroup, geometries, shelfW, shelfH - 0.32, 0.1, sx, stH + shelfH * 0.5, shelfZ + dz, mats.darkTimber);
-            }
-            // 5 horizontal plank shelves
-            for (const sy of shelfLevels) {
-              addBox(eGroup, geometries, shelfW, 0.07, shelfD - 0.04, sx, stH + sy, shelfZ, mats.cinnabarWood);
-            }
-
-            // Populate every bay on both inward/outward faces with authentic sutras!
-            for (const face of [-1, 1] as const) {
-              const fOffX = sx + face * 0.16;
-              for (let lv = 0; lv < shelfLevels.length; lv++) {
-                const baseY = stH + shelfLevels[lv] + 0.035;
-                for (let bay = 0; bay < 3; bay++) {
-                  const bayStartZ = shelfZ - 2.38 + bay * 1.68;
-                  const mode = (lv + bay + (side > 0 ? 1 : 0)) % 3;
-                  if (mode === 0) {
-                    // Stacked cloth-wrapped sutra box sets (`函套`) with cream `题签` slips
-                    for (let bi = 0; bi < 4; bi++) {
-                      const bz = bayStartZ + 0.18 + bi * 0.36;
-                      const bhSet = 0.32 + ((bi + lv) % 2) * 0.07;
-                      tmpPos.set(fOffX, baseY + bhSet * 0.5, bz);
-                      tmpScale.set(0.24, bhSet, 0.28);
-                      tmpMat.compose(tmpPos, tmpQ, tmpScale);
-                      boxSetMats.push(tmpMat.clone());
-                      // Front cream title slip
-                      tmpPos.set(fOffX + face * 0.128, baseY + bhSet * 0.58, bz);
-                      tmpScale.set(0.015, bhSet * 0.58, 0.07);
-                      tmpMat.compose(tmpPos, tmpQ, tmpScale);
-                      labelMats.push(tmpMat.clone());
-                    }
-                  } else if (mode === 1) {
-                    // Dense rows of vertical thread-bound volumes (`线装书`)
-                    for (let vi = 0; vi < 8; vi++) {
-                      const vz = bayStartZ + 0.08 + vi * 0.18;
-                      const vhBook = 0.34 + ((vi * 3 + lv) % 4) * 0.03;
-                      tmpPos.set(fOffX, baseY + vhBook * 0.5, vz);
-                      tmpScale.set(0.22, vhBook, 0.12);
-                      tmpMat.compose(tmpPos, tmpQ, tmpScale);
-                      bookMats.push(tmpMat.clone());
-                      if (vi % 2 === 0) {
-                        tmpPos.set(fOffX + face * 0.118, baseY + vhBook * 0.62, vz);
-                        tmpScale.set(0.014, vhBook * 0.44, 0.045);
-                        tmpMat.compose(tmpPos, tmpQ, tmpScale);
-                        labelMats.push(tmpMat.clone());
-                      }
-                    }
-                  } else {
-                    // Stacked rolled silk sutra scrolls (`卷轴`) with gilded end-caps
-                    for (let sr = 0; sr < 2; sr++) {
-                      for (let sc = 0; sc < 3; sc++) {
-                        const sz = bayStartZ + 0.26 + sc * 0.46;
-                        const syRoll = baseY + 0.07 + sr * 0.12;
-                        tmpPos.set(fOffX, syRoll, sz);
-                        tmpScale.set(0.06, 0.36, 0.06);
-                        tmpMat.compose(tmpPos, tmpQScroll, tmpScale);
-                        scrollMats.push(tmpMat.clone());
-                        tmpPos.set(fOffX + face * 0.145, syRoll, sz);
-                        tmpScale.set(0.032, 0.06, 0.032);
-                        tmpMat.compose(tmpPos, tmpQScroll, tmpScale);
-                        scrollRodMats.push(tmpMat.clone());
-                      }
-                    }
-                  }
+          const wcx = side * (nicheHalfW + wingW * 0.5);
+          addBox(eGroup, geometries, wingW, cabH, 0.14, wcx, stH + cabH * 0.5, nWallZ - 0.24, mats.sutraLapisBack);
+          // Orange/blue painted dado base matching photo lower left cabinet trim (pushed cleanly forward of lapis backing)
+          addBox(eGroup, geometries, wingW, 1.0, 0.76, wcx, stH + 0.5, nWallZ + 0.14, mats.sutraDadoMandala);
+          for (const sy of rearLevels) {
+            addBox(eGroup, geometries, wingW, 0.08, 0.76, wcx, stH + sy, nWallZ + 0.08, mats.darkTimber);
+          }
+          const cols = 6;
+          const colW = wingW / cols;
+          for (let c = 0; c <= cols; c++) {
+            const dx = side * (nicheHalfW + c * colW);
+            addBox(eGroup, geometries, 0.09, cabH - 1.0, 0.78, dx, stH + 1.0 + (cabH - 1.0) * 0.5, nWallZ + 0.08, mats.darkTimber);
+          }
+          // Fill every rear cubby tightly with warm golden-ochre bound sutras!
+          for (let lv = 0; lv < rearLevels.length; lv++) {
+            const rowBaseY = stH + rearLevels[lv] + 0.04;
+            for (let c = 0; c < cols; c++) {
+              const cellX0 = side * (nicheHalfW + c * colW + 0.18);
+              const dirX = side;
+              for (let vi = 0; vi < 6; vi++) {
+                const bx = cellX0 + dirX * (vi * ((colW - 0.36) / 6));
+                const bhBook = 0.76 + ((vi + lv + c) % 2) * 0.1;
+                tmpPos.set(bx, rowBaseY + bhBook * 0.5, nWallZ + 0.16);
+                tmpScale.set(0.16, bhBook, 0.36);
+                tmpMat.compose(tmpPos, tmpQ, tmpScale);
+                if ((lv + c) % 2 === 0) boxSetMats.push(tmpMat.clone());
+                else bookMats.push(tmpMat.clone());
+                if (vi % 2 === 0) {
+                  tmpPos.set(bx, rowBaseY + bhBook * 0.62, nWallZ + 0.35);
+                  tmpScale.set(0.05, 0.34, 0.02);
+                  tmpMat.compose(tmpPos, tmpQ, tmpScale);
+                  labelMats.push(tmpMat.clone());
                 }
               }
             }
-
-            colliders.push(
-              localBoxToWorldCollider(`COL_#19_SHELF_${side}_${bx}`, entity.anchor, entity.rotYDeg, sx - 0.36, sx + 0.36, shelfZ - shelfD * 0.5 - 0.05, shelfZ + shelfD * 0.5 + 0.05, stH, stH + shelfH, "prop"),
-            );
           }
+        }
+        // Ornate polychrome dragon & dharma-wheel cornice crowning ENTIRE north bookcase wall!
+        addBox(eGroup, geometries, cabW + 0.6, 1.35, 0.92, 0, stH + cabH + 0.675, nWallZ + 0.24, mats.sutraDragonCornice);
+        addBox(eGroup, geometries, cabW + 0.85, 0.2, 1.12, 0, stH + cabH + 1.4, nWallZ + 0.3, mats.gildedBronze);
+        colliders.push(
+          localBoxToWorldCollider("COL_#19_REAR_CAB_W", entity.anchor, entity.rotYDeg, -cabW * 0.5, -nicheHalfW, nWallZ - 0.4, nWallZ + 0.5, stH, stH + cabH, "prop"),
+          localBoxToWorldCollider("COL_#19_REAR_CAB_E", entity.anchor, entity.rotYDeg, nicheHalfW, cabW * 0.5, nWallZ - 0.4, nWallZ + 0.5, stH, stH + cabH, "prop"),
+        );
+
+        // 2) Long front offering table (`长案供桌`): crimson lower cloth + pleated saffron-gold valance + pale marble top
+        const tblZ = -0.3;
+        const tblW = 14.8;
+        addBox(eGroup, geometries, tblW, 0.96, 1.55, 0, stH + 0.48, tblZ, mats.redLacquerLion, false, true);
+        addBox(eGroup, geometries, tblW + 0.08, 0.42, 1.62, 0, stH + 1.02, tblZ, mats.guanyinYellowDrape);
+        addBox(eGroup, geometries, tblW + 0.14, 0.14, 1.68, 0, stH + 1.24, tblZ, mats.dizangValanceBanner);
+        addBox(eGroup, geometries, tblW + 0.22, 0.1, 1.76, 0, stH + 1.36, tblZ, mats.whiteMarble, false, true);
+        colliders.push(
+          localBoxToWorldCollider("COL_#19_LONG_TABLE", entity.anchor, entity.rotYDeg, -tblW * 0.5, tblW * 0.5, tblZ - 0.9, tblZ + 0.9, stH, stH + 1.45, "prop"),
+        );
+
+        // 3) East & West full-height pigeonhole sutra walls (`东西整壁千格经橱`)
+        const sideWallX = bw * 0.5 - 0.72;
+        const sCabD = bd - 2.6;
+        const sDadoH = 1.65;
+        const sGridH = 6.2;
+        const sCols = 9;
+        const sRows = 7;
+        for (const side of [-1, 1] as const) {
+          const wx = side * sideWallX;
+          const inFace = -side;
+          // Polychrome orange/blue/gold lotus-mandala painted dado plinth
+          addBox(eGroup, geometries, 0.72, sDadoH, sCabD, wx, stH + sDadoH * 0.5, 0, mats.sutraDadoMandala);
+          addBox(eGroup, geometries, 0.84, 0.14, sCabD + 0.16, wx, stH + sDadoH + 0.07, 0, mats.darkTimber);
+          // Dark timber backing panel
+          addBox(eGroup, geometries, 0.1, sGridH, sCabD, wx + side * 0.3, stH + sDadoH + sGridH * 0.5, 0, mats.darkTimber);
+          // Lattice dividers (columns + rows)
+          for (let c = 0; c <= sCols; c++) {
+            const cz = -sCabD * 0.5 + (c / sCols) * sCabD;
+            addBox(eGroup, geometries, 0.66, sGridH, 0.07, wx, stH + sDadoH + sGridH * 0.5, cz, mats.darkTimber);
+          }
+          for (let r = 0; r <= sRows; r++) {
+            const ry = stH + sDadoH + 0.14 + (r / sRows) * (sGridH - 0.14);
+            addBox(eGroup, geometries, 0.66, 0.06, sCabD, wx, ry, 0, mats.darkTimber);
+          }
+          // Populate all pigeonholes with yellow silk-wrapped sutra bundles (`明黄锦缎包经卷`) + red ribbons + scrolls!
+          const cellD = sCabD / sCols;
+          const cellH = (sGridH - 0.14) / sRows;
+          for (let r = 0; r < sRows; r++) {
+            const cy = stH + sDadoH + 0.14 + (r + 0.34) * cellH;
+            for (let c = 0; c < sCols; c++) {
+              const cz = -sCabD * 0.5 + (c + 0.5) * cellD;
+              const bx = wx + inFace * 0.08;
+              // Saffron silk sutra bundle
+              tmpPos.set(bx, cy, cz);
+              tmpScale.set(0.46, Math.min(0.44, cellH * 0.52), Math.min(0.86, cellD * 0.66));
+              tmpMat.compose(tmpPos, tmpQ, tmpScale);
+              bundleMats.push(tmpMat.clone());
+              // Crimson hanging silk tag ribbon peeking out into the aisle
+              tmpPos.set(bx + inFace * 0.25, cy - 0.08, cz + ((r + c) % 3 - 1) * 0.14);
+              tmpScale.set(0.03, 0.34, 0.07);
+              tmpMat.compose(tmpPos, tmpQ, tmpScale);
+              ribbonMats.push(tmpMat.clone());
+              // Rolled scroll tucked beside occasional cells
+              if ((r + c) % 4 === 0) {
+                tmpPos.set(bx + inFace * 0.12, cy + cellH * 0.28, cz);
+                tmpScale.set(0.065, 0.42, 0.065);
+                tmpMat.compose(tmpPos, tmpQScroll, tmpScale);
+                scrollMats.push(tmpMat.clone());
+                tmpPos.set(bx + inFace * 0.26, cy + cellH * 0.28, cz);
+                tmpScale.set(0.035, 0.06, 0.035);
+                tmpMat.compose(tmpPos, tmpQScroll, tmpScale);
+                scrollRodMats.push(tmpMat.clone());
+              }
+            }
+          }
+          // Matching polychrome carved dragon cornice crowning each side wall cabinet!
+          addBox(eGroup, geometries, 0.96, 1.45, sCabD + 0.2, wx + inFace * 0.14, stH + sDadoH + sGridH + 0.78, 0, mats.sutraDragonCornice);
+          addBox(eGroup, geometries, 1.12, 0.18, sCabD + 0.34, wx + inFace * 0.2, stH + sDadoH + sGridH + 1.56, 0, mats.gildedBronze);
+          colliders.push(
+            localBoxToWorldCollider(`COL_#19_SIDE_CAB_${side}`, entity.anchor, entity.rotYDeg, wx - 0.46, wx + 0.46, -sCabD * 0.5, sCabD * 0.5, stH, stH + sDadoH + sGridH, "prop"),
+          );
         }
 
         const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -5299,31 +5360,30 @@ export function buildV92Buildings(
           inst.computeBoundingSphere();
           eGroup.add(inst);
         };
-        pushInst("SUTRA_BOX_SETS", unitBox, mats.carvedDoor, boxSetMats);
+        pushInst("SUTRA_BOX_SETS", unitBox, mats.goldRoofTile, boxSetMats);
         pushInst("SUTRA_TITLE_SLIPS", unitBox, mats.plasterWarm, labelMats);
-        pushInst("SUTRA_VOLUMES", unitBox, mats.cinnabarWood, bookMats);
+        pushInst("SUTRA_VOLUMES", unitBox, mats.saffronAltarDrape, bookMats);
         pushInst("SUTRA_SCROLLS", unitCyl, mats.plasterWarm, scrollMats);
         pushInst("SUTRA_SCROLL_RODS", unitCyl, mats.gildedBronze, scrollRodMats);
+        pushInst("SUTRA_YELLOW_BUNDLES", unitBox, mats.sutraGoldBundle, bundleMats);
+        pushInst("SUTRA_RIBBON_TAGS", unitBox, mats.redLacquerLion, ribbonMats);
 
-        // Two carved reading tables + four monastic benches in the south bays for sutra study
+        // Two low carved reading tables + benches flanking the south bays (clear of central offering lane!)
         for (const side of [-1, 1] as const) {
-          const tx = side * 6.8;
-          const tz = 3.8;
-          addBox(eGroup, geometries, 3.2, 0.1, 1.05, tx, stH + 0.76, tz, mats.cinnabarWood, false, true);
-          for (const lx of [-1.4, 1.4]) {
-            for (const lz of [-0.38, 0.38]) {
+          const tx = side * 11.4;
+          const tz = 4.2;
+          addBox(eGroup, geometries, 3.0, 0.1, 1.0, tx, stH + 0.76, tz, mats.cinnabarWood, false, true);
+          for (const lx of [-1.3, 1.3]) {
+            for (const lz of [-0.36, 0.36]) {
               addBox(eGroup, geometries, 0.1, 0.74, 0.1, tx + lx, stH + 0.37, tz + lz, mats.darkTimber);
             }
           }
-          addBox(eGroup, geometries, 0.75, 0.08, 0.55, tx - 0.55, stH + 0.85, tz, mats.plasterWarm);
-          addBox(eGroup, geometries, 0.48, 0.12, 0.36, tx + 0.65, stH + 0.87, tz, mats.carvedDoor);
-          for (const bOff of [-0.88, 0.88]) {
-            addBox(eGroup, geometries, 2.4, 0.07, 0.34, tx, stH + 0.44, tz + bOff, mats.darkTimber);
-            addBox(eGroup, geometries, 0.09, 0.42, 0.28, tx - 0.95, stH + 0.21, tz + bOff, mats.darkTimber);
-            addBox(eGroup, geometries, 0.09, 0.42, 0.28, tx + 0.95, stH + 0.21, tz + bOff, mats.darkTimber);
+          addBox(eGroup, geometries, 0.72, 0.08, 0.52, tx - 0.5, stH + 0.85, tz, mats.plasterWarm);
+          for (const bOff of [-0.84, 0.84]) {
+            addBox(eGroup, geometries, 2.2, 0.07, 0.32, tx, stH + 0.44, tz + bOff, mats.darkTimber);
           }
           colliders.push(
-            localBoxToWorldCollider(`COL_#19_READTABLE_${side}`, entity.anchor, entity.rotYDeg, tx - 1.65, tx + 1.65, tz - 0.6, tz + 0.6, stH, stH + 0.9, "prop"),
+            localBoxToWorldCollider(`COL_#19_READTABLE_${side}`, entity.anchor, entity.rotYDeg, tx - 1.55, tx + 1.55, tz - 0.55, tz + 0.55, stH, stH + 0.9, "prop"),
           );
         }
         addPrayerCushions(eGroup, geometries, [[-1.5, bd * 0.24], [0, bd * 0.24], [1.5, bd * 0.24]], stH, mats);
@@ -5473,7 +5533,7 @@ export function buildV92Buildings(
         });
       }
 
-      if (!isGuanyin04 && !isDizang05) {
+      if (!isGuanyin04 && !isDizang05 && !isTwoStorySutra) {
         addEntasisPeristyle(
           eGroup, geometries, bw + 0.9, bd + 0.9, wallH, stH, mats, 0.25, true, false,
           { idPrefix: entity.id, anchor: entity.anchor, rotYDeg: entity.rotYDeg, colliders },
@@ -5764,52 +5824,112 @@ export function buildV92Buildings(
           localBoxToWorldCollider("COL_#05_BURNER", entity.anchor, entity.rotYDeg, -3.1, 3.1, burnerZ05 - 1.5, burnerZ05 + 1.5, 0, 4.2, "prop"),
         );
       } else if (isTwoStorySutra) {
-        // #19 藏经阁: TRUE TWO-STORY SUTRA PAVILION (`二层重楼翠绿琉璃阁`) with `平座斗拱` balcony cleanly ABOVE lower skirt!
-        const skirtTopY = stH + wallH + 1.45;
+        // #19 藏经阁: PHOTO-FAITHFUL MINNAN TWO-STORY SUTRA PAVILION
+        // Pale-cream square stone veranda columns + red-brick walls w/ stone dado & round wood windows
+        // + hanging red lanterns + warm orange-gold glazed lower skirt w/ polychrome dragon frieze
+        // + cantilevered vermilion balcony w/ slatted balustrade + vermilion 2nd floor w/ royal-blue/gold plaque & couplets
+        // + warm orange-gold upper xieshan roof!
+        const colOutX = bw * 0.5 + 1.2;
+        const colOutZ = bd * 0.5 + 1.2;
+        // 1) Pale cream lower stone dado across front/side ground-floor walls (skipping central doorway!)
+        const segW19 = (bw - doorW) * 0.5 - 0.12;
+        for (const side of [-1, 1] as const) {
+          addBox(eGroup, geometries, segW19, 1.9, 0.62, side * (doorW * 0.5 + segW19 * 0.5 + 0.06), stH + 0.95, bd * 0.5 + 0.06, mats.guanyinCreamFloor);
+          addBox(eGroup, geometries, 0.62, 1.9, bd, side * (bw * 0.5 + 0.06), stH + 0.95, 0, mats.guanyinCreamFloor);
+          // Tall dark-redwood paneled side bays flanking central doorway + circular wood lattice round windows
+          addBox(eGroup, geometries, 7.6, 5.2, 0.18, side * (doorW * 0.5 + 4.1), stH + 4.5, bd * 0.5 + 0.3, mats.darkTimber);
+          addCircularGridWindow(eGroup, geometries, side * (doorW * 0.5 + 5.6), stH + 4.7, bd * 0.5 + 0.42, 1.18, 0, mats);
+          // Dark-redwood outer door stiles & hanging red silk palace lanterns under veranda eaves
+          for (const lx of [3.2, 9.6, 15.6]) {
+            const lanX = side * lx;
+            const lanZ = bd * 0.5 + 0.95;
+            addBox(eGroup, geometries, 0.05, 1.15, 0.05, lanX, stH + wallH - 1.2, lanZ, mats.gildedBronze);
+            const lanGeo = new THREE.SphereGeometry(0.46, 12, 10);
+            lanGeo.scale(1.0, 0.78, 1.0);
+            geometries.push(lanGeo);
+            const lan = new THREE.Mesh(lanGeo, mats.redLacquerLion);
+            lan.position.set(lanX, stH + wallH - 1.95, lanZ);
+            eGroup.add(lan);
+            addBox(eGroup, geometries, 0.22, 0.14, 0.22, lanX, stH + wallH - 2.34, lanZ, mats.gildedBronze);
+          }
+          // Cream square granite veranda colonnade (`花岗岩方柱`) with stone plinth bases
+          const frontCols = [-18.4, -12.6, -7.2, -2.9, 2.9, 7.2, 12.6, 18.4];
+          for (const px of frontCols) {
+            addBox(eGroup, geometries, 0.76, 0.34, 0.76, px, stH + 0.17, side * colOutZ, mats.stairTread);
+            addBox(eGroup, geometries, 0.52, wallH - 0.5, 0.52, px, stH + 0.34 + (wallH - 0.5) * 0.5, side * colOutZ, mats.guanyinCreamFloor, true, true);
+            addBox(eGroup, geometries, 0.62, 0.22, 0.62, px, stH + wallH - 0.18, side * colOutZ, mats.cinnabarWood);
+          }
+          for (const pz of [-4.2, 0, 4.2]) {
+            addBox(eGroup, geometries, 0.76, 0.34, 0.76, side * colOutX, stH + 0.17, pz, mats.stairTread);
+            addBox(eGroup, geometries, 0.52, wallH - 0.5, 0.52, side * colOutX, stH + 0.34 + (wallH - 0.5) * 0.5, pz, mats.guanyinCreamFloor, true, true);
+          }
+          // Small potted green bonsai planters along front terrace matching photo
+          for (const bx of [5.1, 10.6, 15.8]) {
+            addPottedPalmPlanter(eGroup, geometries, side * bx, stH, stD * 0.5 - 0.55, mats);
+          }
+        }
+        // Rich crimson veranda eaves beam & corbel brackets wrapping ground floor
+        addEaveDougong(eGroup, geometries, bw + 1.6, bd + 1.6, stH + wallH - 0.18, mats, "double-ang", 0.92, extraDisposeFns);
+
+        // 2) Lower sweeping warm orange-gold glazed roof skirt + polychrome dragon cut-porcelain ridge frieze!
+        const skirtTopY = stH + wallH + 1.55;
         const lowerSkirt19 = createSolidCurvedDoubleEaveSkirt({
           inRx: bw * 0.42,
           inRz: bd * 0.42,
-          lowRx: bw * 0.5 + 1.9,
-          lowRz: bd * 0.5 + 1.9,
+          lowRx: bw * 0.5 + 2.5,
+          lowRz: bd * 0.5 + 2.4,
           lowEaveY: stH + wallH - 0.1,
           waistTopY: skirtTopY,
-          lowerFeiyanLift: 0.65,
+          lowerFeiyanLift: 0.95,
         });
-        mountRoofPack(eGroup, geometries, lowerSkirt19, mats.greenRoofTile, mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders);
-        const balW = bw * 0.86;
-        const balD = bd * 0.84;
+        mountRoofPack(eGroup, geometries, lowerSkirt19, mats.sutraOrangeRoofTile, mats.cinnabarWood, mats.sutraDragonCornice, mats.gildedBronze, undefined, occluders);
+        // Bright polychrome dragon frieze band running along lower roof front & back
+        addBox(eGroup, geometries, bw + 0.8, 0.58, 0.24, 0, stH + wallH + 0.42, bd * 0.5 + 1.72, mats.sutraDragonCornice);
+        addBox(eGroup, geometries, bw + 0.8, 0.58, 0.24, 0, stH + wallH + 0.42, -(bd * 0.5 + 1.72), mats.sutraDragonCornice);
+
+        // 3) Cantilevered 2nd-floor vermilion balcony deck + vertical-slat wooden balustrade
+        const balW = bw * 0.88;
+        const balD = bd * 0.86;
         const floor2Y = skirtTopY + 0.48;
-        const floor2H = 4.15;
-        // Sealed story-neck collar connecting lower skirt top up to cantilevered `平座` deck
-        addBox(eGroup, geometries, bw * 0.8, floor2Y - skirtTopY + 0.3, bd * 0.78, 0, (skirtTopY + floor2Y) * 0.5 - 0.1, 0, mats.wallImperialRed, true, true, occluders);
-        buildCantileveredBalconyDeck(eGroup, geometries, balW + 0.6, balD + 0.6, floor2Y, mats, {
-          railH: 0.94,
+        const floor2H = 4.25;
+        addBox(eGroup, geometries, bw * 0.82, floor2Y - skirtTopY + 0.34, bd * 0.8, 0, (skirtTopY + floor2Y) * 0.5 - 0.1, 0, mats.cinnabarWood, true, true, occluders);
+        buildCantileveredBalconyDeck(eGroup, geometries, balW + 0.7, balD + 0.7, floor2Y, mats, {
+          railH: 1.05,
           railMat: mats.cinnabarWood,
-          bracketScale: 0.68,
+          bracketScale: 0.78,
           disposeFns: extraDisposeFns,
         });
-        // Recessed narrower 2nd-floor sutra reading gallery (`0.76×bw × 0.72×bd`) with dense clerestory windows + peristyle columns + ONE upper 4-sided entablature!
-        const uW = bw * 0.76;
-        const uD = bd * 0.72;
-        addBox(eGroup, geometries, uW, floor2H, uD, 0, floor2Y + floor2H * 0.5, 0, mats.wallImperialRed, true, true, occluders);
-        addEntasisPeristyle(eGroup, geometries, uW + 0.4, uD + 0.4, floor2H, floor2Y, mats, 0.22);
+
+        // 4) Recessed vermilion-red wooden 2nd-floor pavilion w/ tall shutters, pale-gold clerestory transom & polychrome frieze
+        const uW = bw * 0.78;
+        const uD = bd * 0.74;
+        addBox(eGroup, geometries, uW, floor2H, uD, 0, floor2Y + floor2H * 0.5, 0, mats.cinnabarWood, true, true, occluders);
+        addEntasisPeristyle(eGroup, geometries, uW + 0.44, uD + 0.44, floor2H, floor2Y, mats, 0.24);
+        // Pale-gold woven diamond clerestory band high across 2nd-floor bays
+        addBox(eGroup, geometries, uW + 0.08, 0.65, 0.14, 0, floor2Y + floor2H - 0.65, uD * 0.5 + 0.08, mats.goldRoofTile);
+        addBox(eGroup, geometries, uW + 0.08, 0.65, 0.14, 0, floor2Y + floor2H - 0.65, -(uD * 0.5 + 0.08), mats.goldRoofTile);
         buildFourSidedDougongRing(eGroup, geometries, uW, uD, floor2Y + floor2H - 0.12, mats, {
           style: "double-ang",
-          scale: 0.78,
-          stepM: 3.0,
+          scale: 0.82,
+          stepM: 2.8,
           architraveMat: mats.xuanziFrieze,
           includeGiltTrim: true,
           disposeFns: extraDisposeFns,
         });
         for (const side of [-1, 1] as const) {
-          for (const wx of [-uW * 0.34, -uW * 0.11, uW * 0.11, uW * 0.34]) {
-            addFramedLatticeWindow(eGroup, geometries, 3.6, 2.35, 0.26, wx, floor2Y + 2.1, side * (uD * 0.5 + 0.08), "Z", mats, 4, 3);
+          for (const wx of [-uW * 0.34, -uW * 0.14, uW * 0.14, uW * 0.34]) {
+            addFramedLatticeWindow(eGroup, geometries, 3.2, 2.35, 0.26, wx, floor2Y + 1.85, side * (uD * 0.5 + 0.08), "Z", mats, 4, 4);
           }
           for (const wz of [-uD * 0.28, uD * 0.28]) {
-            addFramedLatticeWindow(eGroup, geometries, 2.8, 2.35, 0.26, side * (uW * 0.5 + 0.08), floor2Y + 2.1, wz, "X", mats, 3, 3);
+            addFramedLatticeWindow(eGroup, geometries, 2.6, 2.35, 0.26, side * (uW * 0.5 + 0.08), floor2Y + 1.85, wz, "X", mats, 3, 4);
           }
         }
-        addLegacyCurvedHallRoof(eGroup, geometries, uW + 0.8, uD + 0.8, roofH, floor2Y + floor2H, 1.85, mats.greenRoofTile, mats, "xieshan", false, occluders);
+        // Royal-blue & gold horizontal plaque (`閣 經 藏`) + flanking royal-blue & gold vertical couplets on 2nd-floor front!
+        addCalligraphyPlaque(eGroup, geometries, deitySpec.plaque, 5.2, 1.48, 0, floor2Y + 2.68, uD * 0.5 + 0.42, 0, mats, 0.08);
+        addPillarCouplets(eGroup, geometries, "#19", 3.15, floor2Y + 1.18, 2.08, uD * 0.5 + 0.46, mats);
+
+        // 5) Upper warm orange-gold glazed xieshan roof w/ Minnan upturned swallowtail corners!
+        addLegacyCurvedHallRoof(eGroup, geometries, uW + 0.9, uD + 0.9, roofH, floor2Y + floor2H, 2.15, mats.sutraOrangeRoofTile, mats, "xieshan", false, occluders);
       } else {
         // Distinct roof tile color by hall archetype: #19/#08 emerald jade, #01/#02/#03/#04/#09/#18 golden imperial, #05/#06/#07/#12/#14/#28M quiet slate
         const hallRoofMat =
@@ -5827,8 +5947,8 @@ export function buildV92Buildings(
         const monBotY = stH + wallH + roofH * 0.62;
         const monEaveY = stH + wallH + roofH + 0.25;
         const monH = Math.max(1.4, monEaveY - monBotY);
-        addBox(eGroup, geometries, bw * 0.44, monH, 3.8, 0, monBotY + monH * 0.5, 0, mats.windowBacking);
-        addBox(eGroup, geometries, bw * 0.46, 0.24, 4.0, 0, monEaveY - 0.12, 0, mats.darkTimber);
+        addBox(eGroup, geometries, bw * 0.44, monH - 0.14, 3.8, 0, monBotY + (monH - 0.14) * 0.5, 0, mats.windowBacking);
+        addBox(eGroup, geometries, bw * 0.46, 0.24, 4.0, 0, monEaveY - 0.06, 0, mats.darkTimber);
         addLegacyCurvedHallRoof(eGroup, geometries, bw * 0.46, 4.0, 1.8, monEaveY, 0.55, mats.greenRoofTile, mats, "xuanshan", false, occluders);
       } else if (entity.id === "#14") {
         // #14 罗汉堂: raised central square daylight lantern pavilion (`中央攒尖采光天窗阁`) crowning hall cleanly ABOVE ridge
@@ -6054,13 +6174,13 @@ export function buildV92Buildings(
     const stD = entity.stylobate?.depth ?? bd + 2.2;
     const isGolden = GOLDEN_HALL_IDS.has(entity.id);
     const roofH = Math.max(2.0, Math.min(5.2, (bh - stH) * 0.44));
-    const wallH = Math.max(2.5, bh - stH - roofH);
+    const wallH = Math.max(3.8, bh - stH - roofH);
     const isCottage = entity.id.startsWith("#28S");
     const wallT = isCottage ? 0.28 : 0.4;
     const shortTitle = entity.name.replace(/（.*?）/g, "").trim();
 
     addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, mats.whiteMarble, false, true);
-    addBox(eGroup, geometries, bw - 0.35, 0.006, bd - 0.35, 0, stH + 0.003, 0, mats.jinzhuanFloor);
+    addBox(eGroup, geometries, bw - 0.35, 0.036, bd - 0.35, 0, stH + 0.018, 0, mats.jinzhuanFloor);
 
     const doorW = Math.min(3.2, Math.max(1.85, bw * 0.28));
     const doorH = Math.min(3.2, wallH * 0.78);
