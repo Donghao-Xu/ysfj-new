@@ -349,10 +349,10 @@ function drawTempleRoadStone(
   const leftBayW = spineX - curbW;
   const rightBayX = spineX + spineW;
   const rightBayW = s - curbW - rightBayX;
-  const seam = Math.max(4, Math.round(s * 0.0062));
+  const seam = Math.max(8, Math.round(s * 0.0115));
 
-  const curbColor = variant === "imperial" ? "#a6a39c" : variant === "mountain" ? "#8b8983" : "#96948e";
-  const spineColor = variant === "imperial" ? "#adaaa2" : variant === "mountain" ? "#918f88" : "#9e9c96";
+  const curbColor = variant === "imperial" ? "#9d9b95" : variant === "mountain" ? "#84827c" : "#8f8e88";
+  const spineColor = variant === "imperial" ? "#a6a49d" : variant === "mountain" ? "#8d8b85" : "#979690";
 
   // 1. Left & right continuous dressed granite curbs (`压边长条石`)
   const curbSegs = 2;
@@ -402,10 +402,10 @@ function drawTempleRoadStone(
   // 3. Flanking bays: staggered rectangular weathered flagstones (with rare warm sandstone accents!)
   const bayPalette =
     variant === "imperial"
-      ? ["#9e9b93", "#95928a", "#a5a299", "#8f8c84", "#9a958b"]
+      ? ["#8f8e88", "#807f79", "#98968f", "#7a7973", "#a28d73"]
       : variant === "mountain"
-        ? ["#7e7c75", "#73716b", "#86837b", "#6f6d67", "#8a8072"]
-        : ["#8a8881", "#7e7c76", "#918e86", "#83817a", "#787670", "#9c8b76"];
+        ? ["#7a7872", "#6c6a64", "#84817a", "#66645e", "#8f7d69"]
+        : ["#83827d", "#74736e", "#8d8c86", "#6f6e68", "#7b7973", "#9b856a"];
 
   const fillBay = (bx: number, bw: number, rows: number) => {
     const rh = s / rows;
@@ -452,7 +452,7 @@ function drawTempleRoadBump(ctx: CanvasRenderingContext2D, s: number) {
   const curbW = s * 0.095;
   const spineW = s * 0.125;
   const spineX = (s - spineW) * 0.5;
-  const seam = Math.max(4, Math.round(s * 0.0062));
+  const seam = Math.max(8, Math.round(s * 0.0115));
   ctx.fillStyle = "#d8d8d8";
   ctx.fillRect(seam * 0.5, seam * 0.5, curbW - seam, s * 0.5 - seam);
   ctx.fillRect(seam * 0.5, s * 0.5 + seam * 0.5, curbW - seam, s * 0.5 - seam);
@@ -1100,9 +1100,9 @@ export function createV92MaterialLibrary(
     new THREE.MeshStandardMaterial({
       map: roadPathStoneTex,
       bumpMap: roadPathBumpTex,
-      bumpScale: 0.034,
-      color: 0xe4e2dc,
-      roughness: 0.87,
+      bumpScale: 0.048,
+      color: 0xd0cec8,
+      roughness: 0.88,
       metalness: 0.02,
       transparent: false,
       opacity: 1.0,
@@ -1114,14 +1114,14 @@ export function createV92MaterialLibrary(
       polygonOffsetUnits: -2,
     }),
   );
-  roadPathStone.envMapIntensity = 0.48;
+  roadPathStone.envMapIntensity = 0.45;
   const roadPathImperial = trackMat(
     new THREE.MeshStandardMaterial({
       map: roadPathImperialTex,
       bumpMap: roadPathBumpTex,
-      bumpScale: 0.032,
-      color: 0xe8e5de,
-      roughness: 0.85,
+      bumpScale: 0.046,
+      color: 0xd6d4cd,
+      roughness: 0.86,
       metalness: 0.02,
       transparent: false,
       opacity: 1.0,
@@ -1133,13 +1133,13 @@ export function createV92MaterialLibrary(
       polygonOffsetUnits: -3,
     }),
   );
-  roadPathImperial.envMapIntensity = 0.5;
+  roadPathImperial.envMapIntensity = 0.48;
   const roadPathMountain = trackMat(
     new THREE.MeshStandardMaterial({
       map: roadPathMountainTex,
       bumpMap: roadPathBumpTex,
-      bumpScale: 0.036,
-      color: 0xdedbd4,
+      bumpScale: 0.048,
+      color: 0xcfcac1,
       roughness: 0.89,
       metalness: 0.01,
       transparent: false,
@@ -2777,6 +2777,68 @@ export function createV92MaterialLibrary(
             roughness: 0.3,
             metalness: 0.24,
             emissive: new THREE.Color(0x2e0b05),
+            emissiveIntensity: 0.14,
+          }),
+        );
+        mat.name = key;
+        return mat;
+      }
+      if (title === "大文殊殿" || title === "文殊殿") {
+        const key = "PLAQUE:大文殊殿";
+        const cached = ownMats.find((m) => m.name === key) as THREE.MeshStandardMaterial | undefined;
+        if (cached) return cached;
+        const cw = 1024;
+        const ch = 360;
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Deep royal cobalt-blue lacquer plaque framed in gilded dragon/key-fret border matching reference photo
+          const bg = ctx.createLinearGradient(0, 0, 0, ch);
+          bg.addColorStop(0, "#1d448a");
+          bg.addColorStop(0.5, "#153672");
+          bg.addColorStop(1, "#0f2857");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, cw, ch);
+
+          ctx.strokeStyle = "#d9b24c";
+          ctx.lineWidth = 24;
+          ctx.strokeRect(12, 12, cw - 24, ch - 24);
+          ctx.strokeStyle = "#f2d272";
+          ctx.lineWidth = 5;
+          ctx.strokeRect(36, 36, cw - 72, ch - 72);
+          // Traditional key-fret corner ornaments
+          ctx.fillStyle = "#d9b24c";
+          for (const [bx, by] of [[44, 44], [cw - 44, 44], [44, ch - 44], [cw - 44, ch - 44]]) {
+            ctx.fillRect(bx - 12, by - 12, 24, 24);
+          }
+
+          // Right-to-left gilded calligraphy: 殿 殊 文 大
+          const chars = ["殿", "殊", "文", "大"];
+          ctx.fillStyle = "#f4cf60";
+          ctx.shadowColor = "rgba(40,26,4,0.55)";
+          ctx.shadowBlur = 6;
+          ctx.font = `700 176px "Noto Serif SC","Songti SC","Kaiti SC","SimSun",serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const startX = 190;
+          const stepX = 216;
+          chars.forEach((glyph, idx) => {
+            ctx.fillText(glyph, startX + idx * stepX, ch * 0.52);
+          });
+          ctx.shadowBlur = 0;
+        }
+        const tex = trackTex(new THREE.CanvasTexture(canvas));
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, maxAnisotropy);
+        tex.needsUpdate = true;
+        const mat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.34,
+            metalness: 0.24,
+            emissive: new THREE.Color(0x0b1a3d),
             emissiveIntensity: 0.14,
           }),
         );

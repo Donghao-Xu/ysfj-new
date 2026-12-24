@@ -80,7 +80,10 @@ const LANDMARKS: Landmark[] = [
   { id: "fortune", label: "灵签案", x: 21.2, z: -10.6, yawDeg: 0 },
   { id: "guanyin", label: "观音殿", x: 64, z: -16, yawDeg: -90 },
   { id: "wishes", label: "祈愿亭", x: 84, z: -36.5, yawDeg: 0 },
-  { id: "dizang", label: "地藏殿", x: -64, z: -16, yawDeg: 90 },
+  { id: "wenshu", label: "文殊殿", x: -64, z: -16, yawDeg: 90 },
+  { id: "dizang", label: "地藏殿", x: -64, z: -119.5, yawDeg: 90 },
+  { id: "fangzhang", label: "方丈禅院", x: -198, z: -76, yawDeg: 90 },
+  { id: "jietang", label: "戒堂", x: -198, z: -112, yawDeg: 90 },
   { id: "bell", label: "钟楼", x: 76, z: 134, yawDeg: -90 },
   { id: "fatang", label: "法堂", x: 0, z: -56.0, yawDeg: 0 },
   { id: "sutra", label: "藏经阁", x: 0, z: -96.0, yawDeg: 0 },
@@ -1122,7 +1125,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
       {/* Context-aware proximity temple interaction, wishing pavilion, fortune-stick stand & hinged door prompt */}
       {!overviewMode && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack) && (
-        <div className="fixed bottom-28 left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg">
+        <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
           {nearbyDoor && (
             <button
               type="button"

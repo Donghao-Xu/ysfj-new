@@ -310,7 +310,7 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     eaveOverhangM: 1.65,
   },
   "#05": {
-    anchor: [-104.0, 0, -16.0],
+    anchor: [-104.0, 2.4, -119.5],
     bodySize: { width: 32.0, depth: 18.0, height: 17.5 },
     stylobate: { width: 36.0, depth: 21.6, height: 0.9 },
     eaveOverhangM: 1.65,
@@ -383,15 +383,17 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     stylobate: { width: 22.4, depth: 14.9, height: 0.55 },
     eaveOverhangM: 1.2,
   },
-  // === Upper Terrace Flanks — Balanced Symmetrically West (#20) & East (#21)! ===
+  // === Upper West Monastic Compound (`西上院·方丈戒院`, both facing EAST +X toward VR16W & temple core!) ===
   "#20": {
-    anchor: [-108.0, 2.4, -84.0],
+    anchor: [-212.0, 2.4, -76.0],
+    rotYDeg: 90,
     bodySize: { width: 20.0, depth: 13.5, height: 11.2 },
     stylobate: { width: 22.6, depth: 16.0, height: 0.6 },
     eaveOverhangM: 1.2,
   },
   "#21": {
-    anchor: [108.0, 2.4, -84.0],
+    anchor: [-212.0, 2.4, -112.0],
+    rotYDeg: 90,
     bodySize: { width: 17.0, depth: 12.5, height: 10.6 },
     stylobate: { width: 19.4, depth: 14.9, height: 0.6 },
     eaveOverhangM: 1.15,
@@ -484,7 +486,7 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
 };
 
 export function applyV93EntityOverrides(base: V92EntityRecord[]): V92EntityRecord[] {
-  return base.map((e) => {
+  const mapped = base.map((e) => {
     const ov = ENTITY_OVERRIDES[e.id];
     if (!ov) return e;
     return {
@@ -496,6 +498,28 @@ export function applyV93EntityOverrides(base: V92EntityRecord[]): V92EntityRecor
       eaveOverhangM: ov.eaveOverhangM ?? e.eaveOverhangM,
     };
   });
+  // Add #05W 文殊殿（西配主殿） at #05's former spot directly opposite #04 观音殿 across #03 大雄宝殿
+  if (!mapped.some((e) => e.id === "#05W")) {
+    const base05 = base.find((e) => e.id === "#05");
+    mapped.push({
+      ...(base05 ?? mapped[0]),
+      id: "#05W",
+      name: "文殊殿（西配主殿）",
+      zoneId: "V92-Z04",
+      entityClass: "solid-building",
+      historicalIdMap: "用户新增：原#05位设立文殊殿（智慧、般若），原#05地藏殿北移至上院西侧",
+      anchor: [-104.0, 0, -16.0],
+      rotYDeg: 90,
+      bodySize: { width: 32.0, depth: 18.0, height: 18.2 },
+      stylobate: { width: 36.0, depth: 21.6, height: 0.9 },
+      eaveOverhangM: 1.65,
+      porchApronM: 2,
+      interiorClearAreaSqm: 280,
+      terrainY: 0,
+      status: "PENDING",
+    });
+  }
+  return mapped;
 }
 
 const sx = V93_AXIS_SIDE_ROAD_X; // 64.0

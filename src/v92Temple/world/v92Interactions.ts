@@ -430,6 +430,21 @@ export function createV92InteractionSystem(
           maxY: ty + th + 0.05,
           kind: "altar",
         });
+      } else if (spec.kind === "altar" && spec.hallId === "#05W") {
+        // #05W 大文殊殿 already has a bespoke carved rosewood翘头 altar table; mount ONLY interactive flames, smoke & offerings flush on top (zero duplicate chunky desk!)
+        for (const sx of [-0.92, 0.92]) {
+          const flame = buildFlameAssembly(1.45);
+          flame.position.set(sx, 2.28, -0.16);
+          flame.visible = state.lampsLit;
+          lampFlames.push(flame);
+          sGroup.add(flame);
+        }
+        incenseGroup.position.set(0, 1.56, 0.36);
+        flowerGroup.position.set(0, 1.18, 0.14);
+        sGroup.add(incenseGroup, flowerGroup);
+        lampLight = new THREE.PointLight(0xffb858, state.lampsLit ? 2.4 : 0, 14, 1.4);
+        lampLight.position.set(0, 2.4, 0.4);
+        sGroup.add(lampLight);
       } else if (spec.kind === "altar") {
         // Offering table (`供案`) for secondary halls
         const top = new THREE.Mesh(tableTopGeo, mats.cinnabarWood);

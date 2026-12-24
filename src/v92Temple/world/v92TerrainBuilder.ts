@@ -618,7 +618,8 @@ export function buildV92Terrain(
     [60.0, 72.0 + ex, -44.5, -32.5], // VR18-POND + Wishing Pavilion walkway
     // Entrance spurs & ceremonial forecourts
     [62.0, 88.5, -21.5, -10.5], // #04 观音殿 front approach + burner
-    [-88.5, -62.0, -21.5, -10.5], // #05 地藏殿 front approach + burner
+    [-88.5, -62.0, -21.5, -10.5], // #05W 文殊殿 front approach + lanterns
+    [-92.5, -37.0, -125.5, -113.5], // #05 地藏殿 (relocated north) front approach + burner
     [-55.0, -32.0, 74.0, 82.0], // #06 祖师殿 front approach
     [32.0, 55.0, 74.0, 82.0], // #07 伽蓝殿 front approach
     [-114.0, -92.0, 74.0, 82.0], // #08 药师殿 front approach
@@ -631,10 +632,11 @@ export function buildV92Terrain(
     [32.0, 56.5, 26.5, 33.5], // #15 祖堂 front approach
     [-41.0, 41.0, -63.5, -54.0], // #18 法堂 front landing + E/W arms
     [-41.0, 41.0, -104.5, -92.5], // #19 藏经阁 front landing + E/W arms
-    [-170.0, -35.0, -72.0, -65.0], // #20 west upper terrace avenue
-    [35.0, 170.0, -72.0, -65.0], // #21 east upper terrace avenue
-    [-122.5, -115.5, -87.0, -65.0], // #20 west-facing stair spur
-    [93.5, 101.0, -87.0, -65.0], // #21 west-facing stair spur
+    [-170.0, -35.0, -72.0, -65.0], // west upper terrace E-W promenade
+    [35.0, 170.0, -72.0, -65.0], // east upper terrace E-W promenade
+    [-207.0, -165.0, -80.5, -71.5], // #20 方丈禅院 east door spur & ramp to VR16W
+    [-207.0, -165.0, -116.5, -107.5], // #21 戒堂 east door spur & ramp to VR16W
+    [-202.0, -194.0, -116.0, -72.0], // WEST_UPPER_SPINE connecting #20 & #21
     [63.0 + ex, 74.0 + ex, 40.5, 47.5], // #28M 静修主禅堂 front approach
     [189.0, 195.0, -9.0, 4.0], // SPUR_#28S01
     [182.0, 195.0, 72.5, 107.0], // SPUR_#28S02_W + IN

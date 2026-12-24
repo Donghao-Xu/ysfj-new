@@ -171,11 +171,11 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     ],
   );
 
-  // 1. World completeness (54 masterplan entities + 8 extra varied pagodas = 62)
+  // 1. World completeness (54 masterplan entities + #05W 文殊殿 + 8 extra varied pagodas = 63)
   assert.equal(terrain.totalChunks, 48);
   assert.equal(roads.builtRoadIds.length, 60);
   assert.ok(roads.skippedRoadIds.includes("VR18-LINK"));
-  assert.equal(buildings.builtEntityIds.length, 54 + V93_EXTRA_PAGODAS.length);
+  assert.equal(buildings.builtEntityIds.length, 55 + V93_EXTRA_PAGODAS.length);
   assert.ok(buildings.occluderBoxes.length >= 100, `Expected >=100 pre-batch label occluder boxes, got ${buildings.occluderBoxes.length}`);
   assert.ok(doorSystem.doors.length >= 50, `Expected >=50 interactive hinged doors, got ${doorSystem.doors.length}`);
 
@@ -292,7 +292,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     ["#03 Rebuilt Interior Golden Column (Row 1)", 11.2, 1.8, -14.6],
     ["#02 Maitreya Buddha", 0, 1.0, 96.4],
     ["#04 Guanyin Statue", 104.0 + 3.6, 0.9, -16], // V9.5 shifted X=+104.0, Z=-16, rotY=-90 local -Z = world +X
-    ["#05 Dizang Statue", -104.0 - 3.6, 0.9, -16],
+    ["#05W Manjushri Statue", -104.0 - 3.6, 0.9, -16],
+    ["#05 Dizang Statue", -104.0 - 3.6, 3.3, -119.5],
     ["#03 Fortune Stick Stand", V93_FORTUNE_STAND_POS[0], V93_FORTUNE_STAND_POS[1], V93_FORTUNE_STAND_POS[2]],
   ];
   for (const [label, sx, sy, sz] of blockedProbes) {
@@ -456,8 +457,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     door03.spec.widthM / door03Side.spec.widthM < 1.65,
     `#03 main/side door width ratio must be harmonized <1.65, got ${(door03.spec.widthM / door03Side.spec.widthM).toFixed(2)}`,
   );
-  // #04 & #05 expanded substantially (~8,294 m³ each, approaching #01!)
-  for (const hid of ["#04", "#05"]) {
+  // #04, #05W & #05 expanded substantially (~8,294–10,483 m³ each, approaching #01!)
+  for (const hid of ["#04", "#05", "#05W"]) {
     const h = bundle.entities.find((e) => e.id === hid)!;
     const vol = h.bodySize.width * h.bodySize.depth * h.bodySize.height;
     assert.ok(vol >= 8000, `${hid} expanded volume must be >=8000m³, got ${vol.toFixed(1)}`);
@@ -704,7 +705,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   });
   assert.ok(greenRoofMeshCount >= 1, `Expected batched emerald-jade glazed roof tile mesh (#19/#23) >= 1, got ${greenRoofMeshCount}`);
   assert.ok(xuanziFriezeMeshCount >= 1, `Expected batched Xuanzi polychrome frieze mesh >= 1, got ${xuanziFriezeMeshCount}`);
-  assert.equal(coupletNames.size, 26, `Expected 26 unique vertical couplet boards across 13 halls, got ${coupletNames.size}`);
+  assert.equal(coupletNames.size, 30, `Expected 30 unique vertical couplet boards (14 halls + #05W inner altar), got ${coupletNames.size}`);
   assert.equal(blockedCouplets.length, 0, `Blocked couplets found: ${blockedCouplets.join(", ")}`);
 
   const northDoorBlockedByDado: string[] = [];
@@ -780,7 +781,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   const s18Top = sampleStairVisY(0, -61.35, 3.3);
   assert.ok(s18Low > 2.4 && s18Top > s18Low + 0.35, `#18 outward stairs must rise visibly, got ${s18Low.toFixed(2)}->${s18Top.toFixed(2)}`);
   assert.ok(sampleStairVisY(93.05, -16, 0.9) > sampleStairVisY(91.55, -16, 0.9) + 0.35, "#04 outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-93.05, -16, 0.9) > sampleStairVisY(-91.55, -16, 0.9) + 0.35, "#05 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-93.05, -16, 0.9) > sampleStairVisY(-91.55, -16, 0.9) + 0.35, "#05W outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-93.05, -119.5, 3.3) > sampleStairVisY(-91.55, -119.5, 3.3) + 0.35, "#05 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-212.35, -24, 0.6) > sampleStairVisY(-211.45, -24, 0.6) + 0.2, "#16 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-214.65, 32, 0.5) > sampleStairVisY(-214.05, 32, 0.5) + 0.15, "#17 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-268.65, -24, 0.5) > sampleStairVisY(-268.05, -24, 0.5) + 0.15, "#22 outward stairs must rise visibly");
@@ -1188,12 +1190,13 @@ test("V9.3 two critical defects restoration: zero tree encroachments on #05/all 
     const terrainB = buildV92Terrain(bundle, mats, roads.walkables);
     const buildings = buildV92Buildings(bundle, mats);
 
-    // Explicitly verify no fabricated 文殊殿 exists in the 54-entity bundle
-    assert.equal(
-      bundle.entities.some((e) => e.name.includes("文殊")),
-      false,
-      "文殊殿 does not exist in masterplan bundle and must not be fabricated",
-    );
+    // Verify user-requested 文殊殿 (#05W) sits at #05's former spot and 地藏殿 (#05) is relocated behind it
+    const wenshu = bundle.entities.find((e) => e.id === "#05W");
+    const dizang = bundle.entities.find((e) => e.id === "#05");
+    assert.ok(wenshu && wenshu.name.includes("文殊"), "#05W 文殊殿 must exist");
+    assert.deepEqual(wenshu!.anchor, [-104.0, 0, -16.0], "#05W 文殊殿 must occupy former #05 spot");
+    assert.ok(dizang && dizang.name.includes("地藏"), "#05 地藏殿 must exist");
+    assert.deepEqual(dizang!.anchor, [-104.0, 2.4, -119.5], "#05 地藏殿 must be relocated north onto upper west terrace");
 
     const walkBoxes = roads.walkables
       .filter((w) => !w.id.includes("VR21"))
@@ -1302,8 +1305,8 @@ test("V9.3 global architecture duplication elimination: zero duplicate entities/
     const mats = createHeadlessMaterials();
     const buildings = buildV92Buildings(bundle, mats);
     try {
-      // 1. Unique built entity IDs (54 masterplan + 8 extra pagodas = 62)
-      assert.equal(buildings.builtEntityIds.length, 54 + V93_EXTRA_PAGODAS.length);
+      // 1. Unique built entity IDs (54 masterplan + #05W 文殊殿 + 8 extra pagodas = 63)
+      assert.equal(buildings.builtEntityIds.length, 55 + V93_EXTRA_PAGODAS.length);
       assert.equal(
         new Set(buildings.builtEntityIds).size,
         buildings.builtEntityIds.length,
@@ -1393,9 +1396,10 @@ test("V9.3 global architecture duplication elimination: zero duplicate entities/
         );
       };
       assert.ok(eaveGap("#03", "#04") >= 29.0, `#03-#04 eave gap too tight: ${eaveGap("#03", "#04").toFixed(2)}m`);
-      assert.ok(eaveGap("#03", "#05") >= 29.0, `#03-#05 eave gap too tight: ${eaveGap("#03", "#05").toFixed(2)}m`);
+      assert.ok(eaveGap("#03", "#05W") >= 29.0, `#03-#05W eave gap too tight: ${eaveGap("#03", "#05W").toFixed(2)}m`);
       assert.ok(eaveGap("#04", "#15") >= 9.5, `#04-#15 eave gap too tight: ${eaveGap("#04", "#15").toFixed(2)}m`);
-      assert.ok(eaveGap("#05", "#14") >= 9.5, `#05-#14 eave gap too tight: ${eaveGap("#05", "#14").toFixed(2)}m`);
+      assert.ok(eaveGap("#05W", "#14") >= 9.5, `#05W-#14 eave gap too tight: ${eaveGap("#05W", "#14").toFixed(2)}m`);
+      assert.ok(eaveGap("#05", "#20") >= 6.5, `#05-#20 eave gap too tight: ${eaveGap("#05", "#20").toFixed(2)}m`);
       assert.ok(eaveGap("#06", "#14") >= 12.5, `#06-#14 eave gap too tight: ${eaveGap("#06", "#14").toFixed(2)}m`);
       assert.ok(eaveGap("#07", "#15") >= 12.5, `#07-#15 eave gap too tight: ${eaveGap("#07", "#15").toFixed(2)}m`);
       assert.ok(eaveGap("#06", "#08") >= 16.0, `#06-#08 eave gap too tight: ${eaveGap("#06", "#08").toFixed(2)}m`);
