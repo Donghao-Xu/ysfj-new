@@ -654,13 +654,9 @@ function drawTerrainNoise(ctx: CanvasRenderingContext2D, s: number) {
 }
 
 function drawPerimeterWallPlaster(ctx: CanvasRenderingContext2D, s: number) {
-  // Clean, uniform traditional ochre-buff monastery enclosure wall stucco (zero large blotches/streaks)
-  const baseGrad = ctx.createLinearGradient(0, 0, 0, s);
-  baseGrad.addColorStop(0.0, "#c2b399");
-  baseGrad.addColorStop(0.08, "#cbbca2");
-  baseGrad.addColorStop(0.86, "#c7b89e");
-  baseGrad.addColorStop(1.0, "#a89b84");
-  ctx.fillStyle = baseGrad;
+  // Authentic weathered Chinese mountain-monastery red brick enclosure wall (`红墙灰瓦` - running-bond terracotta brick)
+  // Pale weathered lime mortar bed showing cleanly between bricks
+  ctx.fillStyle = "#b9ac9b";
   ctx.fillRect(0, 0, s, s);
 
   let seed = 8842;
@@ -668,22 +664,160 @@ function drawPerimeterWallPlaster(ctx: CanvasRenderingContext2D, s: number) {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  // Fine subtle mineral stucco grain (1-2px sand speckle only — never cloud blobs!)
-  for (let i = 0; i < 1600; i++) {
+
+  // Running-bond brick grid: 12 cols × 28 courses per tile (at repeat 2×1 on ~8×3m wall segments -> crisp readable red brick)
+  const rows = 28;
+  const cols = 12;
+  const cellW = s / cols;
+  const cellH = s / rows;
+  const mortarX = Math.max(1.8, cellW * 0.068);
+  const mortarY = Math.max(1.8, cellH * 0.145);
+
+  const brickPalette = [
+    [164, 68, 49], // sunlit terracotta vermilion
+    [152, 58, 41], // classic monastery red brick
+    [176, 79, 57], // warm fired brick red
+    [138, 50, 36], // deeper weathered crimson-brick
+    [159, 64, 46], // mid clay red
+    [122, 46, 34], // kiln-darkened accent brick
+    [168, 86, 62], // slightly sun-bleached dusty ochre-red
+    [144, 56, 40], // balanced aged red
+  ];
+
+  // Subtle vertical mortar discoloration variance
+  for (let i = 0; i < 650; i++) {
     const x = rand() * s;
     const y = rand() * s;
-    const sz = rand() > 0.7 ? 2 : 1;
-    ctx.fillStyle = rand() > 0.5 ? "rgba(255,248,236,0.06)" : "rgba(72,62,48,0.06)";
+    ctx.fillStyle = rand() > 0.5 ? "rgba(74, 58, 46, 0.18)" : "rgba(225, 214, 198, 0.18)";
+    ctx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 4);
+  }
+
+  for (let r = 0; r < rows; r++) {
+    const offsetX = r % 2 === 1 ? cellW * 0.5 : 0;
+    const y = r * cellH + mortarY * 0.5;
+    const bh = cellH - mortarY;
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cellW + offsetX + mortarX * 0.5;
+      const bw = cellW - mortarX;
+      const pick = brickPalette[Math.floor(rand() * brickPalette.length)];
+      const shift = Math.floor((rand() - 0.5) * 24);
+      const rr = Math.max(70, Math.min(206, pick[0] + shift));
+      const gg = Math.max(26, Math.min(126, pick[1] + Math.floor(shift * 0.52)));
+      const bb = Math.max(20, Math.min(102, pick[2] + Math.floor(shift * 0.42)));
+
+      // Soft bottom contact shadow inside mortar bed
+      ctx.fillStyle = "rgba(52, 24, 18, 0.32)";
+      ctx.fillRect(x + 0.5, y + bh - 0.5, bw, 1.8);
+
+      // Brick face fill with slight kiln-fired tonal gradient
+      const bg = ctx.createLinearGradient(x, y, x, y + bh);
+      bg.addColorStop(0, `rgb(${Math.min(220, rr + 12)},${Math.min(140, gg + 7)},${Math.min(115, bb + 5)})`);
+      bg.addColorStop(0.55, `rgb(${rr},${gg},${bb})`);
+      bg.addColorStop(1, `rgb(${Math.max(52, rr - 16)},${Math.max(18, gg - 9)},${Math.max(14, bb - 7)})`);
+      ctx.fillStyle = bg;
+      ctx.fillRect(x, y, bw, bh);
+
+      // Occasional subtle dark edge chip or kiln scorch
+      if (rand() < 0.24) {
+        ctx.fillStyle = "rgba(44, 18, 12, 0.26)";
+        ctx.fillRect(x + rand() * (bw * 0.55), y + rand() * (bh * 0.4), 3 + rand() * 8, 2 + rand() * 5);
+      }
+      // Faint sun-warmed face highlight
+      if (rand() < 0.35) {
+        ctx.fillStyle = "rgba(218, 146, 118, 0.14)";
+        ctx.fillRect(x + 1, y + 0.6, bw * (0.45 + rand() * 0.4), Math.max(1.2, bh * 0.28));
+      }
+    }
+  }
+
+  // Authentic white mineral efflorescence (`返碱`) salt blooms & pale vertical patches matching reference photo
+  for (let i = 0; i < 6; i++) {
+    const px = (i === 0 ? 0.18 : rand()) * s;
+    const py = s * (0.14 + rand() * 0.62);
+    const rx = 18 + rand() * 34;
+    const ry = 28 + rand() * 76;
+    const g = ctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+    g.addColorStop(0, "rgba(236, 229, 218, 0.34)");
+    g.addColorStop(0.45, "rgba(228, 218, 204, 0.16)");
+    g.addColorStop(1, "rgba(228, 218, 204, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(px - rx, py - ry, rx * 2, ry * 2);
+  }
+  for (let i = 0; i < 420; i++) {
+    const fx = rand() * s;
+    const fy = rand() * s;
+    // Concentrate specks near left weathered zone & upper middle like photo
+    const cluster = Math.exp(-Math.pow((fx / s - 0.19) * 5.2, 2)) + 0.32;
+    if (rand() > Math.min(1, cluster)) continue;
+    ctx.fillStyle = `rgba(240, 234, 224, ${0.14 + rand() * 0.28})`;
+    ctx.fillRect(fx, fy, 1.5 + rand() * 4.5, 1.2 + rand() * 3.5);
+  }
+
+  // Fine mineral terracotta grain across bricks & mortar
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * s;
+    const y = rand() * s;
+    const sz = rand() > 0.8 ? 2 : 1;
+    ctx.fillStyle = rand() > 0.45 ? "rgba(42, 16, 12, 0.11)" : "rgba(234, 188, 164, 0.08)";
     ctx.fillRect(x, y, sz, sz);
   }
-  // Faint regular horizontal masonry coursing hairline
-  ctx.strokeStyle = "rgba(88, 76, 58, 0.045)";
-  ctx.lineWidth = 1;
-  for (let y = 32; y < s; y += 32) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(s, y);
-    ctx.stroke();
+
+  // Subtle rainwater shadow directly beneath the dark grey tile coping (`灰瓦压顶阴影`)
+  const topShadow = ctx.createLinearGradient(0, 0, 0, s * 0.14);
+  topShadow.addColorStop(0.0, "rgba(32, 16, 12, 0.56)");
+  topShadow.addColorStop(0.45, "rgba(46, 22, 16, 0.24)");
+  topShadow.addColorStop(1.0, "rgba(46, 22, 16, 0.0)");
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(0, 0, s, s * 0.14);
+
+  // Soft vertical rainwater drip streaks descending from coping eaves
+  for (let i = 0; i < 26; i++) {
+    const sx = rand() * s;
+    const sw = 2 + rand() * 7;
+    const sh = 38 + rand() * 145;
+    const sg = ctx.createLinearGradient(0, 0, 0, sh);
+    sg.addColorStop(0, "rgba(38, 20, 14, 0.26)");
+    sg.addColorStop(0.55, "rgba(48, 24, 16, 0.08)");
+    sg.addColorStop(1, "rgba(48, 24, 16, 0.0)");
+    ctx.fillStyle = sg;
+    ctx.fillRect(sx, 0, sw, sh);
+  }
+
+  // Warm dusty sandy-ochre lower foot weathering & subtle dampness along the stone plinth
+  const botDust = ctx.createLinearGradient(0, s * 0.82, 0, s);
+  botDust.addColorStop(0.0, "rgba(148, 124, 92, 0.0)");
+  botDust.addColorStop(0.55, "rgba(136, 112, 82, 0.28)");
+  botDust.addColorStop(1.0, "rgba(92, 76, 56, 0.52)");
+  ctx.fillStyle = botDust;
+  ctx.fillRect(0, s * 0.82, s, s * 0.18);
+}
+
+function drawPerimeterWallBump(ctx: CanvasRenderingContext2D, s: number) {
+  // Recessed mortar lines (dark) and raised terracotta brick faces (bright) for crisp raking sunlight
+  ctx.fillStyle = "#363636";
+  ctx.fillRect(0, 0, s, s);
+  let seed = 8842;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const rows = 28;
+  const cols = 12;
+  const cellW = s / cols;
+  const cellH = s / rows;
+  const mortarX = Math.max(1.8, cellW * 0.068);
+  const mortarY = Math.max(1.8, cellH * 0.145);
+  for (let r = 0; r < rows; r++) {
+    const offsetX = r % 2 === 1 ? cellW * 0.5 : 0;
+    const y = r * cellH + mortarY * 0.5;
+    const bh = cellH - mortarY;
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cellW + offsetX + mortarX * 0.5;
+      const bw = cellW - mortarX;
+      const v = Math.floor(195 + (rand() - 0.5) * 46);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, bw, bh);
+    }
   }
 }
 
@@ -908,8 +1042,12 @@ export function createV92MaterialLibrary(
     makeCanvasTexture(512, drawXuanziFrieze, 3, 1, maxAnisotropy),
   );
   const perimeterWallTex = trackTex(
-    makeCanvasTexture(256, drawPerimeterWallPlaster, 2, 1, maxAnisotropy),
+    makeCanvasTexture(512, drawPerimeterWallPlaster, 2, 1, maxAnisotropy),
   );
+  const perimeterWallBumpTex = trackTex(
+    makeCanvasTexture(512, drawPerimeterWallBump, 2, 1, maxAnisotropy),
+  );
+  perimeterWallBumpTex.colorSpace = THREE.NoColorSpace;
   const courtyardPlazaTex = trackTex(
     makeCanvasTexture(1024, drawCourtyardPlazaStone, 1, 1, maxAnisotropy),
   );
@@ -2388,12 +2526,14 @@ export function createV92MaterialLibrary(
       metalness: 0.0,
     }),
   );
-  // Textured weathered Han-Buddhist monastery enclosure wall (opaque FrontSide)
+  // Authentic weathered Chinese monastery red-brick wall topped with grey slate tiles (`红墙灰瓦`)
   const boundaryWall = trackMat(
     new THREE.MeshStandardMaterial({
       map: perimeterWallTex,
-      color: 0xd8cab2,
-      roughness: 0.94,
+      bumpMap: perimeterWallBumpTex,
+      bumpScale: 0.028,
+      color: 0xffffff,
+      roughness: 0.93,
       metalness: 0.0,
       transparent: false,
       opacity: 1.0,
@@ -2402,7 +2542,7 @@ export function createV92MaterialLibrary(
       side: THREE.FrontSide,
     }),
   );
-  boundaryWall.envMapIntensity = 0.4;
+  boundaryWall.envMapIntensity = 0.24;
   const cushionFabric = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x82241b,

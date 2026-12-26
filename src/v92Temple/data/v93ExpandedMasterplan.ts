@@ -37,7 +37,7 @@ export const V93_UPPER_TERRACE_NORTH_Z = -138.0; // flat Y=2.4m terrace Z in [-1
 export const V93_PAGODA_SLOPE_NORTH_Z = -191.0; // exact 53m slope 2.4 -> 5.686m (6.2%)
 
 // Key South & Central Z anchors referenced by road/terrain/building/UI builders
-export const V93_GATE39_Z = 224.0;
+export const V93_GATE39_Z = 252.0;
 export const V93_HALL01_Z = 170.0; // stylo [161.0, 179.0]
 export const V93_WALL38_Z = 136.0; // forecourt screen wall (hidden)
 export const V93_HALL02_Z = 95.0; // stylo [84.0, 106.0]
@@ -284,8 +284,8 @@ export const V93_BOUNDARY_VERTICES: V92BoundaryVertex[] = [
   { id: "B08", x: 342, z: 80 },
   { id: "B09", x: 326, z: 152 },
   { id: "B10", x: 214, z: 178 },
-  { id: "B11", x: 194, z: 262 },
-  { id: "B12", x: -194, z: 262 },
+  { id: "B11", x: 194, z: 220 },
+  { id: "B12", x: -194, z: 220 },
   { id: "B13", x: -214, z: 178 },
   { id: "B14", x: -410, z: 148 },
   { id: "B15", x: -368, z: 58 },
@@ -588,7 +588,7 @@ const ex = V93_EAST_SHIFT_M; // 116
 
 const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, number][]; widthM?: number }> = {
   // South imperial axis & forecourt spurs (zero gaps to VR16W/VR17E/#30/#31/#32!)
-  "VR01": { widthM: 6.0, waypoints: [[0, 0, 244], [0, 0, 224], [0, 0, 196]] },
+  "VR01": { widthM: 8.0, waypoints: [[0, 0, 290], [0, 0, 252], [0, 0, 220], [0, 0, 196]] },
   "VR02": { widthM: 8.0, waypoints: [[0, 0, 196], [0, 0, 179]] },
   "VR02-W": { widthM: 4.0, waypoints: [[0, 0, 202.0], [-48.0, 0, 202.0], [-48.0, 0, 205.0]] },
   "VR02-E": { widthM: 4.0, waypoints: [[0, 0, 202.0], [18.0, 0, 202.0]] },
@@ -679,8 +679,16 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
     ],
   },
   "VR16-COURTYARD": {
-    widthM: 2.4,
-    waypoints: [[112 + ex, 0, -1.9], [112 + ex, 0, 98.1]],
+    widthM: 2.2,
+    waypoints: [
+      [112 + ex, 0, -1.9],
+      [109.5 + ex, 0, 12.5],
+      [112 + ex, 0, 28.2],
+      [114.2 + ex, 0, 44.5],
+      [112 + ex, 0, 62.1],
+      [109.5 + ex, 0, 80.5],
+      [112 + ex, 0, 98.1],
+    ],
   },
   "VR16-B15": {
     widthM: 2.4,
@@ -690,14 +698,62 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
     widthM: 2.4,
     waypoints: [[179.0, 0, 44.0], [179.0, 0, 104.0], [112 + ex, 0, 104.0], [112 + ex, 0, 98.1]],
   },
-  "VR16-B17": { widthM: 2.4, waypoints: [[112 + ex, 0, -1.9], [130 + ex, 0, -1.9]] },
-  "VR17-B31": { widthM: 2.4, waypoints: [[112 + ex, 0, 28.2], [130 + ex, 0, 28.2]] },
-  "VR17-B34": { widthM: 2.4, waypoints: [[112 + ex, 0, 62.1], [130 + ex, 0, 62.1]] },
-  "VR17-B35": { widthM: 2.4, waypoints: [[112 + ex, 0, 98.1], [130 + ex, 0, 98.1]] },
-  "VR17-B36": { widthM: 2.4, waypoints: [[130 + ex, 0, -1.9], [168 + ex, 0, -1.9]] },
-  "VR17-B37": { widthM: 2.4, waypoints: [[130 + ex, 0, 28.2], [168 + ex, 0, 28.2]] },
-  "VR17-B38": { widthM: 2.4, waypoints: [[130 + ex, 0, 62.1], [168 + ex, 0, 62.1]] },
-  "VR17-B39": { widthM: 2.4, waypoints: [[130 + ex, 0, 98.1], [168 + ex, 0, 98.1]] },
+  "VR16-B17": {
+    widthM: 2.2,
+    waypoints: [[112 + ex, 0, -1.9], [121 + ex, 0, 1.4], [130 + ex, 0, -1.9]],
+  },
+  "VR17-B31": {
+    widthM: 2.2,
+    waypoints: [[112 + ex, 0, 28.2], [121 + ex, 0, 31.6], [130 + ex, 0, 28.2]],
+  },
+  "VR17-B34": {
+    widthM: 2.2,
+    waypoints: [[112 + ex, 0, 62.1], [121 + ex, 0, 65.5], [130 + ex, 0, 62.1]],
+  },
+  "VR17-B35": {
+    widthM: 2.2,
+    waypoints: [[112 + ex, 0, 98.1], [121 + ex, 0, 101.4], [130 + ex, 0, 98.1]],
+  },
+  "VR17-B36": {
+    widthM: 2.2,
+    waypoints: [
+      [130 + ex, 0, -1.9],
+      [139.5 + ex, 0, 3.6],
+      [148 + ex, 0, 1.2],
+      [158.5 + ex, 0, 3.6],
+      [168 + ex, 0, -1.9],
+    ],
+  },
+  "VR17-B37": {
+    widthM: 2.2,
+    waypoints: [
+      [130 + ex, 0, 28.2],
+      [139.5 + ex, 0, 33.8],
+      [148 + ex, 0, 31.2],
+      [158.5 + ex, 0, 33.8],
+      [168 + ex, 0, 28.2],
+    ],
+  },
+  "VR17-B38": {
+    widthM: 2.2,
+    waypoints: [
+      [130 + ex, 0, 62.1],
+      [139.5 + ex, 0, 67.8],
+      [148 + ex, 0, 65.2],
+      [158.5 + ex, 0, 67.8],
+      [168 + ex, 0, 62.1],
+    ],
+  },
+  "VR17-B39": {
+    widthM: 2.2,
+    waypoints: [
+      [130 + ex, 0, 98.1],
+      [139.5 + ex, 0, 103.6],
+      [148 + ex, 0, 101.2],
+      [158.5 + ex, 0, 103.6],
+      [168 + ex, 0, 98.1],
+    ],
+  },
 
   // Pagoda forest loops (shifted north -46m and out to ±168m!)
   "VR19-GATE": { widthM: 3.8, waypoints: [[0, 2.4, -138.8], [0, 3.082, -146.25], [0, 3.392, -154.0]] },
@@ -710,7 +766,13 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   "VR20R1-S3": { waypoints: [[V93_VR17E_X, 3.55, -158.0], [V93_VR17E_X, 4.1, -168.0]] },
   "VR20R1-S4": { waypoints: [[V93_VR17E_X, 4.1, -168.0], [V93_VR17E_X, 4.65, -178.0]] },
   "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.65, -178.0], [V93_VR17E_X, 5.2, -185.0]] },
-  "VR20M": { waypoints: [[V93_VR17E_X, 5.2, -185.0], [V93_VR17E_X, 5.55, -196.5], [6.0, 5.686, -196.5], [6.0, 5.686, -191.9], [0, 5.686, -191.9]] },
+  "VR20M": {
+    waypoints: [
+      [V93_VR17E_X, 5.2, -185.0],
+      [106.0, 5.42, -185.0],
+      [0, 5.314, -185.0],
+    ],
+  },
   "VR20R2-S6": { waypoints: [[V93_VR16W_X, 2.4, -138.0], [V93_VR16W_X, 3.0, -148.0]] },
   "VR20R2-S7": { waypoints: [[V93_VR16W_X, 3.0, -148.0], [V93_VR16W_X, 3.55, -158.0]] },
   "VR20R2-S8": { waypoints: [[V93_VR16W_X, 3.55, -158.0], [V93_VR16W_X, 4.1, -168.0]] },

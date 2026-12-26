@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { V92MaterialLibrary } from "./v92Materials";
 import type { V92CollisionBox } from "./v92WorldTypes";
 
-export type V92InteractionKind = "altar" | "bell" | "sutra" | "summit-censer";
+export type V92InteractionKind = "altar" | "bell" | "drum" | "sutra" | "summit-censer";
 
 export interface V92OfferingStationSpec {
   id: string;
@@ -42,6 +42,7 @@ export interface V92InteractionSystem {
   toggleLamp: (stationId: string) => { ok: boolean; lit: boolean; message: string };
   recordBow: (stationId: string | null) => string;
   strikeBell: () => string;
+  strikeDrum: () => string;
   update: (dt: number, elapsed: number) => void;
   getState: (stationId: string) => V92StationState;
   dispose: () => void;
@@ -91,6 +92,70 @@ function playSynthesizedBellTone() {
     window.setTimeout(() => {
       void ctx.close().catch(() => {});
     }, 5800);
+  } catch {
+    // Audio playback blocked by browser policy
+  }
+}
+
+/**
+ * Plays a deep, resonant synthesized Chinese temple war-drum (`暮鼓`) thump via Web Audio API.
+ */
+function playSynthesizedDrumTone() {
+  if (typeof window === "undefined") return;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    // Deep membrane body pitch drop (110 Hz -> 48 Hz)
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = "sine";
+    bodyOsc.frequency.setValueAtTime(118, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(48, now + 0.32);
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.62, now + 0.012);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 2.2);
+
+    // Low warm wooden cavity overtone
+    const cavityOsc = ctx.createOscillator();
+    const cavityGain = ctx.createGain();
+    cavityOsc.type = "triangle";
+    cavityOsc.frequency.setValueAtTime(152, now);
+    cavityOsc.frequency.exponentialRampToValueAtTime(74, now + 0.16);
+    cavityGain.gain.setValueAtTime(0.0001, now);
+    cavityGain.gain.linearRampToValueAtTime(0.22, now + 0.008);
+    cavityGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    cavityOsc.connect(cavityGain);
+    cavityGain.connect(ctx.destination);
+    cavityOsc.start(now);
+    cavityOsc.stop(now + 0.72);
+
+    // Brief taut calfskin mallet attack transient
+    const bufLen = Math.floor(ctx.sampleRate * 0.08);
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(520, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.28, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    noise.connect(lp);
+    lp.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 2600);
   } catch {
     // Audio playback blocked by browser policy
   }
@@ -408,16 +473,10 @@ export function createV92InteractionSystem(
         flowerGroup.position.set(0, th + 1.05, 0);
         sGroup.add(incenseGroup, flowerGroup);
 
-        // Warm sanctuary illumination so #03's golden Buddha, dougong, pillars & offering table glow warmly!
-        lampLight = new THREE.PointLight(0xffb95e, state.lampsLit ? 3.8 : 0, 28, 1.2);
-        lampLight.position.set(0, th + 1.8, 0.6);
-        const sanctLightL = new THREE.PointLight(0xffc978, 2.4, 34, 1.25);
-        sanctLightL.position.set(-7.5, 9.0, -2.5);
-        const sanctLightR = new THREE.PointLight(0xffc978, 2.4, 34, 1.25);
-        sanctLightR.position.set(7.5, 9.0, -2.5);
-        const naveLight = new THREE.PointLight(0xffd79a, 2.6, 44, 1.15);
-        naveLight.position.set(0, 11.5, 8.5);
-        sGroup.add(lampLight, sanctLightL, sanctLightR, naveLight);
+        // Single warm altar PointLight inside #03 main hall (paired with glowing flames & dynamic visitor light)
+        lampLight = new THREE.PointLight(0xffc978, state.lampsLit ? 5.2 : 0, 42, 1.15);
+        lampLight.position.set(0, th + 4.8, 2.2);
+        sGroup.add(lampLight);
 
         // Exact matching grand offering table collider
         colliders.push({
@@ -442,9 +501,6 @@ export function createV92InteractionSystem(
         incenseGroup.position.set(0, 1.56, 0.36);
         flowerGroup.position.set(0, 1.18, 0.14);
         sGroup.add(incenseGroup, flowerGroup);
-        lampLight = new THREE.PointLight(0xffb858, state.lampsLit ? 2.4 : 0, 14, 1.4);
-        lampLight.position.set(0, 2.4, 0.4);
-        sGroup.add(lampLight);
       } else if (spec.kind === "altar") {
         // Offering table (`供案`) for secondary halls
         const top = new THREE.Mesh(tableTopGeo, mats.cinnabarWood);
@@ -485,13 +541,6 @@ export function createV92InteractionSystem(
         incenseGroup.position.set(0, 1.22, 0);
         flowerGroup.position.set(0, 1.28, 0);
         sGroup.add(incenseGroup, flowerGroup);
-
-        // Soft balanced warm altar point light on primary sanctuary halls (zero shadow cost!)
-        if (["#02", "#04", "#06", "#07", "#08", "#09", "#18", "#19", "#28M"].includes(spec.hallId)) {
-          lampLight = new THREE.PointLight(0xffb858, state.lampsLit ? 2.1 : 0, 11, 1.5);
-          lampLight.position.set(0, 1.58, 0.28);
-          sGroup.add(lampLight);
-        }
 
         // Tight offering table collider so visitor doesn't clip through the altar table
         const isRot90 = Math.abs(Math.abs(spec.rotYDeg) - 90) < 1;
@@ -705,6 +754,14 @@ export function createV92InteractionSystem(
     return "钟楼晨钟鸣响 · 闻钟声，烦恼轻";
   };
 
+  const strikeDrum = (): string => {
+    for (const h of handlesMap.values()) {
+      if (h.spec.kind === "drum") h.state.bellStrikes += 1;
+    }
+    playSynthesizedDrumTone();
+    return "暮鼓楼暮鼓轰鸣 · 晨钟暮鼓，警醒世人";
+  };
+
   const update = (dt: number, elapsed: number) => {
     for (const h of handlesMap.values()) {
       if (h.state.lampsLit) {
@@ -770,6 +827,7 @@ export function createV92InteractionSystem(
     toggleLamp,
     recordBow,
     strikeBell,
+    strikeDrum,
     update,
     getState: (id: string) =>
       handlesMap.get(id)?.state ?? {

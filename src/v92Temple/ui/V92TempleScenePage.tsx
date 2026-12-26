@@ -3,11 +3,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
+  Armchair,
+  ArrowUpFromLine,
   Bell,
   BookOpen,
   ChevronDown,
   ChevronUp,
   Compass,
+  Disc,
   DoorClosed,
   DoorOpen,
   Eye,
@@ -55,7 +58,11 @@ import {
   V93_SUMMIT_CENTER_X,
   V93_SUMMIT_CENTER_Z,
 } from "../data/v93ExpandedMasterplan";
-import type { V92ZoneNameBounds } from "../world/v92WorldTypes";
+import {
+  createV92GhostPresence,
+  type V92GhostPosture,
+} from "../presence/v92GhostPresence";
+import type { V92SeatSpot, V92ZoneNameBounds } from "../world/v92WorldTypes";
 
 type TimePreset = "dawn" | "noon" | "dusk";
 
@@ -71,7 +78,7 @@ interface Landmark {
 }
 
 const LANDMARKS: Landmark[] = [
-  { id: "gate", label: "南麓牌坊", x: 0, z: 234, yawDeg: 0 },
+  { id: "gate", label: "南麓牌坊", x: 0, z: 272, yawDeg: 0 },
   { id: "shanmen", label: "山门殿", x: 0, z: 187, yawDeg: 0 },
   { id: "tianwang", label: "天王殿", x: 0, z: 112, yawDeg: 0 },
   { id: "tianwangIn", label: "天王殿内", x: 0, z: 101.5, yawDeg: 0 },
@@ -225,6 +232,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const [nearbyDoor, setNearbyDoor] = useState<V92NearbyDoor | null>(null);
   const [nearbyFortune, setNearbyFortune] = useState<V92FortuneNearby | null>(null);
   const [nearbyWishRack, setNearbyWishRack] = useState<V92NearbyWishRack | null>(null);
+  const [nearbySeat, setNearbySeat] = useState<V92SeatSpot | null>(null);
+  const [seatedSpot, setSeatedSpot] = useState<V92SeatSpot | null>(null);
   const [wishModalOpen, setWishModalOpen] = useState(false);
   const [wishSyncTick, setWishSyncTick] = useState(0);
   const [fortuneShaking, setFortuneShaking] = useState(false);
@@ -276,6 +285,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     triggerDoor: () => void;
     triggerFortune: () => void;
     triggerWish: () => void;
+    triggerSeatToggle: () => void;
   } | null>(null);
 
   useEffect(() => {
@@ -289,13 +299,13 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       preserveDrawingBuffer: false,
     });
     const isSoftwareGl = detectSoftwareGl(renderer.getContext());
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = SKY_PRESETS.dawn.exposure;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     // Static sun shadows: only re-render shadow map on init, time-of-day change, or while doors animate
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = !isSoftwareGl;
@@ -343,6 +353,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     rimLight.position.set(-140, 70, -180);
     scene.add(rimLight);
 
+    // Single pooled dynamic interior PointLight following the player so every hall feels warm at 1/25th the shader cost!
+    const visitorHallLight = new THREE.PointLight(0xffd28c, 2.8, 28, 1.35);
+    visitorHallLight.castShadow = false;
+    visitorHallLight.position.set(0, 4.2, 188);
+    scene.add(visitorHallLight);
+
     // Build V9.2 World (inheriting mature V7.4 PBR mats, curved roofs, dougong, botanical LOD trees, statues & plaques)
     const mats = createV92MaterialLibrary(maxAniso);
     const roads = buildV92Roads(bundle, mats);
@@ -357,6 +373,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     const fortuneSystem = createV92FortuneSystem(mats);
     const prayerPlaques = buildV92PrayerPlaques(mats);
     const incenseRig = createV92IncenseRig(mats);
+    const ghostPresence = createV92GhostPresence(scene);
     prayerPlaquesRefreshRef.current = prayerPlaques.refreshPlaques;
 
     // Load persisted wishes from local Express disk JSON API (graceful offline fallback if unavailable)
@@ -485,6 +502,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     controls.maxPolarAngle = Math.PI * 0.48;
 
     // First-person walker state inheriting exact V74_WALKER_SPEC dimensions
+    const EYE_H = Math.max(V74_WALKER_SPEC.eyeHeight, 2.02); // Dignified monumental-temple standing eye height (2.02m)
+    const RADIUS = 0.42; // Exceeds camera.near (0.25m) to prevent near-plane wall clipping
+
     const fp = {
       x: 0,
       y: 0,
@@ -496,21 +516,25 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       ritualType: null as null | "anjali" | "bow",
       ritualTimer: 0,
       ritualDuration: 0,
+      seated: null as null | V92SeatSpot,
+      standOrigin: null as null | { x: number; y: number; z: number },
+      curEyeH: EYE_H,
+      smoothGroundY: 0,
+      lastSpeed: 0,
     };
-
-    const EYE_H = Math.max(V74_WALKER_SPEC.eyeHeight, 2.02); // Dignified monumental-temple standing eye height (2.02m)
-    const RADIUS = 0.42; // Exceeds camera.near (0.25m) to prevent near-plane wall clipping
 
     let activeNearby: V92NearbyStation | null = null;
     let activeDoor: V92NearbyDoor | null = null;
     let activeFortune: V92FortuneNearby | null = null;
     let activeWishRack: V92NearbyWishRack | null = null;
+    let activeSeat: V92SeatSpot | null = null;
     let lastPlaceName = "";
     let lastElevKey = "";
     let lastNearbyKey = "";
     let lastDoorKey = "";
     let lastFortuneKey = "";
     let lastWishKey = "";
+    let lastSeatKey = "";
     let lastLabelSyncMs = 0;
     let lastLodSyncMs = 0;
 
@@ -525,18 +549,26 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           bowOffsetY = -0.1 * wave;
           bowPitch = -0.2 * wave;
         } else {
-          // Dignified 3s prostration / bow dip and calm rise
-          bowOffsetY = -0.78 * wave;
-          bowPitch = -0.45 * wave;
+          // Dignified prostration / bow dip and calm rise (shallower when already kneeling)
+          const depth = fp.seated ? 0.34 : 0.78;
+          bowOffsetY = -depth * wave;
+          bowPitch = -0.42 * wave;
         }
         if (p >= 1) {
           fp.ritualType = null;
           fp.ritualTimer = 0;
         }
       }
+      const targetEyeH = fp.seated
+        ? fp.seated.kind === "kneel"
+          ? 0.96
+          : 1.24
+        : EYE_H;
+      fp.curEyeH = dt > 0 ? THREE.MathUtils.damp(fp.curEyeH, targetEyeH, 10, dt) : targetEyeH;
+      fp.smoothGroundY = dt > 0 ? THREE.MathUtils.damp(fp.smoothGroundY, fp.y, 16, dt) : fp.y;
       const incOff = incenseRig.update(dt);
-      const bob = fp.bobPhase > 0 ? Math.abs(Math.sin(fp.bobPhase)) * 0.014 : 0;
-      camera.position.set(fp.x, fp.y + EYE_H + bob + bowOffsetY + incOff.dipY, fp.z);
+      const bob = !fp.seated && fp.bobPhase > 0 ? Math.abs(Math.sin(fp.bobPhase)) * 0.014 : 0;
+      camera.position.set(fp.x, fp.smoothGroundY + fp.curEyeH + bob + bowOffsetY + incOff.dipY, fp.z);
       camera.rotation.set(
         THREE.MathUtils.clamp(fp.pitch + bowPitch + incOff.pitch, -1.25, 1.25),
         fp.yaw,
@@ -559,6 +591,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       fp.ritualType = null;
       fp.ritualTimer = 0;
       fp.ritualDuration = 0;
+      fp.seated = null;
+      fp.standOrigin = null;
+      fp.curEyeH = EYE_H;
+      fp.smoothGroundY = safeG.y;
+      fp.lastSpeed = 0;
+      setSeatedSpot(null);
       fp.overview = false;
       controls.enabled = false;
       setOverviewMode(false);
@@ -609,8 +647,49 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
     // Interaction triggers
+    const toggleSeat = () => {
+      if (fp.overview) return;
+      if (fp.seated) {
+        if (fp.standOrigin) {
+          const orig = fp.standOrigin;
+          const g = walkSystem.sampleGround(orig.x, orig.z, orig.y);
+          fp.x = orig.x;
+          fp.y = g.y;
+          fp.z = orig.z;
+        }
+        fp.seated = null;
+        fp.standOrigin = null;
+        fp.ritualType = null;
+        fp.ritualTimer = 0;
+        setSeatedSpot(null);
+        lastSeatKey = "";
+        showToast("已起身");
+        return;
+      }
+      if (!activeSeat) return;
+      fp.standOrigin = { x: fp.x, y: fp.y, z: fp.z };
+      fp.x = activeSeat.x;
+      fp.y = activeSeat.y;
+      fp.z = activeSeat.z;
+      fp.yaw = THREE.MathUtils.degToRad(activeSeat.yawDeg);
+      fp.pitch = -0.04;
+      fp.bobPhase = 0;
+      fp.lastSpeed = 0;
+      fp.seated = activeSeat;
+      setSeatedSpot(activeSeat);
+      lastSeatKey = activeSeat.id;
+      showToast(
+        activeSeat.kind === "kneel"
+          ? "已跪拜 · 按 [C] 或 [Space] 起身"
+          : "已进入静修 · 按 [C] 或 [Space] 起身",
+      );
+    };
     const startRitual = (kind: "anjali" | "bow") => {
       if (fp.overview) return;
+      if (fp.seated && fp.seated.kind === "sit" && kind === "bow") {
+        showToast("请先起身再礼拜");
+        return;
+      }
       fp.ritualType = kind;
       fp.ritualTimer = 0;
       fp.ritualDuration = kind === "anjali" ? 1.5 : 2.8;
@@ -643,6 +722,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       if (!activeNearby) return;
       if (activeNearby.spec.kind === "bell") {
         showToast(interactions.strikeBell());
+      } else if (activeNearby.spec.kind === "drum") {
+        showToast(interactions.strikeDrum());
       } else if (activeNearby.spec.kind === "sutra") {
         if (document.pointerLockElement) document.exitPointerLock();
         setSutraOpen(true);
@@ -736,9 +817,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       triggerDoor,
       triggerFortune,
       triggerWish,
+      triggerSeatToggle: toggleSeat,
     };
 
-    // Keyboard controls (WASD/Arrows walk, Shift sprint, G anjali, B bow, O door, Q fortune, E/1 incense/bell/sutra, 2 flower, 3 lamp)
+    // Keyboard controls (WASD/Arrows walk, Shift sprint, C sit/kneel/stand, G anjali, B bow, O door, Q fortune, E/1 incense/bell/sutra, 2 flower, 3 lamp)
     const keys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -752,6 +834,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           controls.enabled = false;
           setOverviewMode(false);
         }
+      } else if (k === "c") {
+        toggleSeat();
+      } else if (fp.seated && (k === " " || k === "escape")) {
+        if (k === " ") e.preventDefault();
+        toggleSeat();
       } else if (k === "g") {
         startRitual("anjali");
       } else if (k === "b") {
@@ -842,7 +929,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         if (keys.has("d") || keys.has("arrowright")) moveSide += 1;
         if (keys.has("a") || keys.has("arrowleft")) moveSide -= 1;
 
-        if (moveFwd !== 0 || moveSide !== 0) {
+        if (!fp.seated && (moveFwd !== 0 || moveSide !== 0)) {
           // Camera forward projected horizontally from yaw
           const sinY = Math.sin(fp.yaw);
           const cosY = Math.cos(fp.yaw);
@@ -860,30 +947,59 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           }
 
           const speed = keys.has("shift") ? V92_FAST_WALK_SPEED_MPS : V92_NORMAL_WALK_SPEED_MPS;
-          const nextX = fp.x + mx * speed * dt;
-          const nextZ = fp.z + mz * speed * dt;
-          const resolved = walkSystem.resolveCollision(nextX, nextZ, fp.y, RADIUS, fp.x, fp.z);
-          const nextG = walkSystem.sampleGround(resolved.x, resolved.z, fp.y);
+          const totalDist = speed * dt;
+          // Sub-step movement into <= 0.16m increments so steep temple stairs (#01 山门殿 etc.) never skip treads or trap under thresholds
+          const steps = Math.max(1, Math.ceil(totalDist / 0.16));
+          const stepDist = totalDist / steps;
+          let moved = false;
+          let lastGroundKind: string | undefined;
 
-          // Step climb guard: allows up to 0.55m single step height cleanly while blocking sheer walls
-          if (nextG.y - fp.y <= 0.55 && fp.y - nextG.y <= 1.8) {
-            fp.x = resolved.x;
-            fp.z = resolved.z;
-            // Instant snap on upward stair risers or tiny (<2cm) ground steps; smooth damp on larger drops/slopes
-            if ((nextG.surfaceKind === "stair" && nextG.y > fp.y) || Math.abs(nextG.y - fp.y) < 0.02) {
+          for (let s = 0; s < steps; s++) {
+            const nextX = fp.x + mx * stepDist;
+            const nextZ = fp.z + mz * stepDist;
+            const resolved = walkSystem.resolveCollision(nextX, nextZ, fp.y, RADIUS, fp.x, fp.z);
+            const nextG = walkSystem.sampleGround(resolved.x, resolved.z, fp.y);
+
+            // Step climb guard: allow generous 0.88m catch onto stairs/threshold landings while blocking sheer walls
+            const maxStepUp = nextG.surfaceKind === "stair" || lastGroundKind === "stair" ? 0.88 : 0.65;
+            if (nextG.y - fp.y <= maxStepUp && fp.y - nextG.y <= 1.8) {
+              fp.x = resolved.x;
+              fp.z = resolved.z;
+              lastGroundKind = nextG.surfaceKind;
               fp.y = nextG.y;
+              moved = true;
             } else {
-              fp.y = THREE.MathUtils.damp(fp.y, nextG.y, 26, dt);
+              break;
             }
-            fp.bobPhase += dt * (keys.has("shift") ? 7.0 : 5.2);
+          }
+
+          if (moved) {
+            fp.lastSpeed = speed;
+            fp.bobPhase += dt * (lastGroundKind === "stair" ? 3.2 : keys.has("shift") ? 7.0 : 5.2);
+          } else {
+            fp.lastSpeed = 0;
+            fp.bobPhase = 0;
           }
         } else {
+          // Gentle ground-sync guard when idle so nobody can stay trapped below a stair/threshold surface
+          if (!fp.seated) {
+            const idleG = walkSystem.sampleGround(fp.x, fp.z, fp.y);
+            if (
+              idleG.source === "walkable" &&
+              idleG.y > fp.y + 0.03 &&
+              idleG.y - fp.y <= 1.15 &&
+              (idleG.surfaceKind === "stair" || idleG.surfaceKind === "interior" || idleG.surfaceKind === "apron")
+            ) {
+              fp.y = idleG.y;
+            }
+          }
+          fp.lastSpeed = 0;
           fp.bobPhase = 0;
         }
 
         syncCameraFirstPerson(dt);
 
-        // Update live place name, elevation & proximity interaction / door prompts
+        // Update live place name, elevation & proximity interaction / door / seat prompts
         const zn = resolveZoneName(fp.x, fp.z, allZones);
         if (zn !== lastPlaceName) {
           lastPlaceName = zn;
@@ -922,11 +1038,65 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           lastWishKey = wishKey;
           setNearbyWishRack(nearWish);
         }
+
+        // Nearest interactive prayer cushion (kneel) or pavilion stone bench (sit)
+        let nearestSeat: V92SeatSpot | null = null;
+        if (!fp.seated) {
+          let bestDistSq = 1.55 * 1.55;
+          for (let i = 0; i < buildings.seatSpots.length; i++) {
+            const seat = buildings.seatSpots[i];
+            if (Math.abs(seat.y - fp.y) > 0.65) continue;
+            const dx = seat.x - fp.x;
+            const dz = seat.z - fp.z;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              nearestSeat = seat;
+            }
+          }
+        }
+        activeSeat = nearestSeat;
+        const seatKey = nearestSeat ? nearestSeat.id : "";
+        if (seatKey !== lastSeatKey) {
+          lastSeatKey = seatKey;
+          setNearbySeat(nearestSeat);
+        }
       } else {
+        fp.lastSpeed = 0;
         controls.update();
       }
 
-      if (nowMs - lastLodSyncMs > 300) {
+      // Broadcast & animate silent frosted-white visitor silhouettes over real /ws/v80-presence WebSocket
+      const ghostPosture: V92GhostPosture = fp.seated
+        ? fp.seated.kind === "kneel"
+          ? "bow"
+          : "meditate"
+        : fp.ritualType === "bow"
+          ? "bow"
+          : fp.lastSpeed > 0.25
+            ? "walk"
+            : "idle";
+      ghostPresence.update(dt, elapsed, {
+        x: fp.x,
+        y: fp.y,
+        z: fp.z,
+        yawDeg: THREE.MathUtils.radToDeg(fp.yaw),
+        speed: fp.lastSpeed,
+        posture: ghostPosture,
+        zoneId: lastPlaceName || "TEMPLE",
+      });
+
+      // Gently glide the single pooled sanctuary PointLight with the player so every hall glows warmly
+      if (!fp.overview) {
+        visitorHallLight.position.set(fp.x, fp.y + 3.2, fp.z);
+        const insideMedicineHall = Math.abs(fp.x - 44) < 12 && Math.abs(fp.z - 30) < 12;
+        visitorHallLight.color.setHex(insideMedicineHall ? 0xc8fff0 : 0xffd28c);
+        visitorHallLight.intensity = fp.y > 0.3 ? 3.4 : 1.6;
+      } else {
+        visitorHallLight.intensity = 0;
+      }
+
+      if (nowMs - lastLodSyncMs > 500) {
         lastLodSyncMs = nowMs;
         terrain.updateLod(camera.position.x, camera.position.y, camera.position.z);
       }
@@ -1023,6 +1193,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       camera.remove(incenseRig.group);
       fortuneSystem.dispose();
       prayerPlaques.dispose();
+      ghostPresence.dispose();
       terrain.dispose();
       roads.dispose();
       buildings.dispose();
@@ -1123,9 +1294,48 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         </div>
       )}
 
-      {/* Context-aware proximity temple interaction, wishing pavilion, fortune-stick stand & hinged door prompt */}
-      {!overviewMode && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack) && (
+      {/* Seated / Kneeling serene bar (locked until standing up) */}
+      {!overviewMode && seatedSpot && (
+        <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/50 bg-[#171f1a]/92 px-3.5 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
+          <span className="font-medium text-[#e8be68]">
+            {seatedSpot.kind === "kneel" ? `跪拜中 · ${seatedSpot.label}` : `静修中 · ${seatedSpot.label}`}
+          </span>
+          {seatedSpot.kind === "kneel" && (
+            <button
+              type="button"
+              onClick={() => apiRef.current?.triggerBow()}
+              className="flex cursor-pointer items-center gap-1 rounded bg-[#7b261c] px-2.5 py-1 font-medium text-[#f8ead0] ring-1 ring-[#dfb45c]/45 hover:bg-[#933024]"
+            >
+              <Hand className="h-3.5 w-3.5" /> 叩拜 [B]
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => apiRef.current?.triggerSeatToggle()}
+            className="flex cursor-pointer items-center gap-1.5 rounded bg-[#b98431] px-2.5 py-1 font-medium text-[#171f1a] hover:bg-[#cc9842]"
+          >
+            <ArrowUpFromLine className="h-3.5 w-3.5" /> 起身 [C / Space]
+          </button>
+        </div>
+      )}
+
+      {/* Context-aware proximity temple interaction, wishing pavilion, fortune-stick stand, seating & hinged door prompt */}
+      {!overviewMode && !seatedSpot && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack || nearbySeat) && (
         <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
+          {nearbySeat && (
+            <button
+              type="button"
+              onClick={() => apiRef.current?.triggerSeatToggle()}
+              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#364438] px-2.5 py-1 font-medium text-[#f6e8c8] ring-1 ring-[#d6a354]/45 hover:bg-[#465748]"
+            >
+              {nearbySeat.kind === "kneel" ? (
+                <Hand className="h-3.5 w-3.5 text-[#e8be68]" />
+              ) : (
+                <Armchair className="h-3.5 w-3.5 text-[#e8be68]" />
+              )}
+              {nearbySeat.kind === "kneel" ? "跪拜" : "静修"} [C]
+            </button>
+          )}
           {nearbyDoor && (
             <button
               type="button"
@@ -1167,6 +1377,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
               className="flex cursor-pointer items-center gap-1 rounded bg-[#b98431] px-2.5 py-1 font-medium text-[#171f1a] hover:bg-[#cc9842]"
             >
               <Bell className="h-3.5 w-3.5" /> 敲响晨钟 [E]
+            </button>
+          )}
+          {nearby.spec.kind === "drum" && (
+            <button
+              type="button"
+              onClick={() => apiRef.current?.triggerPrimary()}
+              className="flex cursor-pointer items-center gap-1 rounded bg-[#8f2e22] px-2.5 py-1 font-medium text-[#f8ead0] hover:bg-[#a6392b]"
+            >
+              <Disc className="h-3.5 w-3.5" /> 击响暮鼓 [E]
             </button>
           )}
           {nearby.spec.kind === "sutra" && (

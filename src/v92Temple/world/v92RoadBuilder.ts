@@ -81,13 +81,13 @@ function pickRoadMaterial(
  * or abutting paving slabs NEVER share coplanar Y (eliminates Z-fighting!).
  */
 function roadLayerLiftY(road: V92ErrataRoadRecord, _roadIdx: number): number {
-  if (road.category === "imperial-axis") return 0.084;
-  if (road.id === "VR17E") return 0.072;
-  if (road.category === "fire-lane") return 0.064;
-  if (road.id === "VR02-REST") return 0.052;
-  if (road.category === "courtyard-cross") return 0.050;
-  if (road.category === "garden-waterfront") return 0.042;
-  return 0.036;
+  if (road.category === "imperial-axis") return 0.056;
+  if (road.id === "VR17E") return 0.051;
+  if (road.category === "fire-lane") return 0.047;
+  if (road.id === "VR02-REST") return 0.043;
+  if (road.category === "courtyard-cross") return 0.043;
+  if (road.category === "garden-waterfront") return 0.039;
+  return 0.039;
 }
 
 /**
@@ -98,10 +98,24 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
   const wp = road.waypoints;
   if (wp.length < 2) return [];
 
-  // VR02-REST: shared X=18.0 corridor owned by VR17E; render ONLY from X=20.75 to X=76.30 (#32 west door!)
+  // VR02-REST: continues seamlessly from VR02-E (4.0m wide) past #30 east stele pavilion straight to #32 west door!
   if (road.id === "VR02-REST") {
     return [
-      { ax: 20.75, ay: 0, az: 202, bx: 76.3, by: 0, bz: 202, forcePriority: 3 },
+      { ax: 17.8, ay: 0, az: 202, bx: 76.3, by: 0, bz: 202, widthM: 4.0, forcePriority: 3 },
+    ];
+  }
+
+  // VR17E: eliminate redundant parallel south road (x=18..71, z=210) & orphan north stub (x=18, z=196..210).
+  // Branches cleanly southward from VR02-REST at x=71.0 (just west of #32) to skirt #32, with flush 90° corners!
+  if (road.id === "VR17E") {
+    return [
+      { ax: 71.0, ay: 0, az: 202, bx: 71.0, by: 0, bz: 212.75, widthM: 4.0, forcePriority: 4 },
+      { ax: 69.0, ay: 0, az: 210, bx: 170.75, by: 0, bz: 210, forcePriority: 4 },
+      { ax: 168, ay: 0, az: 212.75, bx: 168, by: 0, bz: -29, forcePriority: 4 },
+      { ax: 168, ay: 0, az: -29, bx: 168, by: 0, bz: -32, forcePriority: 4 },
+      { ax: 168, ay: 0, az: -32, bx: 168, by: 2.4, bz: -76, forcePriority: 4 },
+      { ax: 168, ay: 2.4, az: -76, bx: 168, by: 2.4, bz: -138, forcePriority: 4 },
+      { ax: 168, ay: 2.4, az: -138, bx: 168, by: 2.71, bz: -143, forcePriority: 4 },
     ];
   }
 
@@ -671,6 +685,11 @@ export function buildV92Roads(
   let guardrailSegments = 0;
 
   bundle.activeRoads.forEach((road, roadIdx) => {
+    // VR20M merged cleanly into VR19 centerline so only one promenade runs past #27 pavilion (zero duplicate road / Z-fighting!)
+    if (road.id === "VR20M") {
+      builtRoadIds.push(road.id);
+      return;
+    }
     const segs = resolveRenderedSegments(road);
     if (segs.length === 0) {
       skippedRoadIds.push(road.id);
@@ -696,11 +715,13 @@ export function buildV92Roads(
 
       const prio = seg.forcePriority ?? basePriority;
       const dy = Math.abs(seg.by - seg.ay);
-      const useSteps = (seg.steps ?? 0) > 0 && dy > 0.08;
+      const grade = segLen > 0.01 ? dy / segLen : 0;
+      // Only genuinely steep stairways (e.g. VR13 at 20% grade) use stepped treads; gentle paths stay smooth weathered flagstones!
+      const useSteps = (seg.steps ?? 0) > 0 && dy > 0.25 && grade >= 0.09;
       const segW = seg.widthM ?? road.widthM;
 
       const isNS = Math.abs(seg.bz - seg.az) >= Math.abs(seg.bx - seg.ax);
-      const segLayerY = road.id === "VR21" || useSteps ? layerY : layerY + (isNS ? 0.016 : 0);
+      const segLayerY = road.id === "VR21" || useSteps ? layerY : layerY + (isNS ? 0.004 : 0);
 
       if (useSteps) {
         const stairMat = mats.stairTread;
@@ -720,7 +741,7 @@ export function buildV92Roads(
         stairStepCount += seg.steps!;
       } else if (road.id !== "VR21") {
         const thickness =
-          road.id === "VR15N" ? 0.34 : road.id === "VR17E" ? 0.42 : dy > 0.1 ? 0.3 : 0.18;
+          road.id === "VR15N" ? 0.85 : road.id === "VR17E" ? 0.88 : dy > 0.08 ? 0.78 : 0.34;
         const slab = createRoadSlabMesh(
           seg.ax,
           seg.ay,
@@ -788,29 +809,38 @@ export function buildV92Roads(
         }),
       );
 
-      // Subtle turn cap strictly offset cleanly below road layer to avoid Z-fighting (skip VR21 continuous ribbon!)
+      // Smooth color-matched circular stone joint cap closing diagonal bends flush with zero protruding square corners!
       if (!isFlatButt && road.id !== "VR21" && idx < segs.length - 1 && !useSteps) {
-        const capW = segW;
-        const half = capW * 0.5;
-        const capGeo = new THREE.BoxGeometry(capW, 0.18, capW);
+        const nextSeg = segs[idx + 1];
+        const nextW = nextSeg.widthM ?? road.widthM;
+        const capR = Math.min(segW, nextW) * 0.496;
+        const capH = 0.34;
+        const capGeo = new THREE.CylinderGeometry(capR, capR, capH, 24);
         const capUv = capGeo.attributes.uv;
         const capNorm = capGeo.attributes.normal;
+        const capPos = capGeo.attributes.position;
         for (let ci = 0; ci < capUv.count; ci++) {
           if (Math.abs(capNorm.getY(ci)) > 0.5) {
-            capUv.setXY(ci, capUv.getX(ci) * Math.max(0.5, capW / 3.8), capUv.getY(ci) * Math.max(0.5, capW / 3.8));
+            // Map top/bottom disc UVs strictly inside the neutral interior flagstone band (avoiding outer dark curb stripes!)
+            const nu = (capPos.getX(ci) / Math.max(0.01, capR)) * 0.22 + 0.5;
+            const nv = (capPos.getZ(ci) / Math.max(0.01, capR)) * 0.25 + 0.5;
+            capUv.setXY(ci, nu, nv);
+          } else {
+            capUv.setXY(ci, capUv.getX(ci) * 1.2, capUv.getY(ci) * 0.2);
           }
         }
         capUv.needsUpdate = true;
-        const cap = new THREE.Mesh(capGeo, mats.courtyardPlaza);
-        const capLift = layerY - 0.016;
+        const cap = new THREE.Mesh(capGeo, mat);
+        const capLift = layerY - 0.0045;
         const capTopY = seg.by + capLift;
         const capWalkId = `WALK_CAP_${road.id}_${idx}`;
-        cap.position.set(seg.bx, capTopY - 0.09, seg.bz);
+        cap.position.set(seg.bx, capTopY - capH * 0.5, seg.bz);
         cap.receiveShadow = true;
         cap.userData.roadWalkId = capWalkId;
-        cap.userData.roadLiftPrio = 30;
+        cap.userData.roadLiftPrio = 10;
         cap.userData.roadBaseY = seg.by;
         cap.userData.roadCurLift = capLift;
+        cap.userData.isRoadTurnCap = true;
         roadGroup.add(cap);
         geometries.push(capGeo);
         walkables.push(
@@ -819,10 +849,10 @@ export function buildV92Roads(
             label: `${road.name} 转角`,
             priority: prio - 0.1,
             kind: "road",
-            minX: seg.bx - half,
-            maxX: seg.bx + half,
-            minZ: seg.bz - half,
-            maxZ: seg.bz + half,
+            minX: seg.bx - capR,
+            maxX: seg.bx + capR,
+            minZ: seg.bz - capR,
+            maxZ: seg.bz + capR,
             yFn: () => capTopY,
             pad: 0.08,
           }),
@@ -1038,10 +1068,9 @@ export function buildV92Roads(
     ["SPUR_#11", "钟楼入口引道", 77.5, 83.2, 131.6, 136.4, 0],
     ["SPUR_#40", "东前苑香房引道", 52.2, 55.8, 134.0, 144.5, 0],
     ["SPUR_#41", "西前苑香房引道", -55.8, -52.2, 134.0, 144.5, 0],
-    ["SPUR_#30", "东迎宾亭引道", 46.2, 49.8, 199.0, 202.0, 0],
+    ["SPUR_#30", "东迎宾亭引道", 46.2, 49.8, 199.0, 202.2, 0],
     ["SPUR_#31", "西迎宾亭引道", -49.8, -46.2, 199.0, 205.0, 0],
-    ["SPUR_#27", "东山竹影亭引道", 104.5, 107.5, -187.0, -185.0, 5.42],
-    ["SPUR_#36", "西山松风亭引道", -107.5, -104.5, -187.0, -185.0, 5.42],
+    // #27 and #36 spurs use sloped stone ramps below to climb smoothly from VR19/VR19W (y=5.42) to stylobates (y=6.01)!
     // Side Cloister Halls (#12/#13/#14/#15)
     ["SPUR_#12", "禅修堂步阶引道", -116.2, -94.0, 28.4, 31.6, 0],
     ["SPUR_#13", "延寿客堂步阶引道", 94.0, 116.2, 28.4, 31.6, 0],
@@ -1070,7 +1099,7 @@ export function buildV92Roads(
     ["SPUR_#35", "莲苑茶寮西阶连道", 253.0, 257.2, -73.8, -70.2, 0],
     ["SPUR_#28M", "静修院主禅堂正门大道", 170.75, 185.95, 41.7, 46.3, 0],
     ["SPUR_#28S01", "静修精舍一号南门连道", 190.5, 193.5, -7.1, -1.9, 0],
-    ["SPUR_EAST_COTTAGE_MID", "静修精舍中庭连廊", 262.9, 265.1, -1.9, 98.1, 0],
+    ["SPUR_EAST_COTTAGE_MID", "静修精舍中庭连廊", 262.9, 265.1, 1.2, 101.2, 0],
     // Western Courtyard (`西苑禅居·五观院` shifted boldly west!)
     ["WEST_SPINE", "西苑纵轴石板长街", -198.3, -193.7, -27.0, 81.0, 0],
     ["WEST_CONN_16", "五观堂东阶连道", -213.6, wx, -26.2, -21.8, 0],
@@ -1081,38 +1110,43 @@ export function buildV92Roads(
     ["SPUR_#33", "西苑净房东阶连道", -219.0, -216.0, 76.2, 79.8, 0],
     // Spacious #38 carved spirit wall forecourt, generous 9m side passages & rear cross-link
     ["SPUR_#38_AXIS", "山门照壁前坪", -20.5, 20.5, 129.5, 146.5, 0],
+    // Spacious outer gathering plaza between #39 stone pailou (z=252) and temple wall main gate (z=220)
+    ["SPUR_OUTER_ENTRANCE_PLAZA", "寺院入口集散广场", -26.0, 26.0, 220.0, 252.0, 0],
   ];
   const spurLiftOverrides: Record<string, number> = {
-    WEST_SPINE: 0.030,
-    WEST_CONN_16: 0.046,
-    WEST_CONN_17: 0.046,
-    WEST_CONN_22_EW: 0.046,
-    WEST_CONN_22_NS: 0.062,
-    WEST_CONN_22_IN: 0.078,
-    "SPUR_#05W_COURT": 0.028,
-    "SPUR_#05_COURT": 0.028,
-    "SPUR_#05_CONN_N": 0.030,
-    "SPUR_#20_EW": 0.032,
-    "SPUR_#21_EW": 0.032,
-    WEST_UPPER_SPINE: 0.032,
-    "SPUR_#20_DOOR": 0.048,
-    "SPUR_#21_DOOR": 0.048,
-    "SPUR_#20_WEST_LINK": 0.048,
-    "SPUR_#21_WEST_LINK": 0.048,
-    "SPUR_#28S02_W": 0.030,
-    "SPUR_#28S02_IN": 0.046,
-    "SPUR_#18": 0.046,
-    "SPUR_#18_W": 0.030,
-    "SPUR_#18_E": 0.030,
-    "SPUR_#19": 0.046,
-    "SPUR_#19_W": 0.030,
-    "SPUR_#19_E": 0.030,
-    "SPUR_#38_AXIS": 0.026,
+    WEST_SPINE: 0.036,
+    WEST_CONN_16: 0.041,
+    WEST_CONN_17: 0.041,
+    WEST_CONN_22_EW: 0.041,
+    WEST_CONN_22_NS: 0.046,
+    WEST_CONN_22_IN: 0.051,
+    "SPUR_#05W_COURT": 0.031,
+    "SPUR_#05_COURT": 0.031,
+    "SPUR_#05_CONN_N": 0.036,
+    "SPUR_#20_EW": 0.036,
+    "SPUR_#21_EW": 0.036,
+    WEST_UPPER_SPINE: 0.036,
+    "SPUR_#20_DOOR": 0.041,
+    "SPUR_#21_DOOR": 0.041,
+    "SPUR_#20_WEST_LINK": 0.041,
+    "SPUR_#21_WEST_LINK": 0.041,
+    "SPUR_#28S02_W": 0.036,
+    "SPUR_#28S02_IN": 0.041,
+    "SPUR_#18": 0.041,
+    "SPUR_#18_W": 0.036,
+    "SPUR_#18_E": 0.036,
+    "SPUR_#19": 0.041,
+    "SPUR_#19_W": 0.036,
+    "SPUR_#19_E": 0.036,
+    "SPUR_#30": 0.036,
+    "SPUR_#38_AXIS": 0.031,
+    SPUR_OUTER_ENTRANCE_PLAZA: 0.026,
     SPUR_VR12_W: 0.036,
     SPUR_VR12_E: 0.036,
+    SPUR_EAST_COTTAGE_MID: 0.036,
   };
   const unifiedRoadMat = mats.roadPathStone ?? mats.bluestone;
-  const broadApronSpurs = new Set(["SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS", "SPUR_#05W_COURT", "SPUR_#05_COURT"]);
+  const broadApronSpurs = new Set(["SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS", "SPUR_#05W_COURT", "SPUR_#05_COURT", "SPUR_OUTER_ENTRANCE_PLAZA"]);
   const addUnifiedRoadSpur = (
     id: string,
     label: string,
@@ -1176,8 +1210,8 @@ export function buildV92Roads(
     mat: THREE.MeshStandardMaterial,
     prio = 3.2,
   ) => {
-    const lift = 0.052;
-    const mesh = createRoadSlabMesh(ax, ay, az, bx, by, bz, widthM, 0.16, lift, mat);
+    const lift = 0.044;
+    const mesh = createRoadSlabMesh(ax, ay, az, bx, by, bz, widthM, 0.78, lift, mat);
     group.add(mesh);
     geometries.push(mesh.geometry);
     walkables.push(
@@ -1205,15 +1239,19 @@ export function buildV92Roads(
   addSlopedSpurRamp("RAMP_#20_LINK_VR16", "方丈禅院西环道缓坡", -182.0, 2.4, -76.0, -168.0, vr16yAtZ(-76.0), -76.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#21_LINK_VR16", "戒堂西环道缓坡", -182.0, 2.4, -112.0, -168.0, vr16yAtZ(-112.0), -112.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("SPUR_#42", "塔林值房石阶连道", 86.0, 2.71, -143.0, 86.0, 3.45, -154.1, 3.0, unifiedRoadMat);
+  // Seamless stone approach connecting VR19 (Pagoda Forest axis, Y=5.314, Z=-185) straight up to JUNC_VR21_BOT / VR21 (Y=5.686, Z=-191.0)!
+  addSlopedSpurRamp("RAMP_VR19_VR21", "塔林北连云径石道", 0, 5.314, -185.0, 0, 5.686, -191.0, 3.2, unifiedRoadMat, 3.6);
+  // Seamless sloped stone ramps from unified VR19/VR19W (Y=5.42, Z=-185.0) straight up onto #27 & #36 pavilion stylobates (Y=6.01, Z=-186.5)!
+  addSlopedSpurRamp("SPUR_#27", "东山竹影亭石坡引道", 106.0, 5.42, -185.0, 106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
+  addSlopedSpurRamp("SPUR_#36", "西山松风亭石坡引道", -106.0, 5.42, -185.0, -106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
 
-  // Seamless stone intersection & corner junction pads (tiled courtyard granite matching road stone palette, zero Z-fighting!)
+  // Seamless stone intersection & corner junction pads (flush heights matching adjacent roads, zero overhanging slab edges!)
   const junctionPads: Array<[string, string, number, number, number, number, number, number, THREE.MeshStandardMaterial]> = [
-    ["JUNC_VR02_REST", "南院东折道口", 17.5, 22.0, 199.2, 204.8, 0, 0.026, mats.courtyardPlaza],
-    ["JUNC_VR02W_VR16W", "南院西折道口", -50.8, -45.2, 193.5, 207.8, 0, 0.026, mats.courtyardPlaza],
-    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.6, vx + 3.8, -39.7, -33.3, 0, 0.026, mats.courtyardPlaza],
-    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 61.5, 66.5, -39.0, -34.0, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.2 + ex, 70.8 + ex, -39.1, -33.9, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR21_BOT", "通天云径南入口石坪", -4.2, 4.2, -194.0, -190.2, 5.8, 0.026, mats.courtyardPlaza],
+    ["JUNC_VR02W_VR16W", "南院西折道口", -50.2, -45.8, 200.0, 207.2, 0, 0.031, mats.courtyardPlaza],
+    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.2, vx + 3.2, -39.2, -33.8, 0, 0.031, mats.courtyardPlaza],
+    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 61.8, 66.2, -38.7, -34.3, 0, 0.031, mats.courtyardPlaza],
+    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.8 + ex, 70.2 + ex, -38.7, -34.3, 0, 0.031, mats.courtyardPlaza],
+    ["JUNC_VR21_BOT", "通天云径南入口石坪", -3.2, 3.2, -192.6, -189.6, 5.686, 0.036, mats.courtyardPlaza],
   ];
   for (const [id, label, minX, maxX, minZ, maxZ, y, lift, mat] of junctionPads) {
     addTiledPlazaApron(id, label, minX, maxX, minZ, maxZ, y, lift, mat, 3.8, 2.2);
@@ -1281,11 +1319,12 @@ export function buildV92Roads(
     group.add(m);
   });
 
-  // Deterministic greedy XZ-overlap Y-layer solver:
-  // guarantees EVERY overlapping flat road/spur/apron/cap slab pair is vertically separated by >= 17mm
-  // while keeping lifts strictly within [0.018, 0.108] (< 0.120m portal tolerance!) and syncing walkables.
+  // Deterministic tight XZ-overlap Y-layer solver:
+  // keeps ALL overlapping flat road/spur/apron/cap slabs separated by >= 4.2mm (zero Z-fighting)
+  // while staying visually FLUSH within [0.026, 0.061] — turn caps stay strictly UNDERNEATH connected roads!
   {
-    const LIFT_SLOTS = [0.018, 0.036, 0.054, 0.072, 0.090, 0.108];
+    const LIFT_SLOTS = [0.026, 0.031, 0.036, 0.041, 0.046, 0.051, 0.056, 0.061];
+    const MIN_SEP = 0.0042;
     const walkableById = new Map<string, V92WalkableSurface>();
     for (const w of walkables) walkableById.set(w.id, w);
 
@@ -1298,6 +1337,7 @@ export function buildV92Roads(
       baseY: number;
       curLift: number;
       prio: number;
+      isCap: boolean;
     };
     const flatSlabs: FlatSlabItem[] = [];
     const tmpBox = new THREE.Box3();
@@ -1319,10 +1359,11 @@ export function buildV92Roads(
         baseY: obj.userData.roadBaseY as number,
         curLift: obj.userData.roadCurLift as number,
         prio: (obj.userData.roadLiftPrio as number) ?? 50,
+        isCap: Boolean(obj.userData.isRoadTurnCap),
       });
     });
 
-    // Place highest-priority roads first so imperial axis keeps top layer, aprons/caps step cleanly underneath
+    // Place highest-priority roads first so imperial axis keeps top layer, aprons/turn-caps step strictly underneath
     flatSlabs.sort((a, b) => b.prio - a.prio || (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ));
     const placed: FlatSlabItem[] = [];
     for (const item of flatSlabs) {
@@ -1332,24 +1373,30 @@ export function buildV92Roads(
           Math.min(p.maxX, item.maxX) - Math.max(p.minX, item.minX) > 0.02 &&
           Math.min(p.maxZ, item.maxZ) - Math.max(p.minZ, item.minZ) > 0.02,
       );
-      const hasConflict = conflicts.some((p) => Math.abs(p.curLift - item.curLift) < 0.0165);
-      if (hasConflict) {
+      const hasConflict = conflicts.some((p) => Math.abs(p.curLift - item.curLift) < MIN_SEP);
+      const capMustStayBelow =
+        item.isCap && conflicts.some((p) => item.curLift >= p.curLift - 0.002);
+      if (hasConflict || capMustStayBelow) {
         let bestSlot = item.curLift;
-        let bestDist = Infinity;
-        for (const slot of LIFT_SLOTS) {
-          const free = conflicts.every((p) => Math.abs(p.curLift - slot) >= 0.0165);
-          if (free) {
-            const d = Math.abs(slot - item.curLift);
-            if (d < bestDist) {
-              bestDist = d;
-              bestSlot = slot;
+        if (item.isCap && conflicts.length > 0) {
+          // Turn caps MUST stay tucked underneath the lowest road slab they join!
+          bestSlot = Math.min(...conflicts.map((p) => p.curLift)) - 0.0045;
+        } else {
+          let bestDist = Infinity;
+          for (const slot of LIFT_SLOTS) {
+            const free = conflicts.every((p) => Math.abs(p.curLift - slot) >= MIN_SEP);
+            if (free) {
+              const d = Math.abs(slot - item.curLift);
+              if (d < bestDist) {
+                bestDist = d;
+                bestSlot = slot;
+              }
             }
           }
-        }
-        if (bestDist === Infinity) {
-          // Dense 7-way corner fallback: place cleanly at 17mm below the lowest conflicting slab
-          const minUsed = Math.min(...conflicts.map((p) => p.curLift));
-          bestSlot = minUsed - 0.017;
+          if (bestDist === Infinity) {
+            const minUsed = Math.min(...conflicts.map((p) => p.curLift));
+            bestSlot = minUsed - 0.0045;
+          }
         }
         const deltaY = bestSlot - item.curLift;
         if (Math.abs(deltaY) > 1e-5) {

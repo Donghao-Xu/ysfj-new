@@ -64,6 +64,17 @@ export interface V92ZoneNameBounds {
   priority: number;
 }
 
+export interface V92SeatSpot {
+  id: string;
+  kind: "kneel" | "sit";
+  hallId: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number;
+}
+
 /**
  * Exact discrete step-top height for a stair flight running from (t=0 -> yFrom)
  * to (t=1 -> yTo) with `riserCount` equal risers. Matches rendered tread boxes

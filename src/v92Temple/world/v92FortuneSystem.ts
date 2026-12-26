@@ -193,10 +193,7 @@ export function createV92FortuneSystem(mats: V92MaterialLibrary): V92FortuneSyst
   wallPlaque.position.set(0, screenH - 0.48, screenZ + 0.08);
   group.add(wallPlaque);
 
-  // Warm sanctuary lantern accent above the fortune stand
-  const lanternLight = new THREE.PointLight(0xffca7a, 1.4, 9.5, 1.4);
-  lanternLight.position.set(0, 2.55, 0.55);
-  group.add(lanternLight);
+  // Warm glow carried by emissive lantern mesh + dynamic visitor proximity light
 
   // Expanded carved dark-timber fortune table stand (2.40m W × 0.88m H × 0.92m D)
   const tableW = 2.4;

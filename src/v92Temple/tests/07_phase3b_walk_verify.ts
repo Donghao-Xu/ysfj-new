@@ -238,11 +238,14 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     }
   };
 
-  checkWalkLine("South Gate -> #39 -> #01", 0, 240, 0, 156);
+  checkWalkLine("Outer Road -> #39 Stone Pailou -> Plaza -> Main Gate -> #01", 0, 272, 0, 156);
   checkWalkLine("#01 north -> #38 forecourt -> wide west bypass -> #02 south", 0, 158, 0, 144, 0.25, 0.45);
   checkWalkLine("#38 forecourt west bypass -> #02 south", -13.5, 144, -13.5, 128, 0.25, 0.45);
   checkWalkLine("#38 forecourt east bypass -> #02 south", 13.5, 144, 13.5, 128, 0.25, 0.45);
-  checkWalkLine("#38 north -> #02 south", 0, 132.0, 0, 110, 0.25, 0.45);
+  checkWalkLine("#38 north -> #02 大香炉南侧", 0, 132.0, 0, 115.0, 0.25, 0.45);
+  checkWalkLine("#02 大香炉西侧绕行 -> #02 台阶前", -3.8, 120.0, -3.8, 108.0, 0.25, 0.45);
+  checkWalkLine("#02 大香炉东侧绕行 -> #02 台阶前", 3.8, 120.0, 3.8, 108.0, 0.25, 0.45);
+  assert.equal(walk.isPositionBlocked(0, 113.0, 0, 0.35).blocked, true, "#02 outdoor bronze incense burner must block walking through center");
   checkWalkLine("#02 天王殿7级阶穿堂 -> 供桌前", 0, 110, 0, 100.2, 0.25, 0.45);
   checkWalkLine("#03 扩建大殿南广场 -> 内凹丹墀阶 -> 殿内中轴主通道", 0, 12, 0, -23.0, 0.25, 0.45);
   checkWalkLine("#03 殿内北后绕佛走廊 (西->东)", -18, -34.9, 18, -34.9, 0.4, 0.2);
@@ -553,6 +556,11 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   for (const { id, fp } of footprints) {
     const cx = (fp.stMinX + fp.stMaxX) * 0.5;
     const cz = (fp.stMinZ + fp.stMaxZ) * 0.5;
+    if (id === "#39") {
+      // Grand stone pailou intentionally stands OUTSIDE the south temple perimeter wall (z=252 > z=220)
+      assert.equal(isPointInPolygonXZ(cx, cz, bundle.boundaryVertices), false, `#39 stone pailou must stand outside south wall!`);
+      continue;
+    }
     assert.equal(isPointInPolygonXZ(cx, cz, bundle.boundaryVertices), true, `Entity ${id} outside V9.3 boundary!`);
   }
   for (let i = 0; i < footprints.length; i++) {
@@ -575,9 +583,11 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   // 12. Layered perimeter walls & ZERO pass-through across orthogonal + diagonal edges
   const perimWallCols = terrain.colliders.filter((c) => c.id.startsWith("COL_PERIM_WALL_"));
   assert.ok(perimWallCols.length >= 120, `Expected >=120 continuous perimeter wall colliders, got ${perimWallCols.length}`);
-  assert.equal(walk.isPositionBlocked(0, 262, 0, 0.3).blocked, true, "South perimeter wall must block player");
-  assert.equal(walk.isPositionBlocked(204, 220, 0, 0.3).blocked, true, "Diagonal SE perimeter wall midpoint must block player");
-  assert.equal(walk.isPositionBlocked(-204, 220, 0, 0.3).blocked, true, "Diagonal SW perimeter wall midpoint must block player");
+  assert.equal(walk.isPositionBlocked(0, 220, 0, 0.3).blocked, false, "Main south temple gate (0,220) must be open");
+  assert.equal(walk.isPositionBlocked(-35, 220, 0, 0.3).blocked, true, "South perimeter wall west wing must block player");
+  assert.equal(walk.isPositionBlocked(35, 220, 0, 0.3).blocked, true, "South perimeter wall east wing must block player");
+  assert.equal(walk.isPositionBlocked(204, 199, 0, 0.3).blocked, true, "Diagonal SE perimeter wall midpoint must block player");
+  assert.equal(walk.isPositionBlocked(-204, 199, 0, 0.3).blocked, true, "Diagonal SW perimeter wall midpoint must block player");
 
   // 13. #03 four-panel carved lattice door: outer 2 panels stay CLOSED, middle 2 panels swing inward 90°
   assert.equal(door03.isOpen, true, "DOOR_#03_SC must be open by default");
@@ -1162,7 +1172,8 @@ test("V9.2 Phase 3B movement responsiveness: natural speeds, zero-drift stop, Ar
   assert.ok(pageSrc.includes('if (k.startsWith("arrow")) e.preventDefault();'), "Arrow keys must preventDefault");
   assert.ok(pageSrc.includes('document.addEventListener("visibilitychange", onVisibilityChange);'), "Must clear keys on visibilitychange");
   assert.ok(pageSrc.includes("Math.min(0.1, Math.max(0.001"), "dt clamp must be raised to 0.1s");
-  assert.ok(pageSrc.includes("Math.min(window.devicePixelRatio || 1, 1.5)"), "DPR cap must be 1.5");
+  const dprMatch = pageSrc.match(/Math\.min\(window\.devicePixelRatio \|\| 1,\s*([0-9.]+)\)/);
+  assert.ok(dprMatch && Number(dprMatch[1]) <= 1.5, "DPR cap must be <= 1.5");
   assert.ok(pageSrc.includes("buildings.occluderBoxes.map"), "Label occlusion must use pre-batch Box3 bounds");
 });
 

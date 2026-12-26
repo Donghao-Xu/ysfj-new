@@ -161,6 +161,8 @@ export function createV92WalkSystem(
     if (v.z > polyMaxZ) polyMaxZ = v.z;
   }
   const isInsideBoundary = (x: number, z: number): boolean => {
+    // Allow walking along the outer south approach road, #39 stone pailou (z=252) & wide entrance plaza (z=220..252)
+    if (Math.abs(x) <= 28 && z >= 218 && z <= 294) return true;
     if (x < polyMinX || x > polyMaxX || z < polyMinZ || z > polyMaxZ) return false;
     return isPointInPolygonXZ(x, z, bundle.boundaryVertices);
   };
@@ -173,13 +175,19 @@ export function createV92WalkSystem(
       let bestSurface: V92WalkableSurface | null = null;
 
       if (refY !== undefined) {
-        // Match the 0.55m step-climb guard (+0.05m slope margin) so high aprons/stylobates never hijack lower stair treads!
-        const maxReachY = refY + 0.60;
+        // Allow stairs slightly higher reach (refY + 1.25) so fast/diagonal approaches never drop beneath steep stairs,
+        // while keeping multi-story upper floors (4m+) cleanly isolated!
         for (let i = 0; i < bucket.length; i++) {
           const w = bucket[i];
           const b = w.bounds;
           if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
           const y = w.sampleY(x, z);
+          const maxReachY =
+            w.kind === "stair"
+              ? refY + 1.25
+              : w.kind === "interior" || w.kind === "apron"
+                ? refY + 0.85
+                : refY + 0.65;
           if (y === null || y > maxReachY) continue;
           if (bestY === null || y > bestY + 0.02 || (Math.abs(y - bestY) <= 0.02 && w.priority > bestPriority)) {
             bestY = y;

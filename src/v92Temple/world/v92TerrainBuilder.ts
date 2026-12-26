@@ -307,8 +307,10 @@ export function buildV92Terrain(
           if (vy < -0.15) continue; // Keep pond bed untouched
           let minDepress = vy;
           for (const surf of roadWalkables) {
-            if (surf.kind !== "road" && surf.kind !== "apron") continue;
-            if (surf.id.startsWith("WALK_VR21") || surf.id.startsWith("WALK_CAP_")) continue;
+            const isVr13 = surf.id.startsWith("WALK_VR13_") || surf.id.startsWith("WALK_CAP_VR13_");
+            const isCap = surf.id.startsWith("WALK_CAP_") && !surf.id.startsWith("WALK_CAP_VR21");
+            if (surf.kind !== "road" && surf.kind !== "apron" && !isVr13 && !isCap) continue;
+            if (surf.id.startsWith("WALK_VR21")) continue;
             const b = surf.bounds;
             if (vx < b.minX - margin || vx > b.maxX + margin || vz < b.minZ - margin || vz > b.maxZ + margin) continue;
             const padX = Math.min(0.45, (b.maxX - b.minX) * 0.45);
@@ -317,8 +319,8 @@ export function buildV92Terrain(
             const cz = Math.max(b.minZ + padZ, Math.min(b.maxZ - padZ, vz));
             const sy = surf.sampleY(cx, cz);
             if (sy === null) continue;
-            if (vy >= sy - 0.45 && vy <= sy + 1.35) {
-              const target = sy - 0.22;
+            if (vy >= sy - 0.45 && vy <= sy + 2.2) {
+              const target = sy - 0.34;
               if (target < minDepress) minDepress = target;
             }
           }
@@ -401,93 +403,106 @@ export function buildV92Terrain(
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
     quat.setFromAxisAngle(upVec, yaw);
 
-    // Visual layered segments (~6m max so walls hug mountain slopes without floating bottoms!)
-    const segSteps = Math.max(1, Math.ceil(len / 6.0));
-    for (let s = 0; s < segSteps; s++) {
-      const t0 = s / segSteps;
-      const t1 = (s + 1) / segSteps;
-      const x0 = a.x + (b.x - a.x) * t0;
-      const z0 = a.z + (b.z - a.z) * t0;
-      const x1 = a.x + (b.x - a.x) * t1;
-      const z1 = a.z + (b.z - a.z) * t1;
-      const mx = (x0 + x1) * 0.5;
-      const mz = (z0 + z1) * 0.5;
-      const slen = len / segSteps + 0.24;
+    // Open grand south entrance gate portal (x in [-7.5, 7.5]) along the south wall edge (z=220)
+    const isSouthMainWall = Math.abs(a.z - 220) < 0.5 && Math.abs(b.z - 220) < 0.5 && a.x * b.x < 0;
+    const subEdges: Array<[number, number, number, number]> = isSouthMainWall
+      ? [
+          [a.x, a.z, a.x > 0 ? 7.5 : -7.5, 220],
+          [b.x > 0 ? 7.5 : -7.5, 220, b.x, b.z],
+        ]
+      : [[a.x, a.z, b.x, b.z]];
 
-      const y0 = heightFn(x0, z0);
-      const y1 = heightFn(x1, z1);
-      const ym = heightFn(mx, mz);
-      const minY = Math.min(y0, y1, ym);
-      const maxY = Math.max(y0, y1, ym);
+    for (const [ex0, ez0, ex1, ez1] of subEdges) {
+      const subLen = Math.hypot(ex1 - ex0, ez1 - ez0);
+      const segSteps = Math.max(1, Math.ceil(subLen / 6.0));
+      for (let s = 0; s < segSteps; s++) {
+        const t0 = s / segSteps;
+        const t1 = (s + 1) / segSteps;
+        const x0 = ex0 + (ex1 - ex0) * t0;
+        const z0 = ez0 + (ez1 - ez0) * t0;
+        const x1 = ex0 + (ex1 - ex0) * t1;
+        const z1 = ez0 + (ez1 - ez0) * t1;
+        const mx = (x0 + x1) * 0.5;
+        const mz = (z0 + z1) * 0.5;
+        const slen = subLen / segSteps + 0.24;
 
-      // Deep granite foundation plinth extending 2.2m below lowest terrain point
-      const plinthTop = maxY + 0.48;
-      const plinthBot = minY - 2.2;
-      const plinthH = Math.max(0.8, plinthTop - plinthBot);
-      pos.set(mx, plinthBot + plinthH * 0.5, mz);
-      scale.set(wallT + 0.22, plinthH, slen);
-      mat4.compose(pos, quat, scale);
-      baseMats.push(mat4.clone());
+        const y0 = heightFn(x0, z0);
+        const y1 = heightFn(x1, z1);
+        const ym = heightFn(mx, mz);
+        const minY = Math.min(y0, y1, ym);
+        const maxY = Math.max(y0, y1, ym);
 
-      // Warm textured ochre-ash masonry wall body
-      const bodyTop = plinthTop + wallBodyH;
-      pos.set(mx, plinthTop + wallBodyH * 0.5 - 0.04, mz);
-      scale.set(wallT, wallBodyH + 0.08, slen);
-      mat4.compose(pos, quat, scale);
-      bodyMats.push(mat4.clone());
-
-      // Overhanging dark slate tile coping eave + raised central ridge strip
-      pos.set(mx, bodyTop + 0.11, mz);
-      scale.set(wallT + 0.48, 0.24, slen + 0.06);
-      mat4.compose(pos, quat, scale);
-      capMats.push(mat4.clone());
-
-      pos.set(mx, bodyTop + 0.3, mz);
-      scale.set(0.28, 0.18, slen + 0.06);
-      mat4.compose(pos, quat, scale);
-      ridgeMats.push(mat4.clone());
-
-      // Corner & ~12m interval brick/stone pilasters for traditional temple enclosure rhythm
-      if (s === 0 || s % 2 === 0) {
-        const py = heightFn(x0, z0);
-        const pTop = Math.max(py, bodyTop) + 0.42;
-        const pBot = minY - 2.2;
-        const pH = Math.max(1.2, pTop - pBot);
-        pos.set(x0, pBot + pH * 0.5, z0);
-        scale.set(wallT + 0.34, pH, wallT + 0.34);
+        // Deep granite foundation plinth extending 2.2m below lowest terrain point
+        const plinthTop = maxY + 0.48;
+        const plinthBot = minY - 2.2;
+        const plinthH = Math.max(0.8, plinthTop - plinthBot);
+        pos.set(mx, plinthBot + plinthH * 0.5, mz);
+        scale.set(wallT + 0.22, plinthH, slen);
         mat4.compose(pos, quat, scale);
-        pillarMats.push(mat4.clone());
+        baseMats.push(mat4.clone());
 
-        pos.set(x0, pTop + 0.1, z0);
-        scale.set(wallT + 0.56, 0.24, wallT + 0.56);
+        // Aged weathered ochre-ash masonry wall body
+        const bodyTop = plinthTop + wallBodyH;
+        pos.set(mx, plinthTop + wallBodyH * 0.5 - 0.04, mz);
+        scale.set(wallT, wallBodyH + 0.08, slen);
         mat4.compose(pos, quat, scale);
-        pillarCapMats.push(mat4.clone());
+        bodyMats.push(mat4.clone());
+
+        // Overhanging dark slate tile coping eave + raised central ridge strip
+        pos.set(mx, bodyTop + 0.11, mz);
+        scale.set(wallT + 0.48, 0.24, slen + 0.06);
+        mat4.compose(pos, quat, scale);
+        capMats.push(mat4.clone());
+
+        pos.set(mx, bodyTop + 0.3, mz);
+        scale.set(0.28, 0.18, slen + 0.06);
+        mat4.compose(pos, quat, scale);
+        ridgeMats.push(mat4.clone());
+
+        // Corner & ~12m interval brick/stone pilasters for traditional temple enclosure rhythm
+        if (s === 0 || s % 2 === 0 || s === segSteps - 1) {
+          const px = s === segSteps - 1 ? x1 : x0;
+          const pz = s === segSteps - 1 ? z1 : z0;
+          const py = heightFn(px, pz);
+          const pTop = Math.max(py, bodyTop) + 0.42;
+          const pBot = minY - 2.2;
+          const pH = Math.max(1.2, pTop - pBot);
+          pos.set(px, pBot + pH * 0.5, pz);
+          scale.set(wallT + 0.34, pH, wallT + 0.34);
+          mat4.compose(pos, quat, scale);
+          pillarMats.push(mat4.clone());
+
+          pos.set(px, pTop + 0.1, pz);
+          scale.set(wallT + 0.56, 0.24, wallT + 0.56);
+          mat4.compose(pos, quat, scale);
+          pillarCapMats.push(mat4.clone());
+        }
       }
-    }
 
-    // Continuous overlapping axis-aligned wall colliders hugging even diagonal edges tightly
-    const isDiagonal = Math.abs(b.x - a.x) > 0.5 && Math.abs(b.z - a.z) > 0.5;
-    const colSteps = Math.max(1, Math.ceil(len / (isDiagonal ? 1.4 : 8.0)));
-    const colPadXZ = isDiagonal ? 0.85 : 0.48;
-    for (let c = 0; c < colSteps; c++) {
-      const t0 = c / colSteps;
-      const t1 = (c + 1) / colSteps;
-      const cx0 = a.x + (b.x - a.x) * t0;
-      const cz0 = a.z + (b.z - a.z) * t0;
-      const cx1 = a.x + (b.x - a.x) * t1;
-      const cz1 = a.z + (b.z - a.z) * t1;
-      const minY = Math.min(heightFn(cx0, cz0), heightFn(cx1, cz1)) - 2.5;
-      const maxY = Math.max(heightFn(cx0, cz0), heightFn(cx1, cz1)) + wallBodyH + 3.2;
-      colliders.push({
-        id: `COL_PERIM_WALL_${i}_${c}`,
-        minX: Math.min(cx0, cx1) - colPadXZ,
-        maxX: Math.max(cx0, cx1) + colPadXZ,
-        minZ: Math.min(cz0, cz1) - colPadXZ,
-        maxZ: Math.max(cz0, cz1) + colPadXZ,
-        minY,
-        maxY,
-        kind: "wall",
-      });
+      // Continuous overlapping axis-aligned wall colliders hugging even diagonal edges tightly
+      const isDiagonal = Math.abs(ex1 - ex0) > 0.5 && Math.abs(ez1 - ez0) > 0.5;
+      const colSteps = Math.max(1, Math.ceil(subLen / (isDiagonal ? 1.4 : 8.0)));
+      const colPadXZ = isDiagonal ? 0.85 : 0.48;
+      for (let c = 0; c < colSteps; c++) {
+        const t0 = c / colSteps;
+        const t1 = (c + 1) / colSteps;
+        const cx0 = ex0 + (ex1 - ex0) * t0;
+        const cz0 = ez0 + (ez1 - ez0) * t0;
+        const cx1 = ex0 + (ex1 - ex0) * t1;
+        const cz1 = ez0 + (ez1 - ez0) * t1;
+        const minY = Math.min(heightFn(cx0, cz0), heightFn(cx1, cz1)) - 2.5;
+        const maxY = Math.max(heightFn(cx0, cz0), heightFn(cx1, cz1)) + wallBodyH + 3.2;
+        colliders.push({
+          id: `COL_PERIM_WALL_${i}_${c}_${Math.round(ex0)}`,
+          minX: Math.min(cx0, cx1) - colPadXZ,
+          maxX: Math.max(cx0, cx1) + colPadXZ,
+          minZ: Math.min(cz0, cz1) - colPadXZ,
+          maxZ: Math.max(cz0, cz1) + colPadXZ,
+          minY,
+          maxY,
+          kind: "wall",
+        });
+      }
     }
   }
 
@@ -515,7 +530,225 @@ export function buildV92Terrain(
   addWallLayer("V92_Wall_TileRidge", ridgeMats, mats.greyRoofTile);
   addWallLayer("V92_Wall_Pilasters", pillarMats, mats.boundaryWall);
   addWallLayer("V92_Wall_PilasterCaps", pillarCapMats, mats.greyRoofTile);
+
+  // Grand traditional Monastery Main Gate (`寺院大门`) set into the south perimeter wall opening at (0, 220)
+  // Step 4 of canonical entrance sequence: 1) outer road -> 2) stone pailou -> 3) entrance plaza -> 4) wall & main gate -> 5) #01 山门殿!
+  const mainGateG = new THREE.Group();
+  mainGateG.name = "GATE_SOUTH_MAIN";
+  mainGateG.position.set(0, heightFn(0, 220), 220);
+  const addMgBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    geometries.push(g);
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    mainGateG.add(m);
+  };
+  // Heavy weathered masonry piers framing the wide 10.6m main carriageway opening & flanking crimson gate pillars
+  for (const sgn of [-1, 1] as const) {
+    addMgBox(2.2, 5.2, 2.2, sgn * 6.5, 2.6, 0, mats.boundaryWall);
+    addMgBox(2.5, 0.72, 2.5, sgn * 6.5, 0.36, 0, mats.mountainGranite);
+    addMgBox(0.56, 5.0, 0.56, sgn * 5.2, 2.5, 0, mats.cinnabarWood);
+    // Open crimson wooden double-gate leaves folded welcomingly inward beside the piers
+    addMgBox(0.18, 4.3, 2.15, sgn * 4.95, 2.15, -1.25, mats.cinnabarWood);
+    colliders.push({
+      id: `COL_MAIN_GATE_PIER_${sgn}`,
+      minX: sgn * 6.5 - 1.25,
+      maxX: sgn * 6.5 + 1.25,
+      minZ: 220 - 1.2,
+      maxZ: 220 + 1.2,
+      minY: -1.0,
+      maxY: 6.5,
+      kind: "wall",
+    });
+  }
+  // Timber crossbeam lintel + overhanging double-slope grey slate tiled roof (`黛瓦寺院大门`)
+  addMgBox(15.8, 0.72, 2.2, 0, 5.15, 0, mats.darkTimber);
+  addMgBox(16.6, 0.32, 2.65, 0, 5.65, 0, mats.cinnabarWood);
+  const mgRoofSlope = new THREE.BoxGeometry(18.2, 0.28, 3.05);
+  geometries.push(mgRoofSlope);
+  const mgS = new THREE.Mesh(mgRoofSlope, mats.greyRoofTile);
+  mgS.position.set(0, 6.26, 1.32);
+  mgS.rotation.x = 0.34;
+  mgS.castShadow = true;
+  mainGateG.add(mgS);
+  const mgN = new THREE.Mesh(mgRoofSlope, mats.greyRoofTile);
+  mgN.position.set(0, 6.26, -1.32);
+  mgN.rotation.x = -0.34;
+  mgN.castShadow = true;
+  mainGateG.add(mgN);
+  addMgBox(18.6, 0.44, 0.56, 0, 6.92, 0, mats.greyRoofTile);
+  // Subtle stone guardian drum plinths flanking the south entrance face
+  for (const sgn of [-1, 1] as const) {
+    addMgBox(0.85, 0.9, 1.05, sgn * 5.8, 0.45, 1.6, mats.whiteMarble);
+  }
+  wallGroup.add(mainGateG);
   group.add(wallGroup);
+
+  // Dedicated Secluded East Retreat Forest Enclosure Wall (`静修院林围墙`) with ONLY ONE small gate (`静修院门`)
+  // Encloses #28M + #28S01–#28S10 inside x in [175, 306], z in [-24, 114]; single 4.0m gate at (175, 44) on SPUR_#28M!
+  const retWallGroup = new THREE.Group();
+  retWallGroup.name = "V92_Retreat_Enclosure_Wall";
+  const retMinX = 175.0;
+  const retMaxX = 306.0;
+  const retMinZ = -24.0;
+  const retMaxZ = 114.0;
+  const retGateZ = 44.0;
+  const retGateHalfW = 2.05; // 4.1m clear doorway matching SPUR_#28M
+  const retWallH = 2.65;
+  const retWallT = 0.56;
+  const retSegments: Array<[number, number, number, number]> = [
+    [retMinX, retMinZ, retMaxX, retMinZ], // North wall separating lotus pond courtyard
+    [retMaxX, retMinZ, retMaxX, retMaxZ], // East rear woodland wall
+    [retMaxX, retMaxZ, retMinX, retMaxZ], // South enclosure wall
+    [retMinX, retMaxZ, retMinX, retGateZ + retGateHalfW], // West wall south wing
+    [retMinX, retGateZ - retGateHalfW, retMinX, retMinZ], // West wall north wing
+  ];
+  const rBaseMats: THREE.Matrix4[] = [];
+  const rBodyMats: THREE.Matrix4[] = [];
+  const rCapMats: THREE.Matrix4[] = [];
+  const rRidgeMats: THREE.Matrix4[] = [];
+  const rPillarMats: THREE.Matrix4[] = [];
+  const rPillarCapMats: THREE.Matrix4[] = [];
+  retSegments.forEach(([ax, az, bx, bz], segIdx) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const yaw = Math.atan2(bx - ax, bz - az);
+    quat.setFromAxisAngle(upVec, yaw);
+    const steps = Math.max(1, Math.ceil(len / 8.0));
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const x0 = ax + (bx - ax) * t0;
+      const z0 = az + (bz - az) * t0;
+      const x1 = ax + (bx - ax) * t1;
+      const z1 = az + (bz - az) * t1;
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      const slen = len / steps + 0.16;
+      const minY = Math.min(heightFn(x0, z0), heightFn(x1, z1), heightFn(mx, mz));
+      const maxY = Math.max(heightFn(x0, z0), heightFn(x1, z1), heightFn(mx, mz));
+      const plinthTop = maxY + 0.45;
+      const plinthBot = minY - 1.6;
+      const plinthH = Math.max(0.75, plinthTop - plinthBot);
+      pos.set(mx, plinthBot + plinthH * 0.5, mz);
+      scale.set(retWallT + 0.2, plinthH, slen);
+      mat4.compose(pos, quat, scale);
+      rBaseMats.push(mat4.clone());
+
+      const bodyTop = plinthTop + retWallH;
+      pos.set(mx, plinthTop + retWallH * 0.5 - 0.04, mz);
+      scale.set(retWallT, retWallH + 0.08, slen);
+      mat4.compose(pos, quat, scale);
+      rBodyMats.push(mat4.clone());
+
+      pos.set(mx, bodyTop + 0.11, mz);
+      scale.set(retWallT + 0.44, 0.22, slen + 0.08);
+      mat4.compose(pos, quat, scale);
+      rCapMats.push(mat4.clone());
+
+      pos.set(mx, bodyTop + 0.28, mz);
+      scale.set(0.24, 0.16, slen + 0.08);
+      mat4.compose(pos, quat, scale);
+      rRidgeMats.push(mat4.clone());
+
+      if (s === 0 || s % 2 === 0 || s === steps - 1) {
+        const px = s === steps - 1 ? x1 : x0;
+        const pz = s === steps - 1 ? z1 : z0;
+        const pTop = bodyTop + 0.36;
+        const pH = Math.max(1.2, pTop - plinthBot);
+        pos.set(px, plinthBot + pH * 0.5, pz);
+        scale.set(retWallT + 0.32, pH, retWallT + 0.32);
+        mat4.compose(pos, quat, scale);
+        rPillarMats.push(mat4.clone());
+
+        pos.set(px, pTop + 0.1, pz);
+        scale.set(retWallT + 0.52, 0.22, retWallT + 0.52);
+        mat4.compose(pos, quat, scale);
+        rPillarCapMats.push(mat4.clone());
+      }
+    }
+    const cMinY = Math.min(heightFn(ax, az), heightFn(bx, bz)) - 2.0;
+    const cMaxY = Math.max(heightFn(ax, az), heightFn(bx, bz)) + retWallH + 3.0;
+    colliders.push({
+      id: `COL_RETREAT_WALL_${segIdx}`,
+      minX: Math.min(ax, bx) - 0.38,
+      maxX: Math.max(ax, bx) + 0.38,
+      minZ: Math.min(az, bz) - 0.38,
+      maxZ: Math.max(az, bz) + 0.38,
+      minY: cMinY,
+      maxY: cMaxY,
+      kind: "wall",
+    });
+  });
+  const addRetWallLayer = (name: string, matrices: THREE.Matrix4[], mat: THREE.Material) => {
+    if (matrices.length === 0) return;
+    const inst = new THREE.InstancedMesh(unitBoxGeo, mat, matrices.length);
+    inst.name = name;
+    inst.receiveShadow = true;
+    inst.castShadow = false;
+    matrices.forEach((m, i) => inst.setMatrixAt(i, m));
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    retWallGroup.add(inst);
+  };
+  addRetWallLayer("V92_RetreatWall_Plinth", rBaseMats, mats.mountainGranite);
+  addRetWallLayer("V92_RetreatWall_Body", rBodyMats, mats.boundaryWall);
+  addRetWallLayer("V92_RetreatWall_Coping", rCapMats, mats.greyRoofTile);
+  addRetWallLayer("V92_RetreatWall_Ridge", rRidgeMats, mats.greyRoofTile);
+  addRetWallLayer("V92_RetreatWall_Pilasters", rPillarMats, mats.boundaryWall);
+  addRetWallLayer("V92_RetreatWall_PilasterCaps", rPillarCapMats, mats.greyRoofTile);
+
+  // Single traditional small garden gatehouse (`静修院门`) at (175.0, 44.0) opening onto SPUR_#28M
+  const gateG = new THREE.Group();
+  gateG.name = "GATE_RETREAT_FOREST";
+  const gateBaseY = heightFn(retMinX, retGateZ);
+  gateG.position.set(retMinX, gateBaseY, retGateZ);
+  const addGateBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    geometries.push(g);
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    gateG.add(mesh);
+  };
+  // Heavy masonry piers flanking the 4.1m entry + timber posts + cross lintel
+  for (const sgn of [-1, 1] as const) {
+    addGateBox(0.95, 3.6, 0.72, 0, 1.8, sgn * (retGateHalfW + 0.36), mats.boundaryWall);
+    addGateBox(1.06, 0.65, 0.84, 0, 0.325, sgn * (retGateHalfW + 0.36), mats.mountainGranite);
+    addGateBox(0.32, 3.5, 0.32, 0, 1.75, sgn * retGateHalfW, mats.cinnabarWood);
+  }
+  addGateBox(0.76, 0.56, retGateHalfW * 2 + 1.5, 0, 3.45, 0, mats.darkTimber);
+  addGateBox(0.84, 0.24, retGateHalfW * 2 + 1.9, 0, 3.82, 0, mats.cinnabarWood);
+  // Modest overhanging pitched grey-slate gatehouse roof (`黛瓦小院门`)
+  const roofLower = new THREE.BoxGeometry(1.75, 0.24, retGateHalfW * 2 + 3.2);
+  geometries.push(roofLower);
+  const rSlopeW = new THREE.Mesh(roofLower, mats.greyRoofTile);
+  rSlopeW.position.set(-0.78, 4.24, 0);
+  rSlopeW.rotation.z = 0.34;
+  rSlopeW.castShadow = true;
+  gateG.add(rSlopeW);
+  const rSlopeE = new THREE.Mesh(roofLower, mats.greyRoofTile);
+  rSlopeE.position.set(0.78, 4.24, 0);
+  rSlopeE.rotation.z = -0.34;
+  rSlopeE.castShadow = true;
+  gateG.add(rSlopeE);
+  addGateBox(0.38, 0.34, retGateHalfW * 2 + 3.35, 0, 4.62, 0, mats.greyRoofTile);
+  // Hanging weathered gold-on-black plaques on both west (entry) and east (exit) faces
+  const retPlaqueMat = mats.getPlaqueMaterial("静修院林");
+  const retPlaqueGeo = new THREE.PlaneGeometry(1.95, 0.58);
+  geometries.push(retPlaqueGeo);
+  const pqW = new THREE.Mesh(retPlaqueGeo, retPlaqueMat);
+  pqW.position.set(-0.46, 3.46, 0);
+  pqW.rotation.y = -Math.PI * 0.5;
+  gateG.add(pqW);
+  const pqE = new THREE.Mesh(retPlaqueGeo, retPlaqueMat);
+  pqE.position.set(0.46, 3.46, 0);
+  pqE.rotation.y = Math.PI * 0.5;
+  gateG.add(pqE);
+  retWallGroup.add(gateG);
+  group.add(retWallGroup);
 
   // Extended distant mountain peak silhouettes rising through the cloud sea (远山若隐若现)
   const skirtGeo = new THREE.RingGeometry(340, 760, 64, 5);
@@ -1035,17 +1268,285 @@ export function buildV92Terrain(
     }
   }
 
-  // Extra privacy bamboo pockets around #28S01–#28S10 retreat cottages
+  // Deep Secluded East Retreat Forest (`静修院林`): lush multi-tier bamboo, pines, cypresses, firs, ginkgos & shrubs
+  // enveloping #28M and every #28S01–#28S10 cottage so each hut sits deep in woods with sightlines fully screened!
   const retreatCottages = bundle.entities.filter((e) => e.id.startsWith("#28S"));
+  const retreatHall = bundle.entities.find((e) => e.id === "#28M");
+  const isRetreatSpotClear = (
+    x: number,
+    z: number,
+    bldgPad: number,
+    roadClearM: number,
+    minTreeSpacingM: number,
+    existing: V74TreeInstanceSpec[],
+  ): boolean => {
+    if (!isClearOfPerimeterWall(x, z, 0.55)) return false;
+    if (!isBelowSummitTreeline(x, z)) return false;
+    for (const fp of footprints) {
+      if (
+        x >= fp.stMinX - bldgPad &&
+        x <= fp.stMaxX + bldgPad &&
+        z >= fp.stMinZ - bldgPad &&
+        z <= fp.stMaxZ + bldgPad
+      ) {
+        return false;
+      }
+    }
+    if (distToActiveRoads(x, z, bundle) < roadClearM) return false;
+    // Keep #28M main front approach apron clear
+    if (x >= 63.0 + ex - 1.5 && x <= 74.0 + ex + 1.5 && z >= 40.0 && z <= 48.0) return false;
+    // Keep SPUR_#28S01 and SPUR_#28S02 door spurs clear
+    if (x >= 189.0 && x <= 195.0 && z >= -9.0 && z <= 4.0) return false;
+    if (x >= 182.0 && x <= 195.0 && z >= 72.5 && z <= 107.0) return false;
+    // Keep SPUR_EAST_COTTAGE_MID corridor clear
+    if (x >= 261.2 && x <= 266.8 && z >= -2.5 && z <= 103.5) return false;
+    // Keep trunks cleanly off the secluded retreat enclosure wall (x=175/306, z=-24/114)
+    if (Math.abs(x - 175.0) < 2.2 && z >= -26 && z <= 116) return false;
+    if (Math.abs(x - 306.0) < 2.2 && z >= -26 && z <= 116) return false;
+    if (Math.abs(z + 24.0) < 2.2 && x >= 173 && x <= 308) return false;
+    if (Math.abs(z - 114.0) < 2.2 && x >= 173 && x <= 308) return false;
+    // Prevent trunk crowding within the dense retreat woodland
+    const spSq = minTreeSpacingM * minTreeSpacingM;
+    for (let i = existing.length - 1; i >= Math.max(0, existing.length - 1200); i--) {
+      const dx = existing[i].x - x;
+      const dz = existing[i].z - z;
+      if (dx * dx + dz * dz < spSq) return false;
+    }
+    return true;
+  };
+  const allRetreatPlaced: V74TreeInstanceSpec[] = [];
+  const plantRetreatFlora = (
+    x: number,
+    z: number,
+    preferTallScreen: boolean,
+    roadClearM: number,
+    bldgPad: number,
+    minSpacing: number,
+    addCollider = false,
+    compact = true,
+  ) => {
+    if (!isRetreatSpotClear(x, z, bldgPad, roadClearM, minSpacing, allRetreatPlaced)) return false;
+    const y = heightFn(x, z);
+    if (y < -0.1) return false;
+    const r = rand();
+    let spec: V74TreeInstanceSpec;
+    if (compact) {
+      // Compact, slender, ultra-dense woodland trees & emerald bamboo (`树不在高、粗，在数量和密度`)
+      if (r < 0.38) {
+        spec = makeSpec(x, y, z, 0.62 + rand() * 0.42, 0.055);
+        bambooClumps.push(spec);
+      } else if (r < 0.62) {
+        spec = makeSpec(x, y, z, 0.56 + rand() * 0.32, 0.028);
+        courtyardCypresses.push(spec);
+      } else if (r < 0.82) {
+        spec = makeSpec(x, y, z, 0.46 + rand() * 0.28, 0.026);
+        mountainPines.push(spec);
+      } else if (r < 0.92) {
+        spec = makeSpec(x, y, z, 0.52 + rand() * 0.28, 0.022);
+        courtyardGinkgos.push(spec);
+      } else {
+        spec = makeSpec(x, y, z, 0.48 + rand() * 0.28, 0.022);
+        alpineFirs.push(spec);
+      }
+    } else if (preferTallScreen) {
+      if (r < 0.34) {
+        spec = makeSpec(x, y, z, 1.05 + rand() * 0.35, 0.05);
+        bambooClumps.push(spec);
+      } else if (r < 0.60) {
+        spec = makeSpec(x, y, z, 0.88 + rand() * 0.32, 0.025);
+        courtyardCypresses.push(spec);
+      } else if (r < 0.84) {
+        spec = makeSpec(x, y, z, 0.78 + rand() * 0.30, 0.025);
+        mountainPines.push(spec);
+      } else if (r < 0.94) {
+        spec = makeSpec(x, y, z, 0.84 + rand() * 0.28, 0.02);
+        courtyardGinkgos.push(spec);
+      } else {
+        spec = makeSpec(x, y, z, 0.80 + rand() * 0.30, 0.02);
+        alpineFirs.push(spec);
+      }
+    } else {
+      if (r < 0.42) {
+        spec = makeSpec(x, y, z, 0.72 + rand() * 0.38, 0.05);
+        bambooClumps.push(spec);
+      } else if (r < 0.68) {
+        spec = makeSpec(x, y, z, 0.58 + rand() * 0.32, 0.025);
+        mountainPines.push(spec);
+      } else if (r < 0.86) {
+        spec = makeSpec(x, y, z, 0.64 + rand() * 0.30, 0.02);
+        courtyardCypresses.push(spec);
+      } else {
+        spec = makeSpec(x, y, z, 0.66 + rand() * 0.28, 0.02);
+        courtyardGinkgos.push(spec);
+      }
+    }
+    allRetreatPlaced.push(spec);
+    if (addCollider) {
+      colliders.push({
+        id: `COL_RETREAT_${Math.round(x * 10)}_${Math.round(z * 10)}`,
+        minX: x - 0.32,
+        maxX: x + 0.32,
+        minZ: z - 0.32,
+        maxZ: z + 0.32,
+        minY: y,
+        maxY: y + 4.8,
+        kind: "tree",
+      });
+    }
+    // Companion understory fern/shrub sealing eye-level gaps beneath slender tree crowns
+    if (rand() > 0.16) {
+      const sa = rand() * Math.PI * 2;
+      const sx = x + Math.cos(sa) * (0.95 + rand() * 1.25);
+      const sz = z + Math.sin(sa) * (0.95 + rand() * 1.25);
+      if (
+        distToActiveRoads(sx, sz, bundle) >= 0.92 &&
+        isRetreatSpotClear(sx, sz, 0.75, 0.92, 0.0, [])
+      ) {
+        understoryShrubs.push(makeSpec(sx, heightFn(sx, sz), sz, 0.72 + rand() * 0.52, 0.045));
+      }
+    }
+    return true;
+  };
+
+  // Layer 1: Dense multi-row privacy curtains directly around EVERY #28S cottage (all sides except south door!)
   for (const cot of retreatCottages) {
-    const [cx, cy, cz] = cot.anchor;
-    for (let k = 0; k < 5; k++) {
-      const ang = (k / 5) * Math.PI * 2 + 0.55;
-      const rx = cx + Math.cos(ang) * (5.4 + rand() * 2.4);
-      const rz = cz + Math.sin(ang) * (5.2 + rand() * 2.2);
-      if (rz > cz + 2.8 && Math.abs(rx - cx) < 2.6) continue;
-      if (isSpotClear(rx, rz, 0.8, 1.8)) {
-        bambooClumps.push(makeSpec(rx, cy, rz, 0.9 + rand() * 0.4, 0.05));
+    const [cx, , cz] = cot.anchor;
+    // Inner dense ring (5.6–7.4m) — compact bamboo & cypress immediately wrapping each hut
+    for (let k = 0; k < 20; k++) {
+      const ang = (k / 20) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+      const rx = cx + Math.cos(ang) * (5.6 + rand() * 1.9);
+      const rz = cz + Math.sin(ang) * (5.2 + rand() * 1.8);
+      if (rz > cz + 2.8 && Math.abs(rx - cx) < 2.5) continue;
+      plantRetreatFlora(rx, rz, true, 1.62, 1.0, 1.78, k % 5 === 0, true);
+    }
+    // Outer lush canopy ring (8.4–13.8m) — dense slender pines, firs, cypresses & bamboo closing sightlines
+    for (let k = 0; k < 26; k++) {
+      const ang = (k / 26) * Math.PI * 2 + 0.14 + (rand() - 0.5) * 0.16;
+      const rx = cx + Math.cos(ang) * (8.4 + rand() * 5.2);
+      const rz = cz + Math.sin(ang) * (8.0 + rand() * 5.0);
+      if (rz > cz + 3.0 && Math.abs(rx - cx) < 2.2) continue;
+      plantRetreatFlora(rx, rz, true, 1.65, 1.25, 1.88, k % 6 === 0, true);
+    }
+  }
+
+  // Layer 2: Explicit sightline-blocking forest belts between EVERY pair of adjacent retreat cottages & #28M!
+  const sightlinePairs: Array<[number, number, number, number]> = retreatCottages.flatMap((a, idx) => {
+    const list: Array<[number, number, number, number]> = [];
+    for (let j = idx + 1; j < retreatCottages.length; j++) {
+      const b = retreatCottages[j];
+      const d = Math.hypot(a.anchor[0] - b.anchor[0], a.anchor[2] - b.anchor[2]);
+      if (d <= 62) list.push([a.anchor[0], a.anchor[2], b.anchor[0], b.anchor[2]]);
+    }
+    if (retreatHall) {
+      const dm = Math.hypot(a.anchor[0] - retreatHall.anchor[0], a.anchor[2] - retreatHall.anchor[2]);
+      if (dm <= 72) list.push([a.anchor[0], a.anchor[2], retreatHall.anchor[0], retreatHall.anchor[2]]);
+    }
+    return list;
+  });
+  for (const [ax, az, bx, bz] of sightlinePairs) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    if (len < 12) continue;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const steps = Math.max(3, Math.floor(len / 5.2));
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      const mx = ax + dx * t;
+      const mz = az + dz * t;
+      for (const lat of [-4.6, -2.3, 0, 2.3, 4.6]) {
+        const px = mx + nx * lat + (rand() - 0.5) * 1.5;
+        const pz = mz + nz * lat + (rand() - 0.5) * 1.5;
+        plantRetreatFlora(px, pz, true, 1.65, 1.35, 1.95, Math.abs(lat) < 0.5 && rand() > 0.72, true);
+      }
+    }
+  }
+
+  // Layer 3: Ultra-dense slender retreat garden infill (`静修院林` walled interior x=177..304, z=-22..112)
+  for (let gx = 177; gx <= 304; gx += 3.4) {
+    for (let gz = -22; gz <= 112; gz += 3.4) {
+      const rx = gx + (rand() - 0.5) * 2.4;
+      const rz = gz + (rand() - 0.5) * 2.4;
+      plantRetreatFlora(rx, rz, false, 1.62, 1.35, 1.85, rand() > 0.88, true);
+    }
+  }
+  // Outer wooded east slope backing behind the retreat wall (`x=309..356`)
+  for (let gx = 309; gx <= 356; gx += 6.2) {
+    for (let gz = -28; gz <= 134; gz += 6.2) {
+      const rx = gx + (rand() - 0.5) * 4.0;
+      const rz = gz + (rand() - 0.5) * 4.0;
+      plantRetreatFlora(rx, rz, true, 1.8, 2.0, 3.4, false, false);
+    }
+  }
+
+  // Layer 4: Dense double-sided woodland & bamboo framing BOTH sides of EVERY winding path (`曲径两旁`)
+  const retreatPathSegments: Array<{ ax: number; az: number; bx: number; bz: number; hw: number }> = [];
+  for (const r of bundle.activeRoads) {
+    const hw = Math.max(1.0, r.widthM * 0.5);
+    for (let i = 0; i < r.waypoints.length - 1; i++) {
+      const ax = r.waypoints[i][0];
+      const az = r.waypoints[i][2];
+      const bx = r.waypoints[i + 1][0];
+      const bz = r.waypoints[i + 1][2];
+      if (
+        Math.max(ax, bx) >= 174 &&
+        Math.min(ax, bx) <= 307 &&
+        Math.max(az, bz) >= -25 &&
+        Math.min(az, bz) <= 115
+      ) {
+        retreatPathSegments.push({ ax, az, bx, bz, hw });
+      }
+    }
+  }
+  // Include SPUR_EAST_COTTAGE_MID north-south footpath
+  retreatPathSegments.push({ ax: 264.0, az: -1.0, bx: 264.0, bz: 102.0, hw: 1.15 });
+
+  for (const seg of retreatPathSegments) {
+    const dx = seg.bx - seg.ax;
+    const dz = seg.bz - seg.az;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.2) continue;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const stepCount = Math.max(1, Math.floor(len / 1.7));
+    for (let s = 0; s <= stepCount; s++) {
+      const t = (s + (rand() - 0.5) * 0.35) / Math.max(1, stepCount);
+      if (t < 0 || t > 1) continue;
+      const cx = seg.ax + dx * t;
+      const cz = seg.az + dz * t;
+      if (cx < 177.2 || cx > 303.8 || cz < -21.8 || cz > 111.8) continue;
+      for (const side of [-1, 1] as const) {
+        // Immediate lush border along winding path edge: bamboo clumps & low ferns/shrubs (safely past sweepClear!)
+        const innerLat = seg.hw + 1.28 + rand() * 0.42;
+        const ix = cx + nx * side * innerLat;
+        const iz = cz + nz * side * innerLat;
+        if (
+          isRetreatSpotClear(ix, iz, 0.95, 1.22, 1.35, allRetreatPlaced)
+        ) {
+          const iy = heightFn(ix, iz);
+          if (iy >= -0.1) {
+            if (rand() < 0.54) {
+              const bSpec = makeSpec(ix, iy, iz, 0.60 + rand() * 0.38, 0.055);
+              bambooClumps.push(bSpec);
+              allRetreatPlaced.push(bSpec);
+            } else {
+              understoryShrubs.push(makeSpec(ix, iy, iz, 0.72 + rand() * 0.50, 0.045));
+            }
+          }
+        }
+        // Dense main pathside band of slender pines, cypresses, ginkgos & firs right beside the path (`hw + 1.72..2.95m`)
+        const midLat = seg.hw + 1.72 + rand() * 1.15;
+        const mx = cx + nx * side * midLat;
+        const mz = cz + nz * side * midLat;
+        plantRetreatFlora(mx, mz, false, 1.62, 1.05, 1.62, s % 5 === 0 && side === 1, true);
+        // Staggered second backing row closing every visual gap along the curved corridor (`hw + 3.0..4.85m`)
+        if (s % 2 === 0 || rand() > 0.35) {
+          const outLat = seg.hw + 3.05 + rand() * 1.75;
+          const ox = cx + nx * side * outLat;
+          const oz = cz + nz * side * outLat;
+          plantRetreatFlora(ox, oz, false, 1.65, 1.2, 1.75, false, true);
+        }
       }
     }
   }
@@ -1217,7 +1718,7 @@ export function buildV92Terrain(
       "v92-court-pine",
       (t, col) => col.setRGB(0.25 + t * 0.08, 0.4 + t * 0.1, 0.23 + t * 0.06),
       "evergreen",
-      true,
+      false,
     );
     mountSpecies(
       courtyardCypresses,
@@ -1227,7 +1728,7 @@ export function buildV92Terrain(
       "v92-court-cypress",
       (t, col) => col.setRGB(0.22 + t * 0.08, 0.38 + t * 0.1, 0.25 + t * 0.06),
       "evergreen",
-      true,
+      false,
     );
     mountSpecies(
       courtyardGinkgos,
@@ -1237,7 +1738,7 @@ export function buildV92Terrain(
       "v92-court-ginkgo",
       (t, col) => col.setRGB(0.56 + t * 0.16, 0.54 + t * 0.12, 0.21 + t * 0.06),
       "deciduous",
-      true,
+      false,
     );
     mountSpecies(
       bambooClumps,
@@ -1272,7 +1773,16 @@ export function buildV92Terrain(
     lastLodY = camY;
     lastLodZ = camZ;
     for (let i = 0; i < treeLodHandles.length; i++) {
-      treeLodHandles[i].update(camX, camY, camZ, true);
+      if (treeLodHandles[i].update(camX, camY, camZ, true)) {
+        // Frozen v74TreePrototypes only sets instanceColor.needsUpdate on frame 1 or season change;
+        // force upload after LOD bucket repacking so newly near trees/shrubs never read stale [0,0,0] black!
+        treeLodHandles[i].group.traverse((obj) => {
+          const im = obj as THREE.InstancedMesh;
+          if (im.isInstancedMesh && im.instanceColor && im.count > 0) {
+            im.instanceColor.needsUpdate = true;
+          }
+        });
+      }
     }
   };
   updateLod(0, 2, 188);
