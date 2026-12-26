@@ -170,19 +170,78 @@ export interface V93ExtraPagodaSpec {
 }
 
 /**
- * 8 additional organically clustered closed monumental pagodas spread wider across the north Pagoda Forest
- * alongside #25 (7-tier main), #26 (5-tier east), #37 (5-tier west) => 11 varied pagodas total!
+ * 58 organically clustered weathered brick & stone dense-eave memorial pagodas spanning west, east,
+ * and the sloped north hillside terrace alongside #25/#26/#37 => 61 pagodas total (Shaolin Pagoda Forest scale!).
+ * Every pagoda keeps generous walking clearance from roads VR15N (-143), VR19/W (-185), VR20M (-196),
+ * loops VR19-LOOPW/E, and central summit climb VR21 (|x| < 30 for z < -196).
  */
-export const V93_EXTRA_PAGODAS: readonly V93ExtraPagodaSpec[] = [
-  { id: "PG_E1", name: "灵岩砖塔", x: 24.0, z: -162.0, width: 4.8, height: 15.2, tiers: 5, style: "square-tang", tone: "ochre" },
-  { id: "PG_W1", name: "静月石塔", x: -24.5, z: -163.5, width: 4.6, height: 13.8, tiers: 5, style: "octagonal", tone: "stone" },
-  { id: "PG_E2", name: "慈云覆钵塔", x: 56.5, z: -175.5, width: 5.2, height: 11.4, tiers: 3, style: "stupa", tone: "warm" },
-  { id: "PG_W2", name: "妙法覆钵塔", x: -56.5, z: -174.0, width: 5.0, height: 10.6, tiers: 3, style: "stupa", tone: "warm" },
-  { id: "PG_NE", name: "普慧七级塔", x: 30.5, z: -183.5, width: 5.6, height: 21.0, tiers: 7, style: "octagonal", tone: "ochre" },
-  { id: "PG_NW", name: "清凉五级塔", x: -30.5, z: -184.0, width: 5.1, height: 16.5, tiers: 5, style: "square-tang", tone: "stone" },
-  { id: "PG_E3", name: "松涛小塔", x: 70.5, z: -160.5, width: 3.8, height: 9.2, tiers: 3, style: "octagonal", tone: "stone" },
-  { id: "PG_W3", name: "竹韵小塔", x: -71.5, z: -161.5, width: 4.0, height: 9.8, tiers: 3, style: "square-tang", tone: "ochre" },
-];
+export const V93_EXTRA_PAGODAS: readonly V93ExtraPagodaSpec[] = (() => {
+  const list: V93ExtraPagodaSpec[] = [
+    // Inner pair flanking #25 inside loops (verified clear of VR19-LOOPW/E)
+    { id: "PG_E1", name: "灵岩砖塔", x: 20.5, z: -165.5, width: 3.4, height: 11.4, tiers: 5, style: "square-tang", tone: "ochre" },
+    { id: "PG_W1", name: "静月石塔", x: -20.5, z: -165.5, width: 3.4, height: 11.2, tiers: 5, style: "octagonal", tone: "stone" },
+    { id: "PG_E2", name: "慈云七级塔", x: 25.5, z: -175.0, width: 3.8, height: 14.2, tiers: 7, style: "octagonal", tone: "warm" },
+    { id: "PG_W2", name: "妙法七级塔", x: -25.5, z: -175.0, width: 3.8, height: 13.8, tiers: 7, style: "octagonal", tone: "stone" },
+    // Mid-east & mid-west clusters framing #26 (52,-174) & #37 (-52,-174)
+    { id: "PG_NE", name: "普慧七级塔", x: 66.0, z: -173.5, width: 4.4, height: 16.5, tiers: 7, style: "octagonal", tone: "stone" },
+    { id: "PG_NW", name: "清凉七级塔", x: -66.0, z: -173.5, width: 4.4, height: 16.2, tiers: 7, style: "octagonal", tone: "ochre" },
+    { id: "PG_E3", name: "松涛小塔", x: 75.5, z: -158.0, width: 2.8, height: 7.8, tiers: 3, style: "octagonal", tone: "stone" },
+    { id: "PG_W3", name: "竹韵小塔", x: -75.5, z: -158.0, width: 2.8, height: 8.0, tiers: 3, style: "square-tang", tone: "ochre" },
+  ];
+
+  // Organic deterministic clusters filling west/east plains (Z: -179..-152) and north hillside (Z: -224..-204)
+  const addCluster = (
+    prefix: string,
+    xs: number[],
+    zs: number[],
+    seedBase: number,
+  ) => {
+    let idx = 0;
+    for (let zi = 0; zi < zs.length; zi++) {
+      for (let xi = 0; xi < xs.length; xi++) {
+        const h = Math.sin((xi + 1) * 12.9898 + (zi + 1) * 78.233 + seedBase) * 43758.5453;
+        const r = h - Math.floor(h);
+        const h2 = Math.sin((xi + 3) * 39.346 + (zi + 2) * 11.135 + seedBase) * 24634.6345;
+        const r2 = h2 - Math.floor(h2);
+        const x = xs[xi] + (r - 0.5) * 2.4;
+        const z = zs[zi] + (r2 - 0.5) * 2.0;
+        // Skip close proximity to #26 (52,-174), #37 (-52,-174), #42 (86,-158), existing named pagodas & loops
+        if (Math.hypot(Math.abs(x) - 52, z + 174) < 8.5) continue;
+        if (Math.hypot(Math.abs(x) - 66, z + 173.5) < 7.5) continue;
+        if (x > 78.2 && x < 93.8 && z > -164.5 && z < -151.5) continue;
+        const tiers = r > 0.78 ? 7 : r > 0.34 ? 5 : 3;
+        const style: V93ExtraPagodaSpec["style"] =
+          tiers === 7 ? "octagonal" : r2 > 0.48 ? "octagonal" : "square-tang";
+        const tone: V93ExtraPagodaSpec["tone"] =
+          r2 < 0.36 ? "stone" : r2 < 0.72 ? "ochre" : "warm";
+        const width = tiers === 7 ? 3.5 + r2 * 0.6 : tiers === 5 ? 2.7 + r * 0.65 : 2.1 + r2 * 0.55;
+        const height = tiers === 7 ? 12.6 + r * 2.6 : tiers === 5 ? 8.8 + r2 * 2.1 : 5.6 + r * 1.6;
+        idx += 1;
+        list.push({
+          id: `${prefix}${idx}`,
+          name: tiers === 7 ? "古刹祖师塔" : tiers === 5 ? "密檐砖石塔" : "高僧墓塔",
+          x: Number(x.toFixed(1)),
+          z: Number(z.toFixed(1)),
+          width: Number(width.toFixed(2)),
+          height: Number(height.toFixed(2)),
+          tiers,
+          style,
+          tone,
+        });
+      }
+    }
+  };
+
+  // West lower pagoda grove (clear of VR15N -143, VR19W -185, VR19-LOOPW -42)
+  addCluster("PG_LW", [-134, -121, -108, -95, -83, -71, -60], [-154, -166, -177], 11.3);
+  // East lower pagoda grove (clear of VR15N -143, VR19 -185, VR19-LOOPE +42)
+  addCluster("PG_LE", [60, 71, 83, 95, 108, 121, 134], [-154, -166, -177], 23.7);
+  // North hillside terrace rising behind VR20M (-196), clear of VR21 (|x| < 32)
+  addCluster("PG_NWH", [-112, -96, -80, -64, -48], [-207, -219], 37.9);
+  addCluster("PG_NEH", [48, 64, 80, 96, 112], [-207, -219], 51.1);
+
+  return list;
+})();
 
 export const V93_MAIN_HALL_03_SPEC = {
   bodyW: 52.0,
@@ -310,7 +369,7 @@ const ENTITY_OVERRIDES: Record<string, EntityOverride> = {
     eaveOverhangM: 1.65,
   },
   "#05": {
-    anchor: [-104.0, 2.4, -119.5],
+    anchor: [-104.0, 2.4, -76.0],
     bodySize: { width: 32.0, depth: 18.0, height: 17.5 },
     stylobate: { width: 36.0, depth: 21.6, height: 0.9 },
     eaveOverhangM: 1.65,
@@ -531,18 +590,18 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   // South imperial axis & forecourt spurs (zero gaps to VR16W/VR17E/#30/#31/#32!)
   "VR01": { widthM: 6.0, waypoints: [[0, 0, 244], [0, 0, 224], [0, 0, 196]] },
   "VR02": { widthM: 8.0, waypoints: [[0, 0, 196], [0, 0, 179]] },
-  "VR02-W": { widthM: 4.0, waypoints: [[0, 0, 196], [-48.0, 0, 196], [-48.0, 0, 205]] },
-  "VR02-E": { widthM: 4.0, waypoints: [[0, 0, 196], [48.0, 0, 196]] },
+  "VR02-W": { widthM: 4.0, waypoints: [[0, 0, 202.0], [-48.0, 0, 202.0], [-48.0, 0, 205.0]] },
+  "VR02-E": { widthM: 4.0, waypoints: [[0, 0, 202.0], [18.0, 0, 202.0]] },
   "VR02-REST": { widthM: 3.4, waypoints: [[18, 0, 202], [76.3, 0, 202]] },
-  "VR04": { widthM: 5.4, waypoints: [[0, 0, 161.0], [0, 0, 134.0]] },
-  // Bypass around #38 screen wall joins VR06-W/E cleanly at Z=134 without duplicating Z=134..137!
-  "VR05-W": { widthM: 3.4, waypoints: [[0, 0, 141.0], [-16.0, 0, 141.0], [-16.0, 0, 134.0]] },
-  "VR05-E": { widthM: 3.4, waypoints: [[0, 0, 141.0], [16.0, 0, 141.0], [16.0, 0, 134.0]] },
+  "VR04": { widthM: 5.4, waypoints: [[0, 0, 161.0], [0, 0, 144.0]] },
+  // Wide 5.0m bypass walkways around #38 carved spirit wall (leaving spacious 9m clear corridors on both sides!)
+  "VR05-W": { widthM: 5.0, waypoints: [[0, 0, 144.0], [-18.0, 0, 144.0], [-18.0, 0, 134.0]] },
+  "VR05-E": { widthM: 5.0, waypoints: [[0, 0, 144.0], [18.0, 0, 144.0], [18.0, 0, 134.0]] },
 
-  // Bell/Drum plaza cross routes (aligned to #10/#11 @ ±94, 134!)
-  "VR06-W": { widthM: 4.4, waypoints: [[0, 0, 134], [-54, 0, 134], [-85.5, 0, 134]] },
-  "VR06-E": { widthM: 4.4, waypoints: [[0, 0, 134], [54, 0, 134], [85.5, 0, 134]] },
-  "VR07": { widthM: 5.0, waypoints: [[0, 0, 134.7], [0, 0, 106.0]] },
+  // Bell/Drum plaza cross routes (aligned to #10/#11 @ ±94, 134, meeting front stairs cleanly at ±83.1!)
+  "VR06-W": { widthM: 4.4, waypoints: [[-18.0, 0, 134], [-54, 0, 134], [-78.0, 0, 134]] },
+  "VR06-E": { widthM: 4.4, waypoints: [[18.0, 0, 134], [54, 0, 134], [78.0, 0, 134]] },
+  "VR07": { widthM: 5.0, waypoints: [[0, 0, 132.5], [0, 0, 106.0]] },
   "VR08": { widthM: 6.4, waypoints: [[0, 0, 84.0], [0, 0, 32.0], [0, 0, -2.0]] },
 
   // Middle courtyard east-west avenue (centered dead-between Z=30 & Z=78!)
@@ -555,20 +614,20 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   "VR12-W": { widthM: 4.4, waypoints: [[-sx, 0, -16.0], [-sx, 0, -43.5], [0, 0, -43.5]] },
   "VR12-E": { widthM: 4.4, waypoints: [[sx, 0, -16.0], [sx, 0, -43.5], [0, 0, -43.5]] },
 
-  // Straight north-south side courtyard avenues (VR10 owns X=±64, Z=-0.5..-16.0 — zero overlap!)
-  "VR11-W1": { widthM: 4.2, waypoints: [[-85.5, 0, 134], [-ax, 0, 108], [-ax, 0, 78], [-ax, 0, 54.0]] },
+  // Straight north-south side courtyard avenues (clean T-junctions at ±78, 134 clear of #10/#11 towers!)
+  "VR11-W1": { widthM: 4.2, waypoints: [[-78.0, 0, 134], [-78.0, 0, 108], [-ax, 0, 108], [-ax, 0, 78], [-ax, 0, 54.0]] },
   "VR11-W2": { widthM: 4.2, waypoints: [[-ax, 0, 54.0], [-ax, 0, 30], [-ax, 0, 7], [-sx, 0, 7], [-sx, 0, -0.5]] },
-  "VR11-E1": { widthM: 4.2, waypoints: [[85.5, 0, 134], [ax, 0, 108], [ax, 0, 78], [ax, 0, 54.0]] },
+  "VR11-E1": { widthM: 4.2, waypoints: [[78.0, 0, 134], [78.0, 0, 108], [ax, 0, 108], [ax, 0, 78], [ax, 0, 54.0]] },
   "VR11-E2": { widthM: 4.2, waypoints: [[ax, 0, 54.0], [ax, 0, 30], [ax, 0, 7], [sx, 0, 7], [sx, 0, -0.5]] },
   "VR11-RESTW": { widthM: 3.6, waypoints: [[V93_VR16W_X, 0, 78.0], [-196.0, 0, 78.0], [-217.4, 0, 78.0]] },
 
   // Upper terrace links (clear of widened #18 @ -70.8 & #19 @ -110.9, flush with #24 @ -138.8!)
   "VR13": { widthM: 5.8, waypoints: [[0, 0, -43.5], [0, 0, -45.5], [0, 2.4, -55.5]] },
-  "VR14-W": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [-38, 2.4, -55.5], [-38, 2.4, -89.0], [-38, 2.4, -138.8], [0, 2.4, -138.8]] },
+  "VR14-W": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [-38, 2.4, -55.5], [-38, 2.4, -76.0], [-38, 2.4, -138.8], [0, 2.4, -138.8]] },
   "VR14-E": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [38, 2.4, -55.5], [38, 2.4, -89.0], [38, 2.4, -138.8], [0, 2.4, -138.8]] },
   "VR15N": { widthM: 5.5, waypoints: [[V93_VR16W_X, 2.71, V93_GATE24_Z], [-24, 2.71, V93_GATE24_Z], [24, 2.71, V93_GATE24_Z], [V93_VR17E_X, 2.71, V93_GATE24_Z]] },
 
-  // Expanded East & West Fire Lanes (`VR16W` @ -168, `VR17E` @ +168)
+  // Expanded East & West Fire Lanes (`VR16W` @ -168, `VR17E` @ +168) — clean 90° corners into VR15N!
   "VR16W": {
     widthM: 5.5,
     waypoints: [
@@ -577,7 +636,7 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
       [V93_VR16W_X, 0, -27],
       [V93_VR16W_X, 1.4, -54],
       [V93_VR16W_X, 2.4, -138],
-      [-24, 2.71, V93_GATE24_Z],
+      [V93_VR16W_X, 2.71, V93_GATE24_Z],
     ],
   },
   "VR17E": {
@@ -590,7 +649,7 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
       [V93_VR17E_X, 0, -32],
       [V93_VR17E_X, 2.4, -76],
       [V93_VR17E_X, 2.4, -138],
-      [24, 2.71, V93_GATE24_Z],
+      [V93_VR17E_X, 2.71, V93_GATE24_Z],
     ],
   },
 
@@ -644,19 +703,19 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   "VR19-GATE": { widthM: 3.8, waypoints: [[0, 2.4, -138.8], [0, 3.082, -146.25], [0, 3.392, -154.0]] },
   "VR19-LOOPE": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [34, 4.0, -156.0], [42, 4.5, -172.0], [30, 5.1, -184.0], [0, 5.314, -185.0]] },
   "VR19-LOOPW": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [-34, 4.0, -156.0], [-42, 4.5, -172.0], [-30, 5.1, -184.0], [0, 5.314, -185.0]] },
-  "VR19": { waypoints: [[0, 5.314, -185.0], [66, 5.35, -185.0], [92, 5.45, -190.5], [V93_VR17E_X, 5.2, -190.5]] },
-  "VR19W": { waypoints: [[0, 5.314, -185.0], [-66, 5.35, -185.0], [-92, 5.45, -190.5], [V93_VR16W_X, 5.2, -191.0]] },
+  "VR19": { waypoints: [[0, 5.314, -185.0], [106, 5.42, -185.0], [V93_VR17E_X, 5.2, -185.0]] },
+  "VR19W": { waypoints: [[0, 5.314, -185.0], [-106, 5.42, -185.0], [V93_VR16W_X, 5.2, -185.0]] },
   "VR20R1-S1": { waypoints: [[V93_VR17E_X, 2.4, -138.0], [V93_VR17E_X, 3.0, -148.0]] },
   "VR20R1-S2": { waypoints: [[V93_VR17E_X, 3.0, -148.0], [V93_VR17E_X, 3.55, -158.0]] },
   "VR20R1-S3": { waypoints: [[V93_VR17E_X, 3.55, -158.0], [V93_VR17E_X, 4.1, -168.0]] },
   "VR20R1-S4": { waypoints: [[V93_VR17E_X, 4.1, -168.0], [V93_VR17E_X, 4.65, -178.0]] },
-  "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.65, -178.0], [V93_VR17E_X, 5.2, -190.5]] },
-  "VR20M": { waypoints: [[V93_VR17E_X, 5.2, -190.5], [V93_VR17E_X, 5.5, -193.5], [0, 5.686, -191.9]] },
+  "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.65, -178.0], [V93_VR17E_X, 5.2, -185.0]] },
+  "VR20M": { waypoints: [[V93_VR17E_X, 5.2, -185.0], [V93_VR17E_X, 5.55, -196.5], [6.0, 5.686, -196.5], [6.0, 5.686, -191.9], [0, 5.686, -191.9]] },
   "VR20R2-S6": { waypoints: [[V93_VR16W_X, 2.4, -138.0], [V93_VR16W_X, 3.0, -148.0]] },
   "VR20R2-S7": { waypoints: [[V93_VR16W_X, 3.0, -148.0], [V93_VR16W_X, 3.55, -158.0]] },
   "VR20R2-S8": { waypoints: [[V93_VR16W_X, 3.55, -158.0], [V93_VR16W_X, 4.1, -168.0]] },
   "VR20R2-S9": { waypoints: [[V93_VR16W_X, 4.1, -168.0], [V93_VR16W_X, 4.65, -178.0]] },
-  "VR20R2-S10": { waypoints: [[V93_VR16W_X, 4.65, -178.0], [V93_VR16W_X, 5.2, -191.0]] },
+  "VR20R2-S10": { waypoints: [[V93_VR16W_X, 4.65, -178.0], [V93_VR16W_X, 5.2, -185.0]] },
 
   // Winding Natural Ancient Mountain Trail (`通天云径`) ascending to soaring 58m summit peak!
   "VR21": {

@@ -20,7 +20,7 @@ export interface V92NavEdge {
 }
 
 export interface V92WalkSystem {
-  sampleGround: (x: number, z: number) => V92GroundSample;
+  sampleGround: (x: number, z: number, refY?: number) => V92GroundSample;
   resolveCollision: (
     nextX: number,
     nextZ: number,
@@ -165,24 +165,41 @@ export function createV92WalkSystem(
     return isPointInPolygonXZ(x, z, bundle.boundaryVertices);
   };
 
-  const sampleGround = (x: number, z: number): V92GroundSample => {
+  const sampleGround = (x: number, z: number, refY?: number): V92GroundSample => {
     const bucket = walkableGrid.get(hashCell(Math.floor(x * invWalkCell), Math.floor(z * invWalkCell)));
     if (bucket) {
       let bestY: number | null = null;
       let bestPriority = -Infinity;
       let bestSurface: V92WalkableSurface | null = null;
 
-      for (let i = 0; i < bucket.length; i++) {
-        const w = bucket[i];
-        if (w.priority < bestPriority) break;
-        const b = w.bounds;
-        if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-        const y = w.sampleY(x, z);
-        if (y === null) continue;
-        if (bestY === null || w.priority > bestPriority || y > bestY) {
-          bestY = y;
-          bestPriority = w.priority;
-          bestSurface = w;
+      if (refY !== undefined) {
+        // Match the 0.55m step-climb guard (+0.05m slope margin) so high aprons/stylobates never hijack lower stair treads!
+        const maxReachY = refY + 0.60;
+        for (let i = 0; i < bucket.length; i++) {
+          const w = bucket[i];
+          const b = w.bounds;
+          if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+          const y = w.sampleY(x, z);
+          if (y === null || y > maxReachY) continue;
+          if (bestY === null || y > bestY + 0.02 || (Math.abs(y - bestY) <= 0.02 && w.priority > bestPriority)) {
+            bestY = y;
+            bestPriority = w.priority;
+            bestSurface = w;
+          }
+        }
+      } else {
+        for (let i = 0; i < bucket.length; i++) {
+          const w = bucket[i];
+          if (w.priority < bestPriority) break;
+          const b = w.bounds;
+          if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+          const y = w.sampleY(x, z);
+          if (y === null) continue;
+          if (bestY === null || w.priority > bestPriority || y > bestY) {
+            bestY = y;
+            bestPriority = w.priority;
+            bestSurface = w;
+          }
         }
       }
 

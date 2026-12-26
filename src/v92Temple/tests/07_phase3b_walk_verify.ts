@@ -239,7 +239,10 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   };
 
   checkWalkLine("South Gate -> #39 -> #01", 0, 240, 0, 156);
-  checkWalkLine("#01 north -> former #38 site -> #02 south", 0, 158, 0, 110, 0.25, 0.45);
+  checkWalkLine("#01 north -> #38 forecourt -> wide west bypass -> #02 south", 0, 158, 0, 144, 0.25, 0.45);
+  checkWalkLine("#38 forecourt west bypass -> #02 south", -13.5, 144, -13.5, 128, 0.25, 0.45);
+  checkWalkLine("#38 forecourt east bypass -> #02 south", 13.5, 144, 13.5, 128, 0.25, 0.45);
+  checkWalkLine("#38 north -> #02 south", 0, 132.0, 0, 110, 0.25, 0.45);
   checkWalkLine("#02 天王殿7级阶穿堂 -> 供桌前", 0, 110, 0, 100.2, 0.25, 0.45);
   checkWalkLine("#03 扩建大殿南广场 -> 内凹丹墀阶 -> 殿内中轴主通道", 0, 12, 0, -23.0, 0.25, 0.45);
   checkWalkLine("#03 殿内北后绕佛走廊 (西->东)", -18, -34.9, 18, -34.9, 0.4, 0.2);
@@ -259,12 +262,9 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.ok(Math.abs(s1 - 1 / 7) < 0.02, `#02 bottom step expected ~0.143m, got ${s1.toFixed(3)}`);
   assert.ok(Math.abs(sTop - 1.0) < 0.02, `#02 top step expected ~1.000m, got ${sTop.toFixed(3)}`);
 
-  // 4. Screen policy check: #38 remains hidden; #02 traditional carved screen RESTORED with clear side aisles!
-  assert.equal(
-    buildings.colliders.find((c) => c.id === "COL_#38"),
-    undefined,
-    "#38 screen wall collider must be removed while hidden",
-  );
+  // 4. Screen policy check: #38 carved spirit wall RESTORED with spacious side bypass walkways; #02 carved screen intact!
+  const wall38Col = buildings.colliders.find((c) => c.id === "COL_#38");
+  assert.ok(wall38Col, "#38 carved spirit wall must have solid collider COL_#38");
   const screen02Col = buildings.colliders.find((c) => c.id === "COL_#02_SCREEN");
   assert.ok(
     screen02Col,
@@ -274,7 +274,9 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     screen02Col.maxY - screen02Col.minY >= 5.1,
     `#02 raised partition screen height must be >=5.1m, got ${(screen02Col.maxY - screen02Col.minY).toFixed(2)}m`,
   );
-  assert.equal(walk.isPositionBlocked(0, 136, 0, 0.42).blocked, false, "Former #38 spot at (0,136) must be passable");
+  assert.equal(walk.isPositionBlocked(0, 136, 0, 0.42).blocked, true, "#38 carved spirit wall center at (0,136) must block straight-through movement");
+  assert.equal(walk.isPositionBlocked(-13.5, 136, 0, 0.42).blocked, false, "#38 west wide walkway (-13.5,136) must be passable");
+  assert.equal(walk.isPositionBlocked(13.5, 136, 0, 0.42).blocked, false, "#38 east wide walkway (13.5,136) must be passable");
   assert.equal(walk.isPositionBlocked(0, 94.95, 1.0, 0.35).blocked, true, "Restored #02 carved screen between Maitreya & Skanda must block center");
   assert.equal(walk.isPositionBlocked(3.8, 94.95, 1.0, 0.42).blocked, false, "#02 east aisle beside screen (x=+3.8) must remain passable");
   assert.equal(walk.isPositionBlocked(-3.8, 94.95, 1.0, 0.42).blocked, false, "#02 west aisle beside screen (x=-3.8) must remain passable");
@@ -293,7 +295,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
     ["#02 Maitreya Buddha", 0, 1.0, 96.4],
     ["#04 Guanyin Statue", 104.0 + 3.6, 0.9, -16], // V9.5 shifted X=+104.0, Z=-16, rotY=-90 local -Z = world +X
     ["#05W Manjushri Statue", -104.0 - 3.6, 0.9, -16],
-    ["#05 Dizang Statue", -104.0 - 3.6, 3.3, -119.5],
+    ["#05 Dizang Statue", -104.0 - 3.6, 3.3, -76.0],
     ["#03 Fortune Stick Stand", V93_FORTUNE_STAND_POS[0], V93_FORTUNE_STAND_POS[1], V93_FORTUNE_STAND_POS[2]],
   ];
   for (const [label, sx, sy, sz] of blockedProbes) {
@@ -383,7 +385,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   );
   assert.ok(roadBuilderSrc.includes('treadMesh.name = "VR21_Continuous_Trail_Tread"'), "VR21 must build single continuous dirt trail tread ribbon");
   assert.ok(roadBuilderSrc.includes('skirtMesh.name = "VR21_Continuous_Trail_Shoulders"'), "VR21 must build continuous sloped buried earthen shoulders");
-  assert.ok(vr21Group.getObjectByName("VR21_Natural_Flagstones"), "VR21 must scatter irregular natural flagstones");
+  assert.equal(vr21Group.getObjectByName("VR21_Natural_Flagstones"), undefined, "VR21 brick-patterned overlay flagstones must stay removed");
   assert.ok(vr21Group.getObjectByName("VR21_Shoulder_Boulders"), "VR21 must include natural shoulder boulders");
   let vr21MaxGradeDeg = 0;
   let vr21MaxTerrainDeltaM = 0;
@@ -513,7 +515,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   }
   for (const [hid, sideRanges] of [
     ["#01", [[-10.9, -6.3], [-4.0, 4.0], [6.3, 10.9]]],
-    ["#02", [[-9.8, -5.4], [-3.8, 3.8], [5.4, 9.8]]],
+    ["#02", [[-11.1, -5.6], [-4.7, 4.7], [5.6, 11.1]]],
   ] as const) {
     const ent = bundle.entities.find((e) => e.id === hid)!;
     const frontCols = buildings.colliders.filter(
@@ -577,11 +579,12 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.equal(walk.isPositionBlocked(204, 220, 0, 0.3).blocked, true, "Diagonal SE perimeter wall midpoint must block player");
   assert.equal(walk.isPositionBlocked(-204, 220, 0, 0.3).blocked, true, "Diagonal SW perimeter wall midpoint must block player");
 
-  // 13. #03 bi-fold main door compact open footprint + live toggle close/open + wide sightline raycast
+  // 13. #03 four-panel carved lattice door: outer 2 panels stay CLOSED, middle 2 panels swing inward 90°
   assert.equal(door03.isOpen, true, "DOOR_#03_SC must be open by default");
   assert.equal(door03.spec.bifold, true, "DOOR_#03_SC must use compact bi-fold folding leaves");
-  assert.ok(door03.leftCollider.minZ > -8.6, `Folded left leaf must tuck near wall pier, got minZ=${door03.leftCollider.minZ}`);
-  assert.ok(door03.rightCollider.minZ > -8.6, `Folded right leaf must tuck near wall pier, got minZ=${door03.rightCollider.minZ}`);
+  assert.ok(door03.leftCollider.minZ > -9.2, `Middle-open left leaf must swing cleanly inward, got minZ=${door03.leftCollider.minZ}`);
+  assert.ok(door03.rightCollider.minZ > -9.2, `Middle-open right leaf must swing cleanly inward, got minZ=${door03.rightCollider.minZ}`);
+  assert.ok(door03.leftCollider.maxZ >= -6.7 && door03.rightCollider.maxZ >= -6.7, "Outer panels of #03 four-panel door must stay closed at doorway plane");
   for (const sid of ["DOOR_#03_SW", "DOOR_#03_SE"]) {
     const sd = doorSystem.doors.find((d) => d.spec.id === sid)!;
     assert.equal(sd.isOpen, true, `${sid} must be open by default for welcoming 3-portal facade`);
@@ -782,7 +785,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.ok(s18Low > 2.4 && s18Top > s18Low + 0.35, `#18 outward stairs must rise visibly, got ${s18Low.toFixed(2)}->${s18Top.toFixed(2)}`);
   assert.ok(sampleStairVisY(93.05, -16, 0.9) > sampleStairVisY(91.55, -16, 0.9) + 0.35, "#04 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-93.05, -16, 0.9) > sampleStairVisY(-91.55, -16, 0.9) + 0.35, "#05W outward stairs must rise visibly");
-  assert.ok(sampleStairVisY(-93.05, -119.5, 3.3) > sampleStairVisY(-91.55, -119.5, 3.3) + 0.35, "#05 outward stairs must rise visibly");
+  assert.ok(sampleStairVisY(-93.05, -76.0, 3.3) > sampleStairVisY(-91.55, -76.0, 3.3) + 0.35, "#05 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-212.35, -24, 0.6) > sampleStairVisY(-211.45, -24, 0.6) + 0.2, "#16 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-214.65, 32, 0.5) > sampleStairVisY(-214.05, 32, 0.5) + 0.15, "#17 outward stairs must rise visibly");
   assert.ok(sampleStairVisY(-268.65, -24, 0.5) > sampleStairVisY(-268.05, -24, 0.5) + 0.15, "#22 outward stairs must rise visibly");
@@ -998,8 +1001,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   const resA2 = fortuneSystem.getSessionResult("session-A")!;
   assert.equal(resA2.drawCount, 2, "Re-draw on Session A must increment drawCount to 2");
 
-  const vr21Flagstones = vr21Group.getObjectByName("VR21_Natural_Flagstones") as THREE.InstancedMesh;
-  assert.ok(vr21Flagstones && vr21Flagstones.count >= 40, `Expected >=40 broad hand-dressed VR21 slate slabs, got ${vr21Flagstones?.count ?? 0}`);
+  assert.ok(roadBuilderSrc.includes('treadMesh.name = "VR21_Continuous_Trail_Tread"'), "VR21 must keep continuous natural trail tread");
+  assert.equal(vr21Group.getObjectByName("VR21_Natural_Flagstones"), undefined, "VR21 brick-patterned overlay flagstones must stay removed");
 
   console.log(
     JSON.stringify({
@@ -1024,7 +1027,7 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
       vr21MaxGradeDeg: Number(vr21MaxGradeDeg.toFixed(1)),
       vr21MaxTerrainDeltaM: Number(vr21MaxTerrainDeltaM.toFixed(2)),
       vr21TopTerrDeltaM: Number(vr21TopTerrDelta.toFixed(2)),
-      vr21SlabCount: vr21Flagstones.count,
+      vr21SlabCount: 0,
       summitElevationY: V93_SUMMIT_ELEVATION_Y,
       guardrailSegments: roads.guardrailSegments,
       prayerPlaques: prayerPlaques.plaqueCount,
@@ -1196,7 +1199,7 @@ test("V9.3 two critical defects restoration: zero tree encroachments on #05/all 
     assert.ok(wenshu && wenshu.name.includes("文殊"), "#05W 文殊殿 must exist");
     assert.deepEqual(wenshu!.anchor, [-104.0, 0, -16.0], "#05W 文殊殿 must occupy former #05 spot");
     assert.ok(dizang && dizang.name.includes("地藏"), "#05 地藏殿 must exist");
-    assert.deepEqual(dizang!.anchor, [-104.0, 2.4, -119.5], "#05 地藏殿 must be relocated north onto upper west terrace");
+    assert.deepEqual(dizang!.anchor, [-104.0, 2.4, -76.0], "#05 地藏殿 must be relocated forward onto west upper terrace row");
 
     const walkBoxes = roads.walkables
       .filter((w) => !w.id.includes("VR21"))

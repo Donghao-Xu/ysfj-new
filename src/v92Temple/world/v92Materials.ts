@@ -59,6 +59,12 @@ export interface V92MaterialLibrary {
   greenRoofTile: THREE.MeshStandardMaterial;
   greyRoofTile: THREE.MeshStandardMaterial;
   xuanziFrieze: THREE.MeshStandardMaterial;
+  spiritWallBrick?: THREE.MeshStandardMaterial;
+  spiritWallDiamond?: THREE.MeshStandardMaterial;
+  spiritWallFrieze?: THREE.MeshStandardMaterial;
+  spiritWallMedallionCenter?: THREE.MeshStandardMaterial;
+  spiritWallMedallionSide?: THREE.MeshStandardMaterial;
+  spiritWallSpandrel?: THREE.MeshStandardMaterial;
   gildedBronze: THREE.MeshStandardMaterial;
   stoneRailing: THREE.MeshStandardMaterial;
   waterSurface: THREE.MeshStandardMaterial;
@@ -2413,6 +2419,349 @@ export function createV92MaterialLibrary(
     }),
   );
 
+  // ------------------------------------------------------------------
+  // Carved Wutai-Mountain style brick/stone Spirit Wall (`#38 照壁`)
+  // ------------------------------------------------------------------
+  const makeSpiritCanvas = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, repeatX = 1, repeatY = 1) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d")!;
+    draw(ctx);
+    const tex = trackTex(new THREE.CanvasTexture(c));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 4;
+    return tex;
+  };
+  const makeSpiritMat = (map: THREE.Texture, roughness = 0.88, bumpScale = 0.0) =>
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        map,
+        bumpMap: bumpScale > 0 ? map : undefined,
+        bumpScale,
+        roughness,
+        metalness: 0.02,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        depthTest: true,
+        side: THREE.FrontSide,
+      }),
+    );
+
+  // 1) Aged buff-grey fine masonry brickwork
+  const spiritBrickTex = makeSpiritCanvas(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = "#b5a489";
+      ctx.fillRect(0, 0, 256, 256);
+      const rows = 16;
+      const rh = 256 / rows;
+      const bw = 64;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (bw * 0.5);
+        for (let x = -bw; x < 256 + bw; x += bw) {
+          const jitter = Math.sin(r * 13.7 + x * 0.23) * 9;
+          const R = Math.round(188 + jitter);
+          const G = Math.round(170 + jitter * 0.9);
+          const B = Math.round(142 + jitter * 0.7);
+          ctx.fillStyle = `rgb(${R},${G},${B})`;
+          ctx.fillRect(x + off + 1.5, r * rh + 1.5, bw - 3, rh - 3);
+        }
+      }
+      ctx.fillStyle = "rgba(82,66,48,0.12)";
+      for (let i = 0; i < 650; i++) {
+        ctx.fillRect((i * 73) % 256, (i * 41) % 256, 3, 2);
+      }
+    },
+    2,
+    2,
+  );
+  const spiritWallBrick = makeSpiritMat(spiritBrickTex, 0.92, 0.045);
+
+  // 2) Warm cream-sandstone diagonal diamond-cut ashlar panel (`菱形斜砌浅石芯`)
+  const spiritDiamondTex = makeSpiritCanvas(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = "#cfc0a4";
+      ctx.fillRect(0, 0, 256, 256);
+      const step = 64;
+      for (let y = -step; y < 256 + step; y += step) {
+        for (let x = -step; x < 256 + step; x += step) {
+          const cx = x + step * 0.5;
+          const cy = y + step * 0.5;
+          const tone = Math.sin(x * 0.19 + y * 0.31) * 7;
+          ctx.fillStyle = `rgb(${Math.round(218 + tone)},${Math.round(205 + tone)},${Math.round(180 + tone)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - step * 0.48);
+          ctx.lineTo(cx + step * 0.48, cy);
+          ctx.lineTo(cx, cy + step * 0.48);
+          ctx.lineTo(cx - step * 0.48, cy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "rgba(115,96,70,0.42)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    },
+    1.5,
+    1.1,
+  );
+  const spiritWallDiamond = makeSpiritMat(spiritDiamondTex, 0.86, 0.03);
+
+  // 3) Carved floral-scroll & lotus-petal frieze (`缠枝莲花石雕纹`)
+  const spiritFriezeTex = makeSpiritCanvas(
+    512,
+    128,
+    (ctx) => {
+      ctx.fillStyle = "#5c4a35";
+      ctx.fillRect(0, 0, 512, 128);
+      // Top & bottom molded border rails
+      ctx.fillStyle = "#cbb898";
+      ctx.fillRect(0, 0, 512, 16);
+      ctx.fillRect(0, 112, 512, 16);
+      ctx.strokeStyle = "#8a7152";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, 18, 512, 92);
+      // Repeating sculpted scrolling lotus motifs
+      for (let i = 0; i < 8; i++) {
+        const cx = 32 + i * 64;
+        const cy = 64;
+        // Shadow recess
+        ctx.fillStyle = "#3f3222";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+        ctx.fill();
+        // Scrolling vines
+        ctx.strokeStyle = "#c9b186";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(cx - 18, cy + 8, 16, -Math.PI * 0.7, Math.PI * 0.45);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + 18, cy - 8, 16, Math.PI * 0.3, Math.PI * 1.45);
+        ctx.stroke();
+        // Central carved rosette petals
+        ctx.fillStyle = "#ddc89f";
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 8, 5, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#b99a64";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    2,
+    1,
+  );
+  const spiritWallFrieze = makeSpiritMat(spiritFriezeTex, 0.85, 0.065);
+
+  // 4) Central circular high-relief medallion: haloed Bodhisattva on lotus + attendants & scrolling clouds
+  const spiritMedallionCenterTex = makeSpiritCanvas(
+    512,
+    512,
+    (ctx) => {
+      const cx = 256;
+      const cy = 256;
+      ctx.fillStyle = "#4b3b27";
+      ctx.fillRect(0, 0, 512, 512);
+      // Recessed warm sandstone medallion bowl
+      const bg = ctx.createRadialGradient(cx, cy, 40, cx, cy, 240);
+      bg.addColorStop(0, "#7f6644");
+      bg.addColorStop(0.75, "#59452c");
+      bg.addColorStop(1, "#3a2d1d");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 245, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swirling auspicious clouds & carved halo ring
+      ctx.strokeStyle = "#d9be8d";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 12, 186, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#c8a974";
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const rx = cx + Math.cos(a) * 165;
+        const ry = cy + Math.sin(a) * 165;
+        ctx.fillStyle = i % 2 === 0 ? "#dec493" : "#bc9d66";
+        ctx.beginPath();
+        ctx.arc(rx, ry, 20 + (i % 3) * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Lotus pedestal
+      ctx.fillStyle = "#e0c89a";
+      for (let p = -3; p <= 3; p++) {
+        ctx.beginPath();
+        ctx.ellipse(cx + p * 22, cy + 124 - Math.abs(p) * 5, 16, 26, p * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Central Bodhisattva halo & silhouette in crisp ochre relief
+      ctx.fillStyle = "#e7d2a7";
+      ctx.beginPath();
+      ctx.arc(cx, cy - 72, 64, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c3a16a";
+      ctx.beginPath();
+      ctx.arc(cx, cy - 72, 50, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e6cfa1";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 70, 26, 32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx - 28, cy - 92);
+      ctx.lineTo(cx, cy - 126);
+      ctx.lineTo(cx + 28, cy - 92);
+      ctx.closePath();
+      ctx.fill();
+      // Draped robe & flowing celestial ribbons
+      ctx.fillStyle = "#e2ca9b";
+      ctx.beginPath();
+      ctx.moveTo(cx - 38, cy - 30);
+      ctx.quadraticCurveTo(cx - 56, cy + 50, cx - 64, cy + 114);
+      ctx.lineTo(cx + 64, cy + 114);
+      ctx.quadraticCurveTo(cx + 56, cy + 50, cx + 38, cy - 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#8a6d43";
+      ctx.lineWidth = 4;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 16, cy - 18);
+        ctx.quadraticCurveTo(cx + s * 42, cy + 40, cx + s * 30, cy + 106);
+        ctx.stroke();
+        // Flanking attendant figures
+        ctx.fillStyle = "#d9be8d";
+        ctx.beginPath();
+        ctx.arc(cx + s * 102, cy + 2, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(cx + s * 102, cy + 56, 20, 40, s * -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        // Flowing ribbons
+        ctx.strokeStyle = "#dfc696";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 44, cy - 28);
+        ctx.bezierCurveTo(cx + s * 120, cy - 88, cx + s * 145, cy - 12, cx + s * 130, cy + 72);
+        ctx.stroke();
+      }
+      // Subtle bevel ring around perimeter
+      ctx.strokeStyle = "#d8c6a6";
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 240, 0, Math.PI * 2);
+      ctx.stroke();
+    },
+    1,
+    1,
+  );
+  const spiritWallMedallionCenter = makeSpiritMat(spiritMedallionCenterTex, 0.84, 0.08);
+
+  // 5) Side circular high-relief medallion: coiled auspicious dragon & cloud scrolls
+  const spiritMedallionSideTex = makeSpiritCanvas(
+    384,
+    384,
+    (ctx) => {
+      const cx = 192;
+      const cy = 192;
+      ctx.fillStyle = "#4b3b27";
+      ctx.fillRect(0, 0, 384, 384);
+      const bg = ctx.createRadialGradient(cx, cy, 24, cx, cy, 180);
+      bg.addColorStop(0, "#7c6340");
+      bg.addColorStop(1, "#3a2d1d");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 184, 0, Math.PI * 2);
+      ctx.fill();
+      // Swirling dragon body
+      ctx.strokeStyle = "#e1c797";
+      ctx.lineWidth = 22;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 98, 0.4, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.strokeStyle = "#b8965d";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 98, 0.4, Math.PI * 1.9);
+      ctx.stroke();
+      // Cloud whorls & glowing pearl
+      ctx.fillStyle = "#ead6ad";
+      ctx.beginPath();
+      ctx.arc(cx + 12, cy - 8, 22, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? "#dac090" : "#c19f67";
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * 134, cy + Math.sin(a) * 134, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Dragon head
+      ctx.fillStyle = "#e5cd9f";
+      ctx.beginPath();
+      ctx.ellipse(cx + 58, cy - 72, 28, 20, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Rim bezel
+      ctx.strokeStyle = "#d8c6a6";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 180, 0, Math.PI * 2);
+      ctx.stroke();
+    },
+    1,
+    1,
+  );
+  const spiritWallMedallionSide = makeSpiritMat(spiritMedallionSideTex, 0.84, 0.08);
+
+  // 6) Carved floral corner spandrel panel (`四角缠枝莲花角花`)
+  const spiritSpandrelTex = makeSpiritCanvas(
+    128,
+    128,
+    (ctx) => {
+      ctx.fillStyle = "#d5c5a8";
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = "#52402b";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(124, 0);
+      ctx.lineTo(0, 124);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#e0c89a";
+      ctx.beginPath();
+      ctx.arc(36, 36, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(74, 18, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(18, 74, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#c9af7d";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(2, 2, 120, 120);
+    },
+    1,
+    1,
+  );
+  const spiritWallSpandrel = makeSpiritMat(spiritSpandrelTex, 0.85, 0.055);
+
   return {
     terrain,
     graniteImperial,
@@ -2467,6 +2816,12 @@ export function createV92MaterialLibrary(
     greenRoofTile,
     greyRoofTile,
     xuanziFrieze,
+    spiritWallBrick,
+    spiritWallDiamond,
+    spiritWallFrieze,
+    spiritWallMedallionCenter,
+    spiritWallMedallionSide,
+    spiritWallSpandrel,
     gildedBronze,
     stoneRailing,
     waterSurface,

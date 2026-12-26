@@ -44,7 +44,7 @@ import type { V92ConstructionBundle } from "../data/errataDataLoader";
 import type { V92EntityRecord } from "../types/v92Types";
 import type { V92MaterialLibrary } from "./v92Materials";
 import type { V92OfferingStationSpec } from "./v92Interactions";
-import type { V92DoorSpec } from "./v92DoorSystem";
+import { createCarvedLatticeDoorMaterials, type V92DoorSpec } from "./v92DoorSystem";
 import {
   evaluateStairStepTopY,
   makeRectWalkable,
@@ -101,6 +101,7 @@ const SIDE_HALL_DEITIES: Record<
   "#09": { plaque: "普贤殿", archetype: "manjusri-wisdom", scale: 1.95, hasOffering: true, initialDoorOpen: true },
   "#12": { plaque: "禅修堂", archetype: "chan-sandalwood-buddha", scale: 1.8, hasOffering: true, initialDoorOpen: true },
   "#14": { plaque: "罗汉堂", archetype: "arhat-dragon-tamer", scale: 1.75, hasOffering: false, initialDoorOpen: true },
+  "#15": { plaque: "祖堂", archetype: "bodhidharma-patriarch", scale: 1.85, hasOffering: true, initialDoorOpen: true },
   "#18": { plaque: "法堂", archetype: "vairocana-dharmachakra", scale: 2.8, hasOffering: true, initialDoorOpen: true },
   "#19": { plaque: "藏经阁", archetype: "amitabha-welcoming", scale: 2.7, hasOffering: true, initialDoorOpen: true },
   "#28M": { plaque: "静修禅堂", archetype: "meditation-courtyard-buddha", scale: 2.25, hasOffering: true, initialDoorOpen: true },
@@ -1542,8 +1543,8 @@ function addDizangDoubleBronzeIncenseEnsemble(
   grp.position.set(x, y, z);
   parent.add(grp);
 
-  // Broad granite plaza apron pad
-  addBox(grp, geometries, 6.2, 0.14, 3.0, 0, 0.07, 0, mats.graniteFlagstone, false, true);
+  // Broad unified-stone plaza apron pad
+  addBox(grp, geometries, 6.2, 0.14, 3.0, 0, 0.07, 0, mats.courtyardPlaza ?? mats.graniteFlagstone, false, true);
 
   // Center monumental dark-bronze cauldron burner + two-tier curved pagoda roof
   const bodyGeo = new THREE.SphereGeometry(0.95, 16, 12);
@@ -1614,7 +1615,7 @@ function addDizangDoubleBronzeIncenseEnsemble(
  * - Side chime cabinet (铜磬), crimson-draped blessing registration desk (功德簿), carved scripture tables & benches,
  *   hanging silk banners, hexagonal palace lanterns, standing nave lanterns & subtle warm sanctuary PointLights.
  */
-function addWenshuInteriorPhotoRebuild(
+function addGrandBodhisattvaSanctuaryInterior(
   parent: THREE.Object3D,
   geometries: THREE.BufferGeometry[],
   bw: number,
@@ -1625,8 +1626,10 @@ function addWenshuInteriorPhotoRebuild(
   anchor: [number, number, number],
   rotYDeg: number,
   colliders: V92CollisionBox[],
+  hallId: "#05W" | "#05",
   disposeFns?: Array<() => void>,
 ) {
+  const isDizang = hallId === "#05";
   const altarZ = -bd * 0.24; // -4.32m
   const backPanelZ = altarZ - 1.55; // -5.87m
   const ceilY = stH + wallH - 0.14;
@@ -1656,12 +1659,102 @@ function addWenshuInteriorPhotoRebuild(
   };
 
   // --- Shared refined PBR material palette (varied roughness/metalness, 100% disposed on teardown) ---
-  const walnutRichMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.56, metalness: 0.04 }));
-  const rosewoodSatinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c2614, roughness: 0.34, metalness: 0.08 }));
-  const darkLacquerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.28, metalness: 0.18 }));
+  const makeRepeatingTex = (
+    w: number,
+    h: number,
+    rx: number,
+    ry: number,
+    draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  ): THREE.CanvasTexture | null => {
+    const t = makeTex(w, h, draw);
+    if (t) {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.anisotropy = 4;
+    }
+    return t;
+  };
+
+  // Warm dark burnished Imperial Jinzhuan (`御窑金砖`) floor tile texture — eliminates cold speckled grey concrete!
+  const jinzhuanTex = makeRepeatingTex(512, 512, 6, 4, (ctx, w, h) => {
+    ctx.fillStyle = "#261d18"; // warm dark grout bed
+    ctx.fillRect(0, 0, w, h);
+    const cols = 4;
+    const rows = 4;
+    const cw = w / cols;
+    const ch = h / rows;
+    const grout = 5;
+    const shades = ["#382b23", "#32261f", "#3e3027", "#2f241d", "#3a2d24", "#352921"];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = c * cw + grout * 0.5;
+        const sy = r * ch + grout * 0.5;
+        ctx.fillStyle = shades[(r * 5 + c * 3) % shades.length];
+        ctx.fillRect(sx, sy, cw - grout, ch - grout);
+        // Subtle mineral sheen & hand-burnished tone gradient across each tile
+        const g = ctx.createLinearGradient(sx, sy, sx + cw, sy + ch);
+        g.addColorStop(0, "rgba(196, 152, 98, 0.08)");
+        g.addColorStop(0.5, "rgba(24, 16, 12, 0.04)");
+        g.addColorStop(1, "rgba(210, 170, 118, 0.06)");
+        ctx.fillStyle = g;
+        ctx.fillRect(sx, sy, cw - grout, ch - grout);
+        // Crisp inner bevel highlight
+        ctx.strokeStyle = "rgba(155, 118, 78, 0.14)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 1, sy + 1, cw - grout - 2, ch - grout - 2);
+      }
+    }
+  });
+  const jinzhuanFloorMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(jinzhuanTex ? { map: jinzhuanTex } : { color: 0x352921 }),
+    roughness: 0.36, metalness: 0.1,
+  }));
+
+  // Crisp vertical-grain satin walnut wood panel texture (zero muddy bumps or blotches!)
+  const walnutPanelTex = makeRepeatingTex(512, 512, 2, 1, (ctx, w, h) => {
+    ctx.fillStyle = "#3c2214";
+    ctx.fillRect(0, 0, w, h);
+    // Fine vertical wood grain streaks
+    for (let x = 0; x < w; x += 2) {
+      const wave = Math.sin(x * 0.07) * 0.5 + Math.cos(x * 0.19) * 0.5;
+      const alpha = 0.05 + (wave * 0.5 + 0.5) * 0.08;
+      ctx.fillStyle = x % 4 === 0 ? `rgba(110, 62, 30, ${alpha})` : `rgba(22, 10, 5, ${alpha * 1.15})`;
+      ctx.fillRect(x, 0, 2, h);
+    }
+    // Crisp recessed architectural wainscot framing rails
+    const bayW = w / 2;
+    for (let b = 0; b < 2; b++) {
+      const x0 = b * bayW + 18;
+      const bwP = bayW - 36;
+      ctx.strokeStyle = "#241209";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(x0, 22, bwP, h - 44);
+      ctx.strokeStyle = "rgba(176, 114, 58, 0.28)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0 + 8, 30, bwP - 16, h - 60);
+      // Inner recessed molding panel
+      ctx.strokeStyle = "#2c170b";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x0 + 20, 44, bwP - 40, h - 88);
+    }
+  });
+  const walnutPanelMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(walnutPanelTex ? { map: walnutPanelTex } : { color: 0x3f2414 }),
+    roughness: 0.52, metalness: 0.05,
+  }));
+
+  const walnutRichMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.54, metalness: 0.04 }));
+  const rosewoodSatinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5e2714, roughness: 0.34, metalness: 0.08 }));
+  const darkLacquerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.26, metalness: 0.18 }));
   const bronzeAntiqueMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4f32, roughness: 0.36, metalness: 0.84 }));
   const silverPewterMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xa6a8ab, roughness: 0.28, metalness: 0.88 }));
   const goldLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.92 }));
+  const statueGoldMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xf2c65c, emissive: 0x8f5d0f, emissiveIntensity: 0.22, roughness: 0.24, metalness: 0.9,
+  }));
+  const crownJewelBlueMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4e8c, roughness: 0.22, metalness: 0.35 }));
+  const statueHairMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2838, roughness: 0.55, metalness: 0.12 }));
   const goldWarmGlowMat = trackMat(new THREE.MeshStandardMaterial({
     color: 0xffd578, emissive: 0xd98a1e, emissiveIntensity: 0.42, roughness: 0.3, metalness: 0.78,
   }));
@@ -1673,10 +1766,43 @@ function addWenshuInteriorPhotoRebuild(
   }));
   const candleRedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9f181c, roughness: 0.42 }));
   const deskCrimsonMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8d151d, roughness: 0.76 }));
-  const bannerSaffronMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xbd8120, roughness: 0.74, side: THREE.DoubleSide }));
-  const bannerIndigoMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a2e54, roughness: 0.78, side: THREE.DoubleSide }));
-  const leafDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f5429, roughness: 0.62 }));
-  const leafMidMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x307036, roughness: 0.58 }));
+  const makeBannerMat = (bgHex: string, accentHex: string) => {
+    const tex = makeTex(192, 640, (ctx, w, h) => {
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+      // Woven vertical lotus & dharma-wheel medallions
+      for (const cy of [120, 260, 400, 520]) {
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(w * 0.5, cy, 38, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(w * 0.5, cy, 18, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5 + Math.cos(a) * 18, cy + Math.sin(a) * 18);
+          ctx.lineTo(w * 0.5 + Math.cos(a) * 38, cy + Math.sin(a) * 38);
+          ctx.stroke();
+        }
+      }
+    });
+    return trackMat(new THREE.MeshStandardMaterial({
+      ...(tex ? { map: tex } : { color: bgHex }),
+      roughness: 0.72, metalness: 0.14, side: THREE.DoubleSide,
+    }));
+  };
+  const bannerSaffronMat = makeBannerMat("#a86e18", "#f3cf6e");
+  const bannerIndigoMat = makeBannerMat("#17294b", "#e7c160");
+  const leafDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1d5228, roughness: 0.56 }));
+  const leafMidMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2f7438, roughness: 0.52 }));
   const stemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x456b2e, roughness: 0.72 }));
   const orchidMagentaMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc21e7f, roughness: 0.48 }));
   const orchidLightMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe665af, roughness: 0.48 }));
@@ -1815,14 +1941,14 @@ function addWenshuInteriorPhotoRebuild(
     ctx.font = "bold 44px serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("南 无 大 智 文 殊", w * 0.5, h * 0.52);
+    ctx.fillText(isDizang ? "南 无 大 愿 地 藏" : "南 无 大 智 文 殊", w * 0.5, h * 0.52);
   });
   const burnerInscribedMat = trackMat(new THREE.MeshStandardMaterial({
     ...(burnerTex ? { map: burnerTex } : { color: 0x171311 }),
     roughness: 0.3, metalness: 0.55,
   }));
 
-  // Procedural Wisdom Sutra wall panel texture (`般若智慧` / `清凉妙境`)
+  // Procedural Sutra wall panel texture tailored per hall
   const makeSutraPlaqueMat = (title: string, lines: string[], bg: string) => {
     const tex = makeTex(256, 384, (ctx, w, h) => {
       ctx.fillStyle = bg;
@@ -1834,7 +1960,7 @@ function addWenshuInteriorPhotoRebuild(
       ctx.lineWidth = 2;
       ctx.strokeRect(22, 22, w - 44, h - 44);
       ctx.fillStyle = "#f4d478";
-      ctx.font = "bold 36px serif";
+      ctx.font = "bold 34px serif";
       ctx.textAlign = "center";
       ctx.fillText(title, w * 0.5, 68);
       ctx.font = "22px serif";
@@ -1847,10 +1973,15 @@ function addWenshuInteriorPhotoRebuild(
       roughness: 0.55, metalness: 0.16,
     }));
   };
-  const sutraPlaqueMats = [
-    makeSutraPlaqueMat("般若波罗蜜", ["照见五蕴皆空", "度一切苦厄", "慧炬破暗冥", "智海纳百川"], "#2b1615"),
-    makeSutraPlaqueMat("大智文殊偈", ["若人静坐一须臾", "胜造恒沙七宝塔", "宝塔毕竟化为尘", "一念净心成正觉"], "#16243d"),
-  ];
+  const sutraPlaqueMats = isDizang
+    ? [
+        makeSutraPlaqueMat("地藏本愿经", ["地狱不空誓不成", "众生度尽证菩提", "孝亲报恩行大愿", "慈光照破幽冥苦"], "#2b1615"),
+        makeSutraPlaqueMat("大愿地藏偈", ["安忍不动如大地", "静虑深密似秘藏", "金锡振开烦恼关", "明珠照彻清凉路"], "#16243d"),
+      ]
+    : [
+        makeSutraPlaqueMat("般若波罗蜜", ["照见五蕴皆空", "度一切苦厄", "慧炬破暗冥", "智海纳百川"], "#2b1615"),
+        makeSutraPlaqueMat("大智文殊偈", ["若人静坐一须臾", "胜造恒沙七宝塔", "宝塔毕竟化为尘", "一念净心成正觉"], "#16243d"),
+      ];
 
   // Procedural fruit textures (netted honeydew, blushing peach, striped watermelon)
   const melonTex = makeTex(256, 128, (ctx, w, h) => {
@@ -1901,82 +2032,130 @@ function addWenshuInteriorPhotoRebuild(
     roughness: 0.45,
   }));
 
-  // --- 1) Sanctuary Floor Overlay (`金砖殿面`) + Ceremonial Burgundy Aisle Carpet (`御道法毯`) ---
-  addBox(parent, geometries, bw - 0.56, 0.034, bd - 0.56, 0, stH + 0.017, 0, mats.jinzhuanFloor, false, true);
-  // Ceremonial carpet runner from doorway straight to front offering zone (offset 18mm above Jinzhuan, zero Z-fighting!)
-  addBox(parent, geometries, 3.2, 0.022, 9.6, 0, stH + 0.045, 3.7, carpetMat, false, true);
+  // --- 1) Burnished Dark Imperial Jinzhuan Floor (`御窑金砖殿面`) + Ceremonial Burgundy Aisle Carpet (`御道法毯`) ---
+  // receiveShadow=false prevents harsh diagonal outdoor 350m shadow-map beams from cutting across interior corners!
+  addBox(parent, geometries, bw - 0.42, 0.04, bd - 0.42, 0, stH + 0.02, 0, jinzhuanFloorMat, false, false);
+  // Ceremonial carpet runner from doorway straight to front offering zone (offset cleanly above Jinzhuan, zero Z-fighting!)
+  addBox(parent, geometries, 3.4, 0.022, 10.6, 0, stH + 0.052, 3.6, carpetMat, false, false);
 
-  // --- 2) Full 4-Wall Rich Walnut Sanctuary Architecture + Cool Backlit Lattice Windows + Sutra Plaques ---
+  // Helper to place a crisp cool-daylight backlit key-fret lattice window cleanly on any inner wall
+  const addSanctuaryLatticeWindow = (
+    wx: number,
+    wy: number,
+    wz: number,
+    axis: "Z" | "X",
+    inDir: 1 | -1,
+    wWin: number,
+    hWin: number,
+  ) => {
+    if (axis === "Z") {
+      addBox(parent, geometries, wWin, hWin, 0.06, wx, wy, wz + inDir * 0.04, mats.windowBacking, false, false);
+      addBox(parent, geometries, wWin + 0.24, 0.14, 0.14, wx, wy + hWin * 0.5, wz + inDir * 0.08, walnutRichMat, false, false);
+      addBox(parent, geometries, wWin + 0.24, 0.14, 0.14, wx, wy - hWin * 0.5, wz + inDir * 0.08, walnutRichMat, false, false);
+      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx - wWin * 0.5, wy, wz + inDir * 0.08, walnutRichMat, false, false);
+      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx + wWin * 0.5, wy, wz + inDir * 0.08, walnutRichMat, false, false);
+      for (const mx of [-0.65, 0, 0.65]) {
+        addBox(parent, geometries, 0.08, hWin, 0.1, wx + mx, wy, wz + inDir * 0.09, walnutRichMat, false, false);
+      }
+      for (const my of [-1.2, -0.4, 0.4, 1.2]) {
+        addBox(parent, geometries, wWin, 0.08, 0.1, wx, wy + my, wz + inDir * 0.09, walnutRichMat, false, false);
+      }
+      for (const my of [-0.8, 0, 0.8]) {
+        for (const mx of [-0.95, -0.32, 0.32, 0.95]) {
+          addBox(parent, geometries, 0.05, 0.42, 0.09, wx + mx, wy + my, wz + inDir * 0.09, walnutRichMat, false, false);
+        }
+      }
+    } else {
+      addBox(parent, geometries, 0.06, hWin, wWin, wx + inDir * 0.04, wy, wz, mats.windowBacking, false, false);
+      addBox(parent, geometries, 0.14, 0.14, wWin + 0.24, wx + inDir * 0.08, wy + hWin * 0.5, wz, walnutRichMat, false, false);
+      addBox(parent, geometries, 0.14, 0.14, wWin + 0.24, wx + inDir * 0.08, wy - hWin * 0.5, wz, walnutRichMat, false, false);
+      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx + inDir * 0.08, wy, wz - wWin * 0.5, walnutRichMat, false, false);
+      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx + inDir * 0.08, wy, wz + wWin * 0.5, walnutRichMat, false, false);
+      for (const mz of [-0.65, 0, 0.65]) {
+        addBox(parent, geometries, 0.1, hWin, 0.08, wx + inDir * 0.09, wy, wz + mz, walnutRichMat, false, false);
+      }
+      for (const my of [-1.2, -0.4, 0.4, 1.2]) {
+        addBox(parent, geometries, 0.1, 0.08, wWin, wx + inDir * 0.09, wy + my, wz, walnutRichMat, false, false);
+      }
+      for (const my of [-0.8, 0, 0.8]) {
+        for (const mz of [-0.95, -0.32, 0.32, 0.95]) {
+          addBox(parent, geometries, 0.09, 0.42, 0.05, wx + inDir * 0.09, wy + my, wz + mz, walnutRichMat, false, false);
+        }
+      }
+    }
+  };
+
+  // --- 2) Full FLOOR-TO-CEILING 4-Wall Satin Walnut Sanctuary Architecture (ZERO bare white plaster!) ---
   // North rear walnut paneled wall framing the radiant golden mandorla
-  addBox(parent, geometries, bw - 0.9, wallH - 0.08, 0.24, 0, stH + wallH * 0.5, backPanelZ, walnutRichMat);
-  // Lower wainscoting dado molding & upper gilded cornice band along rear wall
-  addBox(parent, geometries, bw - 0.9, 1.32, 0.34, 0, stH + 0.66, backPanelZ + 0.08, rosewoodSatinMat);
-  addBox(parent, geometries, bw - 0.9, 0.09, 0.38, 0, stH + 1.34, backPanelZ + 0.1, goldLeafMat);
-  addBox(parent, geometries, bw - 0.9, 0.36, 0.42, 0, stH + wallH - 0.28, backPanelZ + 0.12, mats.cinnabarWood);
-  addBox(parent, geometries, bw - 0.9, 0.09, 0.44, 0, stH + wallH - 0.49, backPanelZ + 0.14, goldLeafMat);
-  for (const px of [-14.2, -10.0, -6.2, -3.25, 3.25, 6.2, 10.0, 14.2]) {
-    addBox(parent, geometries, 0.28, wallH - 0.1, 0.36, px, stH + wallH * 0.5, backPanelZ + 0.1, walnutRichMat);
+  addBox(parent, geometries, bw - 0.64, wallH, 0.24, 0, stH + wallH * 0.5, backPanelZ, walnutPanelMat, false, false);
+  // Lower wainscoting dado molding, baseboard (`踢脚线`) & upper gilded cornice band along rear wall
+  addBox(parent, geometries, bw - 0.64, 0.24, 0.38, 0, stH + 0.14, backPanelZ + 0.09, darkLacquerMat, false, false);
+  addBox(parent, geometries, bw - 0.64, 1.32, 0.34, 0, stH + 0.66, backPanelZ + 0.08, rosewoodSatinMat, false, false);
+  addBox(parent, geometries, bw - 0.64, 0.09, 0.38, 0, stH + 1.34, backPanelZ + 0.1, goldLeafMat, false, false);
+  addBox(parent, geometries, bw - 0.64, 0.36, 0.42, 0, stH + wallH - 0.28, backPanelZ + 0.12, mats.cinnabarWood, false, false);
+  addBox(parent, geometries, bw - 0.64, 0.09, 0.44, 0, stH + wallH - 0.49, backPanelZ + 0.14, goldLeafMat, false, false);
+  for (const px of [-14.8, -10.0, -6.2, -3.25, 3.25, 6.2, 10.0, 14.8]) {
+    addBox(parent, geometries, 0.28, wallH, 0.36, px, stH + wallH * 0.5, backPanelZ + 0.1, walnutRichMat, false, false);
   }
   // 4 Cool-daylight backlit geometric lattice windows flanking the sanctuary rear wall
   for (const side of [-1, 1] as const) {
     for (const wx of [side * 8.1, side * 12.1]) {
-      const wWin = 2.6;
-      const hWin = 3.7;
-      const wy = stH + 3.85;
-      addBox(parent, geometries, wWin, hWin, 0.06, wx, wy, backPanelZ + 0.15, mats.windowBacking);
-      // Crisp outer frame + vertical/horizontal + stepped key-fret mullions
-      addBox(parent, geometries, wWin + 0.22, 0.14, 0.14, wx, wy + hWin * 0.5, backPanelZ + 0.19, walnutRichMat);
-      addBox(parent, geometries, wWin + 0.22, 0.14, 0.14, wx, wy - hWin * 0.5, backPanelZ + 0.19, walnutRichMat);
-      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx - wWin * 0.5, wy, backPanelZ + 0.19, walnutRichMat);
-      addBox(parent, geometries, 0.14, hWin + 0.1, 0.14, wx + wWin * 0.5, wy, backPanelZ + 0.19, walnutRichMat);
-      for (const mx of [-0.65, 0, 0.65]) {
-        addBox(parent, geometries, 0.08, hWin, 0.1, wx + mx, wy, backPanelZ + 0.2, walnutRichMat);
-      }
-      for (const my of [-1.2, -0.4, 0.4, 1.2]) {
-        addBox(parent, geometries, wWin, 0.08, 0.1, wx, wy + my, backPanelZ + 0.2, walnutRichMat);
-      }
-      // Intricate offset cross bars echoing the reference photo's rectangular fretwork
-      for (const my of [-0.8, 0, 0.8]) {
-        for (const mx of [-0.95, -0.32, 0.32, 0.95]) {
-          addBox(parent, geometries, 0.05, 0.42, 0.09, wx + mx, wy + my, backPanelZ + 0.2, walnutRichMat);
-        }
-      }
+      addSanctuaryLatticeWindow(wx, stH + 3.85, backPanelZ + 0.11, "Z", 1, 2.6, 3.7);
     }
   }
 
-  // East & West side walnut paneling, wainscoting, pilasters, framed wisdom sutra plaques & clerestory trim
+  // East & West side walls: FULL FLOOR-TO-CEILING satin walnut paneling covering 100% of exterior white plaster & windows!
   for (const side of [-1, 1] as const) {
     const wx = side * (bw * 0.5 - 0.34);
-    const inDir = -side;
-    addBox(parent, geometries, 0.18, 1.32, bd - 0.6, wx, stH + 0.66, 0, walnutRichMat);
-    addBox(parent, geometries, 0.22, 0.09, bd - 0.6, wx + inDir * 0.04, stH + 1.34, 0, goldLeafMat);
-    addBox(parent, geometries, 0.24, 0.38, bd - 0.6, wx + inDir * 0.06, stH + wallH - 0.32, 0, mats.cinnabarWood);
-    addBox(parent, geometries, 0.26, 0.09, bd - 0.6, wx + inDir * 0.08, stH + wallH - 0.52, 0, goldLeafMat);
+    const inDir = (side > 0 ? -1 : 1) as 1 | -1;
+    // Full-height floor-to-ceiling satin walnut wall liner (seals white plaster & raw corner window!)
+    addBox(parent, geometries, 0.14, wallH, bd - 0.48, wx + inDir * 0.02, stH + wallH * 0.5, 0, walnutPanelMat, false, false);
+    // Molded dark baseboard (`踢脚线`), rosewood dado rail & upper gilded cornice
+    addBox(parent, geometries, 0.24, 0.24, bd - 0.48, wx + inDir * 0.06, stH + 0.14, 0, darkLacquerMat, false, false);
+    addBox(parent, geometries, 0.2, 1.32, bd - 0.48, wx + inDir * 0.05, stH + 0.66, 0, rosewoodSatinMat, false, false);
+    addBox(parent, geometries, 0.24, 0.09, bd - 0.48, wx + inDir * 0.07, stH + 1.34, 0, goldLeafMat, false, false);
+    addBox(parent, geometries, 0.26, 0.38, bd - 0.48, wx + inDir * 0.08, stH + wallH - 0.32, 0, mats.cinnabarWood, false, false);
+    addBox(parent, geometries, 0.28, 0.09, bd - 0.48, wx + inDir * 0.1, stH + wallH - 0.52, 0, goldLeafMat, false, false);
     for (const pz of [-5.8, -1.5, 2.8, 7.0]) {
-      addBox(parent, geometries, 0.28, wallH - 0.1, 0.32, wx + inDir * 0.06, stH + wallH * 0.5, pz, walnutRichMat);
+      addBox(parent, geometries, 0.28, wallH, 0.32, wx + inDir * 0.1, stH + wallH * 0.5, pz, walnutRichMat, false, false);
     }
-    // Framed gold-on-crimson/indigo Wisdom Sutra wall plaques on side bays
+    // Backlit lattice sanctuary windows in the rear & front side bays + framed gold-calligraphy Wisdom Sutra plaques in center bays!
+    addSanctuaryLatticeWindow(wx + inDir * 0.09, stH + 3.95, 4.9, "X", inDir, 2.6, 3.6);
     for (let i = 0; i < 2; i++) {
       const pz = i === 0 ? -3.65 : 0.65;
-      addBox(parent, geometries, 0.1, 3.05, 2.05, wx + inDir * 0.12, stH + 4.35, pz, goldLeafMat);
+      addBox(parent, geometries, 0.1, 3.05, 2.05, wx + inDir * 0.14, stH + 4.25, pz, goldLeafMat, false, false);
       const pFace = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 2.86), sutraPlaqueMats[i % sutraPlaqueMats.length]);
       geometries.push(pFace.geometry);
-      pFace.position.set(wx + inDir * 0.19, stH + 4.35, pz);
+      pFace.position.set(wx + inDir * 0.21, stH + 4.25, pz);
       pFace.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
       parent.add(pFace);
     }
+    // Warm antique-brass sanctuary wall sconces mounted on pilasters
+    for (const sz of [-1.5, 2.8]) {
+      addBox(parent, geometries, 0.14, 0.22, 0.2, wx + inDir * 0.26, stH + 3.65, sz, bronzeAntiqueMat, false, false);
+      const sGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.32, 8), coveWarmMat);
+      geometries.push(sGlow.geometry);
+      sGlow.position.set(wx + inDir * 0.31, stH + 3.88, sz);
+      parent.add(sGlow);
+    }
   }
 
-  // Inner south front wall flanking wainscoting & corner pilasters (keeps doorway completely clear!)
+  // Inner south front wall: FULL FLOOR-TO-CEILING satin walnut paneling flanking the open doorway!
   const fz = bd * 0.5 - 0.34;
   for (const side of [-1, 1] as const) {
-    const segW = 10.6;
-    const fx = side * (4.8 + segW * 0.5);
-    addBox(parent, geometries, segW, 1.3, 0.2, fx, stH + 0.65, fz, walnutRichMat);
-    addBox(parent, geometries, segW, 0.08, 0.24, fx, stH + 1.32, fz - 0.02, goldLeafMat);
-    addBox(parent, geometries, 0.32, wallH - 0.1, 0.28, side * 4.5, stH + wallH * 0.5, fz - 0.04, walnutRichMat);
-    addBox(parent, geometries, 0.32, wallH - 0.1, 0.28, side * 9.8, stH + wallH * 0.5, fz - 0.04, walnutRichMat);
+    const segW = 13.8;
+    const fx = side * (2.2 + segW * 0.5);
+    addBox(parent, geometries, segW, wallH, 0.14, fx, stH + wallH * 0.5, fz - 0.02, walnutPanelMat, false, false);
+    addBox(parent, geometries, segW, 0.24, 0.24, fx, stH + 0.14, fz - 0.05, darkLacquerMat, false, false);
+    addBox(parent, geometries, segW, 1.32, 0.2, fx, stH + 0.66, fz - 0.04, rosewoodSatinMat, false, false);
+    addBox(parent, geometries, segW, 0.09, 0.24, fx, stH + 1.34, fz - 0.06, goldLeafMat, false, false);
+    addBox(parent, geometries, segW, 0.38, 0.26, fx, stH + wallH - 0.32, fz - 0.07, mats.cinnabarWood, false, false);
+    addBox(parent, geometries, segW, 0.09, 0.28, fx, stH + wallH - 0.52, fz - 0.09, goldLeafMat, false, false);
+    addBox(parent, geometries, 0.32, wallH, 0.28, side * 4.5, stH + wallH * 0.5, fz - 0.06, walnutRichMat, false, false);
+    addBox(parent, geometries, 0.32, wallH, 0.28, side * 9.8, stH + wallH * 0.5, fz - 0.06, walnutRichMat, false, false);
   }
+  // Walnut header lintel framing above the open doorway
+  addBox(parent, geometries, 4.6, Math.max(0.6, wallH - 5.4), 0.16, 0, stH + 5.4 + Math.max(0.6, wallH - 5.4) * 0.5, fz - 0.02, walnutPanelMat, false, false);
 
   // --- 3) Coffered Dark-Walnut Ceiling, Exposed Rafters, Warm Cove Uplights & Octagonal Gilded Caisson ---
   addBox(parent, geometries, bw - 0.4, 0.22, bd - 0.4, 0, ceilY + 0.55, 0, walnutRichMat); // Sealed dark cap (zero sky leaks)
@@ -2111,24 +2290,190 @@ function addWenshuInteriorPhotoRebuild(
     parent.add(pUp, pDn);
   }
 
-  // Sculpted S-curved Golden Ruyi Wisdom Scepter (`灵芝弯柄金如意`) resting across Manjushri's chest
-  const ruyiCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.56, stH + 3.05, altarZ + 0.54),
-    new THREE.Vector3(-0.18, stH + 3.42, altarZ + 0.62),
-    new THREE.Vector3(0.26, stH + 3.92, altarZ + 0.65),
-    new THREE.Vector3(0.68, stH + 4.35, altarZ + 0.62),
+  // --- 5b) Sculpted Radiant PURE-GOLD Seated Bodhisattva (Manjushri or Dizang) ---
+  const seatTopY = stH + 1.56;
+  const statueGrp = new THREE.Group();
+  statueGrp.name = isDizang ? "statue-#05-gold-dizang" : "statue-#05W-gold-manjushri";
+  statueGrp.position.set(0, seatTopY, altarZ);
+  parent.add(statueGrp);
+
+  // Crossed royal lotus-posture draped lower robes & wide seated knees (`结跏趺坐`)
+  const lapGeo = new THREE.SphereGeometry(1.0, 22, 14);
+  const kneeGeo = new THREE.SphereGeometry(0.62, 16, 12);
+  const robeFoldPts = [
+    new THREE.Vector2(0.0, 0.0), new THREE.Vector2(1.42, 0.04), new THREE.Vector2(1.28, 0.36),
+    new THREE.Vector2(0.92, 0.68), new THREE.Vector2(0.76, 1.05), new THREE.Vector2(0.68, 1.58),
+    new THREE.Vector2(0.84, 2.02), new THREE.Vector2(0.74, 2.34), new THREE.Vector2(0.32, 2.48),
+    new THREE.Vector2(0.24, 2.66), new THREE.Vector2(0.0, 2.66),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(robeFoldPts, 28);
+  const lapelCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.36, 2.26, 0.48),
+    new THREE.Vector3(-0.18, 1.62, 0.66),
+    new THREE.Vector3(0.08, 1.24, 0.62),
+    new THREE.Vector3(0.42, 1.88, 0.56),
   ]);
-  const ruyiGeo = new THREE.TubeGeometry(ruyiCurve, 20, 0.048, 8, false);
-  const ruyiCloudGeo = new THREE.SphereGeometry(0.15, 12, 10);
-  const tasselGeo = new THREE.ConeGeometry(0.055, 0.34, 8);
-  geometries.push(ruyiGeo, ruyiCloudGeo, tasselGeo);
-  const ruyiMesh = new THREE.Mesh(ruyiGeo, goldWarmGlowMat);
-  const ruyiHead = new THREE.Mesh(ruyiCloudGeo, goldLeafMat);
-  ruyiHead.position.set(0.72, stH + 4.38, altarZ + 0.63);
-  ruyiHead.scale.set(1.35, 0.72, 0.62);
-  const ruyiTassel = new THREE.Mesh(tasselGeo, deskCrimsonMat);
-  ruyiTassel.position.set(-0.58, stH + 2.86, altarZ + 0.54);
-  parent.add(ruyiMesh, ruyiHead, ruyiTassel);
+  const lapelGeo = new THREE.TubeGeometry(lapelCurve, 20, 0.085, 8, false);
+  const neckCollarGeo = new THREE.TorusGeometry(0.46, 0.068, 10, 24, Math.PI);
+  const pectoralPearlGeo = new THREE.SphereGeometry(0.065, 8, 6);
+  const sleeveGeo = new THREE.CylinderGeometry(0.22, 0.34, 1.12, 16);
+  const handGeo = new THREE.SphereGeometry(0.145, 12, 10);
+  const headGeo = new THREE.SphereGeometry(0.44, 22, 18);
+  const hairCapGeo = new THREE.SphereGeometry(0.455, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48);
+  const ushnishaGeo = new THREE.SphereGeometry(0.22, 14, 10);
+  const earLobeGeo = new THREE.CylinderGeometry(0.055, 0.075, 0.44, 10);
+  const urnaGeo = new THREE.SphereGeometry(0.042, 8, 6);
+  const crownLeafShape = new THREE.Shape();
+  crownLeafShape.moveTo(-0.11, 0);
+  crownLeafShape.quadraticCurveTo(-0.14, 0.24, 0, 0.44);
+  crownLeafShape.quadraticCurveTo(0.14, 0.24, 0.11, 0);
+  crownLeafShape.closePath();
+  const crownLeafGeo = new THREE.ExtrudeGeometry(crownLeafShape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 1 });
+  const jewelGeo = new THREE.OctahedronGeometry(0.055, 0);
+  geometries.push(
+    lapGeo, kneeGeo, torsoGeo, lapelGeo, neckCollarGeo, pectoralPearlGeo, sleeveGeo, handGeo,
+    headGeo, hairCapGeo, ushnishaGeo, earLobeGeo, urnaGeo, crownLeafGeo, jewelGeo,
+  );
+
+  // Seated lotus lap & draped knee folds flowing gracefully over top of Sumeru throne
+  const lapMesh = new THREE.Mesh(lapGeo, statueGoldMat);
+  lapMesh.scale.set(1.52, 0.44, 0.96);
+  lapMesh.position.set(0, 0.34, 0.14);
+  const drapeFront = new THREE.Mesh(kneeGeo, goldLeafMat);
+  drapeFront.scale.set(1.45, 0.56, 0.48);
+  drapeFront.position.set(0, 0.16, 0.92);
+  statueGrp.add(lapMesh, drapeFront);
+  for (const side of [-1, 1] as const) {
+    const knee = new THREE.Mesh(kneeGeo, statueGoldMat);
+    knee.scale.set(1.06, 0.62, 0.88);
+    knee.position.set(side * 0.88, 0.44, 0.24);
+    statueGrp.add(knee);
+    // Flowing celestial silk scarf ribbons (`天衣飘带`) sweeping from shoulders onto the lotus petals
+    const scarfCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.58, 2.28, 0.18),
+      new THREE.Vector3(side * 1.18, 1.88, 0.06),
+      new THREE.Vector3(side * 1.46, 1.15, 0.22),
+      new THREE.Vector3(side * 1.38, 0.48, 0.52),
+    ]);
+    const scarfGeo = new THREE.TubeGeometry(scarfCurve, 18, 0.055, 8, false);
+    geometries.push(scarfGeo);
+    statueGrp.add(new THREE.Mesh(scarfGeo, goldWarmGlowMat));
+  }
+
+  // Broad draped torso & layered robe lapel fold
+  const torso = new THREE.Mesh(torsoGeo, statueGoldMat);
+  torso.scale.set(1.05, 1.0, 0.82);
+  const lapel = new THREE.Mesh(lapelGeo, goldLeafMat);
+  const neckCollar = new THREE.Mesh(neckCollarGeo, goldWarmGlowMat);
+  neckCollar.rotation.set(Math.PI * 0.62, 0, Math.PI);
+  neckCollar.position.set(0, 2.18, 0.28);
+  statueGrp.add(torso, lapel, neckCollar);
+  for (let i = 0; i < 7; i++) {
+    const a = -0.9 + (i / 6) * 1.8;
+    const pBead = new THREE.Mesh(pectoralPearlGeo, i === 3 ? crownJewelBlueMat : goldLeafMat);
+    pBead.position.set(Math.sin(a) * 0.46, 2.02 - Math.cos(a) * 0.18, 0.52 + Math.cos(a) * 0.12);
+    statueGrp.add(pBead);
+  }
+
+  // Wide monastic sleeves & serene mudra hands cradling the golden Ruyi scepter
+  const armL = new THREE.Mesh(sleeveGeo, statueGoldMat);
+  armL.position.set(-0.74, 1.72, 0.16);
+  armL.rotation.set(0.32, 0, -0.34);
+  const armR = new THREE.Mesh(sleeveGeo, statueGoldMat);
+  armR.position.set(0.74, 1.72, 0.16);
+  armR.rotation.set(0.32, 0, 0.34);
+  const handL = new THREE.Mesh(handGeo, statueGoldMat);
+  handL.position.set(-0.44, 1.38, 0.58);
+  const handR = new THREE.Mesh(handGeo, statueGoldMat);
+  handR.position.set(0.36, 1.86, 0.62);
+  statueGrp.add(armL, armR, handL, handR);
+
+  // Serene sculpted head, indigo-gold hair curls, elongated ears, white-pearl urna & 5-leaf Five-Buddha Crown (`五佛宝冠`)
+  const head = new THREE.Mesh(headGeo, statueGoldMat);
+  head.scale.set(0.94, 1.08, 0.94);
+  head.position.set(0, 3.04, 0.04);
+  const hairCap = new THREE.Mesh(hairCapGeo, statueHairMat);
+  hairCap.scale.set(0.96, 1.04, 0.96);
+  hairCap.position.set(0, 3.12, 0.02);
+  const ushnisha = new THREE.Mesh(ushnishaGeo, statueHairMat);
+  ushnisha.position.set(0, 3.6, 0.02);
+  const urna = new THREE.Mesh(urnaGeo, pearlWhiteMat);
+  urna.position.set(0, 3.14, 0.45);
+  statueGrp.add(head, hairCap, ushnisha, urna);
+  for (const side of [-1, 1] as const) {
+    const ear = new THREE.Mesh(earLobeGeo, statueGoldMat);
+    ear.position.set(side * 0.44, 2.86, 0.02);
+    statueGrp.add(ear);
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = -0.82 + (i / 4) * 1.64;
+    const leaf = new THREE.Mesh(crownLeafGeo, goldLeafMat);
+    leaf.position.set(Math.sin(a) * 0.42, 3.36, Math.cos(a) * 0.42 + 0.04);
+    leaf.rotation.y = a;
+    leaf.scale.set(i === 2 ? 1.2 : 0.95, i === 2 ? 1.28 : 0.96, 1);
+    const jewel = new THREE.Mesh(jewelGeo, i === 2 ? crownJewelBlueMat : goldWarmGlowMat);
+    jewel.position.set(Math.sin(a) * 0.46, 3.55 + (i === 2 ? 0.08 : 0), Math.cos(a) * 0.46 + 0.04);
+    statueGrp.add(leaf, jewel);
+  }
+
+  if (!isDizang) {
+    // Sculpted S-curved Golden Ruyi Wisdom Scepter (`灵芝弯柄金如意`) resting across Manjushri's chest
+    const ruyiCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.56, stH + 3.05, altarZ + 0.54),
+      new THREE.Vector3(-0.18, stH + 3.42, altarZ + 0.64),
+      new THREE.Vector3(0.28, stH + 3.92, altarZ + 0.68),
+      new THREE.Vector3(0.7, stH + 4.38, altarZ + 0.64),
+    ]);
+    const ruyiGeo = new THREE.TubeGeometry(ruyiCurve, 22, 0.052, 10, false);
+    const ruyiCloudGeo = new THREE.SphereGeometry(0.16, 14, 10);
+    const tasselGeo = new THREE.ConeGeometry(0.058, 0.36, 10);
+    geometries.push(ruyiGeo, ruyiCloudGeo, tasselGeo);
+    const ruyiMesh = new THREE.Mesh(ruyiGeo, goldWarmGlowMat);
+    const ruyiHead = new THREE.Mesh(ruyiCloudGeo, goldLeafMat);
+    ruyiHead.position.set(0.74, stH + 4.41, altarZ + 0.64);
+    ruyiHead.scale.set(1.38, 0.72, 0.62);
+    const ruyiTassel = new THREE.Mesh(tasselGeo, deskCrimsonMat);
+    ruyiTassel.position.set(-0.58, stH + 2.86, altarZ + 0.54);
+    parent.add(ruyiMesh, ruyiHead, ruyiTassel);
+  } else {
+    // Luminous wishing pearl (`摩尼宝珠`) cradled in Dizang's left palm
+    const pearlOrbGeo = new THREE.SphereGeometry(0.16, 18, 14);
+    const pearlHaloGeo = new THREE.TorusGeometry(0.22, 0.022, 8, 24);
+    const staffShaftGeo = new THREE.CylinderGeometry(0.042, 0.048, 3.85, 12);
+    const staffCapGeo = new THREE.TorusGeometry(0.3, 0.036, 10, 26);
+    const staffRingGeo = new THREE.TorusGeometry(0.075, 0.015, 8, 16);
+    const staffSpireGeo = new THREE.ConeGeometry(0.095, 0.42, 10);
+    geometries.push(pearlOrbGeo, pearlHaloGeo, staffShaftGeo, staffCapGeo, staffRingGeo, staffSpireGeo);
+
+    const pearlOrb = new THREE.Mesh(pearlOrbGeo, coveWarmMat);
+    pearlOrb.position.set(-0.44, seatTopY + 1.56, altarZ + 0.62);
+    const pearlHalo = new THREE.Mesh(pearlHaloGeo, goldLeafMat);
+    pearlHalo.position.set(-0.44, seatTopY + 1.56, altarZ + 0.62);
+    parent.add(pearlOrb, pearlHalo);
+
+    // Tall ornate gilded six-ring Khakkhara pewter staff (`六环金锡杖`) held vertically in right hand
+    const sx = 0.56;
+    const sz = altarZ + 0.64;
+    const shaft = new THREE.Mesh(staffShaftGeo, goldLeafMat);
+    shaft.position.set(sx, seatTopY + 1.98, sz);
+    const capLoop = new THREE.Mesh(staffCapGeo, goldWarmGlowMat);
+    capLoop.scale.set(0.86, 1.32, 1);
+    capLoop.position.set(sx, seatTopY + 4.18, sz);
+    const capSpire = new THREE.Mesh(staffSpireGeo, goldLeafMat);
+    capSpire.position.set(sx, seatTopY + 4.76, sz);
+    const capNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.2, 12), goldLeafMat);
+    geometries.push(capNeck.geometry);
+    capNeck.position.set(sx, seatTopY + 3.82, sz);
+    parent.add(shaft, capLoop, capSpire, capNeck);
+    for (const side of [-1, 1] as const) {
+      for (const ry of [3.98, 4.18, 4.38]) {
+        const ring = new THREE.Mesh(staffRingGeo, goldLeafMat);
+        ring.position.set(sx + side * 0.24, seatTopY + ry, sz);
+        ring.rotation.y = Math.PI * 0.5;
+        parent.add(ring);
+      }
+    }
+  }
 
   // --- 6) Grand Altar Pillars + Outer Nave Colonnade (`四根金柱 + 抱柱楹联`) ---
   const pColGeo = createEntasisColumnGeometry(0.3, wallH - 0.1, 0.92, 14);
@@ -2156,12 +2501,43 @@ function addWenshuInteriorPhotoRebuild(
   const pSpreadX = 4.65;
   const pZ = altarZ + 2.85; // -1.47m
   for (const side of [-1, 1] as const) {
-    placeColumn(`COL_#05W_ALTAR_P_${side}`, side * pSpreadX, pZ);
-    placeColumn(`COL_#05W_NAVE_OUT_${side}_N`, side * 9.8, pZ);
-    placeColumn(`COL_#05W_NAVE_OUT_${side}_S`, side * 9.8, 4.2);
+    placeColumn(`COL_${hallId}_ALTAR_P_${side}`, side * pSpreadX, pZ);
+    placeColumn(`COL_${hallId}_NAVE_OUT_${side}_N`, side * 9.8, pZ);
+    placeColumn(`COL_${hallId}_NAVE_OUT_${side}_S`, side * 9.8, 4.2);
   }
-  // Keep iconic black-lacquer gold-calligraphy vertical couplets unobstructed on twin altar pillars!
-  addPillarCouplets(parent, geometries, "#05W_INNER", pSpreadX, stH + 1.05, 5.2, pZ + 0.34, mats);
+  if (!isDizang) {
+    // Keep iconic black-lacquer gold-calligraphy vertical couplets unobstructed on twin altar pillars!
+    addPillarCouplets(parent, geometries, "#05W_INNER", pSpreadX, stH + 1.05, 5.2, pZ + 0.34, mats);
+  } else {
+    // Black-lacquer gold-calligraphy vow scrolls on #05 altar pillars (kept separate from exterior couplet material prefix)
+    const makeVowScrollMat = (chars: string) => {
+      const tex = makeTex(128, 768, (ctx, w, h) => {
+        ctx.fillStyle = "#16110e";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "#dfb550";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = "#f4d478";
+        ctx.font = "bold 56px serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const arr = [...chars];
+        const step = (h - 90) / arr.length;
+        arr.forEach((ch, idx) => ctx.fillText(ch, w * 0.5, 45 + step * (idx + 0.5)));
+      });
+      return trackMat(new THREE.MeshStandardMaterial({
+        ...(tex ? { map: tex } : { color: 0x16110e }),
+        roughness: 0.42, metalness: 0.25,
+      }));
+    };
+    const scrollPlaneGeo = new THREE.PlaneGeometry(0.56, 5.0);
+    geometries.push(scrollPlaneGeo);
+    const leftScroll = new THREE.Mesh(scrollPlaneGeo, makeVowScrollMat("地狱不空誓不成佛"));
+    leftScroll.position.set(-pSpreadX, stH + 3.65, pZ + 0.35);
+    const rightScroll = new THREE.Mesh(scrollPlaneGeo, makeVowScrollMat("众生度尽方证菩提"));
+    rightScroll.position.set(pSpreadX, stH + 3.65, pZ + 0.35);
+    parent.add(leftScroll, rightScroll);
+  }
 
   // --- 7) Carved Dark-Wood Openwork Balustrade (`木雕回纹围栏`) w/ Gilded Lotus Finials ---
   const railZ = altarZ + 1.65;
@@ -2260,7 +2636,7 @@ function addWenshuInteriorPhotoRebuild(
   valPlane.position.set(0, stH + 0.58, tZ + 0.7);
   parent.add(valPlane);
   colliders.push(
-    localBoxToWorldCollider("COL_#05W_ALTAR_TABLE", anchor, rotYDeg, -3.4, 3.4, tZ - 0.85, tZ + 0.85, stH, stH + 1.4, "prop"),
+    localBoxToWorldCollider(`COL_${hallId}_ALTAR_TABLE`, anchor, rotYDeg, -3.4, 3.4, tZ - 0.85, tZ + 0.85, stH, stH + 1.4, "prop"),
   );
 
   // Center antique bronze lidded tripod cauldron (`双耳三足宝盖铜香炉`)
@@ -2328,16 +2704,36 @@ function addWenshuInteriorPhotoRebuild(
   const cFlameGeo = new THREE.ConeGeometry(0.036, 0.12, 8);
   geometries.push(csGeo, cStickGeo, cFlameGeo);
 
-  // Twin tall flared bronze Gu vases (`大铜觚花瓶`) w/ fanned fronds, arched grain stalks & pink/white blooms
+  // Twin tall flared bronze Gu vases (`大铜觚花瓶`) w/ curved arching palm/iris blades & multi-petal lotus/lily blooms!
   const vasePts = [
     new THREE.Vector2(0, 0), new THREE.Vector2(0.18, 0), new THREE.Vector2(0.15, 0.22),
     new THREE.Vector2(0.22, 0.44), new THREE.Vector2(0.14, 0.68), new THREE.Vector2(0.18, 0.9),
     new THREE.Vector2(0.32, 1.18), new THREE.Vector2(0.28, 1.18),
   ];
   const vaseGeo = new THREE.LatheGeometry(vasePts, 20);
-  const frondGeo = new THREE.ConeGeometry(0.17, 0.78, 5);
-  const blossomGeo = new THREE.SphereGeometry(0.11, 8, 8);
-  geometries.push(vaseGeo, frondGeo, blossomGeo);
+  const irisLeafShape = new THREE.Shape();
+  irisLeafShape.moveTo(-0.045, 0);
+  irisLeafShape.quadraticCurveTo(-0.085, 0.46, 0, 0.96);
+  irisLeafShape.quadraticCurveTo(0.085, 0.46, 0.045, 0);
+  irisLeafShape.closePath();
+  const irisLeafGeo = new THREE.ExtrudeGeometry(irisLeafShape, { depth: 0.015, bevelEnabled: false });
+  const lilyPetalGeo = new THREE.SphereGeometry(0.068, 8, 6);
+  const lilyCoreGeo = new THREE.SphereGeometry(0.032, 6, 6);
+  geometries.push(vaseGeo, irisLeafGeo, lilyPetalGeo, lilyCoreGeo);
+
+  const addLayeredBlossom = (bx: number, by: number, bz: number, mat: THREE.Material) => {
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      const pet = new THREE.Mesh(lilyPetalGeo, mat);
+      pet.scale.set(0.65, 1.35, 0.28);
+      pet.position.set(bx + Math.cos(a) * 0.065, by + Math.sin(a) * 0.055, bz);
+      pet.rotation.z = a - Math.PI * 0.5;
+      parent.add(pet);
+    }
+    const core = new THREE.Mesh(lilyCoreGeo, grainGoldMat);
+    core.position.set(bx, by, bz + 0.02);
+    parent.add(core);
+  };
 
   for (const side of [-1, 1] as const) {
     const cx = side * 0.92;
@@ -2354,28 +2750,29 @@ function addWenshuInteriorPhotoRebuild(
     const vase = new THREE.Mesh(vaseGeo, bronzeAntiqueMat);
     vase.position.set(vx, stH + 1.18, tZ - 0.18);
     parent.add(vase);
-    for (let f = 0; f < 7; f++) {
-      const frond = new THREE.Mesh(frondGeo, f % 2 === 0 ? leafDarkMat : leafMidMat);
-      frond.position.set(vx + (f - 3) * 0.09, stH + 2.66 + (f % 2) * 0.12, tZ - 0.18 + (f % 2 === 0 ? 0.07 : -0.07));
-      frond.rotation.z = (f - 3) * 0.19;
-      parent.add(frond);
+    // Graceful fanned iris/palm blades replacing old low-poly green cones!
+    for (let f = 0; f < 9; f++) {
+      const fanAng = (f - 4) * 0.22;
+      const leaf = new THREE.Mesh(irisLeafGeo, f % 2 === 0 ? leafDarkMat : leafMidMat);
+      leaf.position.set(vx + (f - 4) * 0.025, stH + 2.3, tZ - 0.18 + (f % 2 === 0 ? 0.03 : -0.03));
+      leaf.rotation.set((f % 2 === 0 ? 0.14 : -0.14), (f - 4) * 0.12, fanAng);
+      leaf.scale.set(1, 0.86 + (4 - Math.abs(f - 4)) * 0.07, 1);
+      parent.add(leaf);
     }
     // Tall graceful golden amaranth plume arching gently over each vase
     const plumeCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(vx, stH + 2.32, tZ - 0.18),
       new THREE.Vector3(vx + side * 0.08, stH + 3.05, tZ - 0.14),
-      new THREE.Vector3(vx + side * 0.28, stH + 3.42, tZ - 0.08),
+      new THREE.Vector3(vx + side * 0.28, stH + 3.44, tZ - 0.08),
     ]);
-    const plumeGeo = new THREE.TubeGeometry(plumeCurve, 12, 0.032, 6, false);
+    const plumeGeo = new THREE.TubeGeometry(plumeCurve, 12, 0.026, 6, false);
     geometries.push(plumeGeo);
     parent.add(new THREE.Mesh(plumeGeo, grainGoldMat));
     for (const [bx, by, mat] of [
-      [-0.14, 2.78, pearlWhiteMat], [0.12, 2.98, blossomPinkMat], [-0.04, 3.16, pearlWhiteMat],
-      [0.08, 2.62, blossomPinkMat], [0, 2.86, pearlWhiteMat],
+      [-0.18, 2.74, pearlWhiteMat], [0.16, 2.94, blossomPinkMat], [-0.04, 3.16, pearlWhiteMat],
+      [0.1, 2.6, blossomPinkMat], [-0.02, 2.86, pearlWhiteMat],
     ] as Array<[number, number, THREE.Material]>) {
-      const fl = new THREE.Mesh(blossomGeo, mat);
-      fl.position.set(vx + bx, stH + by, tZ - 0.1);
-      parent.add(fl);
+      addLayeredBlossom(vx + bx, stH + by, tZ - 0.08, mat);
     }
   }
 
@@ -2428,7 +2825,7 @@ function addWenshuInteriorPhotoRebuild(
   chime.position.set(chX, stH + 1.18, tZ);
   parent.add(chime);
   colliders.push(
-    localBoxToWorldCollider("COL_#05W_CHIME_CAB", anchor, rotYDeg, chX - 0.56, chX + 0.56, tZ - 0.55, tZ + 0.55, stH, stH + 1.25, "prop"),
+    localBoxToWorldCollider(`COL_${hallId}_CHIME_CAB`, anchor, rotYDeg, chX - 0.56, chX + 0.56, tZ - 0.55, tZ + 0.55, stH, stH + 1.25, "prop"),
   );
 
   // Right foreground crimson-draped blessing registration desk (`祈福登记桌` + `功德簿`)
@@ -2438,7 +2835,7 @@ function addWenshuInteriorPhotoRebuild(
   addBox(parent, geometries, 0.64, 0.05, 0.44, rgX - 0.14, stH + 0.94, tZ + 0.08, paperCreamMat);
   addBox(parent, geometries, 0.2, 0.04, 0.12, rgX + 0.38, stH + 0.94, tZ - 0.12, darkLacquerMat);
   colliders.push(
-    localBoxToWorldCollider("COL_#05W_REG_DESK", anchor, rotYDeg, rgX - 0.82, rgX + 0.82, tZ - 0.55, tZ + 0.55, stH, stH + 1.0, "prop"),
+    localBoxToWorldCollider(`COL_${hallId}_REG_DESK`, anchor, rotYDeg, rgX - 0.82, rgX + 0.82, tZ - 0.55, tZ + 0.55, stH, stH + 1.0, "prop"),
   );
 
   // East & West wing carved scripture chanting tables (`经案`), yellow sutra stacks & meditation benches (`禅凳`)
@@ -2452,7 +2849,7 @@ function addWenshuInteriorPhotoRebuild(
       // Low matching bench beside table
       addBox(parent, geometries, 0.56, 0.42, 2.4, tx - side * 1.18, stH + 0.21, tz, walnutRichMat);
       colliders.push(
-        localBoxToWorldCollider(`COL_#05W_DESK_${side}_${tz}`, anchor, rotYDeg, tx - 0.82, tx + 0.82, tz - 1.5, tz + 1.5, stH, stH + 0.95, "prop"),
+        localBoxToWorldCollider(`COL_${hallId}_DESK_${side}_${tz}`, anchor, rotYDeg, tx - 0.82, tx + 0.82, tz - 1.5, tz + 1.5, stH, stH + 0.95, "prop"),
       );
     }
   }
@@ -2492,7 +2889,7 @@ function addWenshuInteriorPhotoRebuild(
     lRoof.position.set(lx, stH + 2.54, lz);
     parent.add(lGlow, lRoof);
     colliders.push(
-      localBoxToWorldCollider(`COL_#05W_FLOOR_LAMP_${side}`, anchor, rotYDeg, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, stH, stH + 2.7, "prop"),
+      localBoxToWorldCollider(`COL_${hallId}_FLOOR_LAMP_${side}`, anchor, rotYDeg, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, stH, stH + 2.7, "prop"),
     );
   }
 
@@ -2508,14 +2905,492 @@ function addWenshuInteriorPhotoRebuild(
     mats,
   );
 
-  // --- 13) Subtle Warm Non-Shadow Sanctuary Lighting (3 lightweight PointLights!) ---
-  const altarKeyLight = new THREE.PointLight(0xffcb78, 3.8, 19, 1.32);
-  altarKeyLight.position.set(0, stH + 5.65, altarZ + 3.4);
-  const naveFillL = new THREE.PointLight(0xffb964, 2.0, 17, 1.38);
-  naveFillL.position.set(-8.0, stH + 5.1, 1.6);
-  const naveFillR = new THREE.PointLight(0xffb964, 2.0, 17, 1.38);
-  naveFillR.position.set(8.0, stH + 5.1, 1.6);
-  parent.add(altarKeyLight, naveFillL, naveFillR);
+  // --- 13) Balanced Warm Non-Shadow Sanctuary Lighting (4 lightweight PointLights!) ---
+  const altarKeyLight = new THREE.PointLight(0xffd280, 4.6, 22, 1.24);
+  altarKeyLight.position.set(0, stH + 5.75, altarZ + 3.4);
+  const altarRimLight = new THREE.PointLight(0xffb55a, 2.8, 16, 1.32);
+  altarRimLight.position.set(0, stH + 3.2, altarZ + 4.4);
+  const naveFillL = new THREE.PointLight(0xffbd68, 2.6, 20, 1.3);
+  naveFillL.position.set(-8.6, stH + 5.1, 1.4);
+  const naveFillR = new THREE.PointLight(0xffbd68, 2.6, 20, 1.3);
+  naveFillR.position.set(8.6, stH + 5.1, 1.4);
+  parent.add(altarKeyLight, altarRimLight, naveFillL, naveFillR);
+
+  if (disposeFns) {
+    disposeFns.push(() => {
+      localMats.forEach((m) => m.dispose());
+      localTexs.forEach((t) => t.dispose());
+    });
+  }
+}
+
+/**
+ * Museum-grade solemn Buddhist sanctuary interior tailored for side halls
+ * (#06 祖师殿, #07 伽蓝殿, #08 药师殿, #09 普贤殿, #12 禅修堂, #14 罗汉堂, #15 祖堂),
+ * matching the refined dignity of #05W 大文殊殿 & #04 观音殿:
+ * - Burnished Imperial Jinzhuan tile floor + burgundy-gold brocade central aisle carpet
+ * - Full floor-to-ceiling satin walnut paneling on ALL 4 walls (zero bare plaster inside!)
+ * - Coffered dark-walnut ceiling w/ rafters, indirect warm amber cove uplights & octagonal gilded caisson dome
+ * - Multi-layer golden flame-scroll mandorla + double-lotus Sumeru throne elevating the hall's statue
+ * - Crimson-gold brocade offering altar w/ inscribed censer, candles, lotus vases, offerings & floor lanterns
+ * - Hall-specific sacred furnishings + warm non-shadow sanctuary lighting!
+ */
+function addSolemnSideHallSanctuaryInterior(
+  parent: THREE.Object3D,
+  geometries: THREE.BufferGeometry[],
+  bw: number,
+  bd: number,
+  stH: number,
+  wallH: number,
+  doorW: number,
+  doorH: number,
+  mats: V92MaterialLibrary,
+  anchor: [number, number, number],
+  rotYDeg: number,
+  colliders: V92CollisionBox[],
+  hallId: string,
+  disposeFns?: Array<() => void>,
+) {
+  const altarZ = -bd * 0.24;
+  const tblZ = altarZ + Math.min(2.6, Math.max(2.0, bd * 0.18));
+  const backPanelZ = -bd * 0.5 + 0.34;
+  const ceilY = stH + wallH - 0.14;
+  const isEmerald = hallId === "#08";
+  const isMeditation = hallId === "#12";
+  const isAncestral = hallId === "#15" || hallId === "#06";
+  const localMats: THREE.Material[] = [];
+  const localTexs: THREE.Texture[] = [];
+  const trackMat = <T extends THREE.Material>(m: T): T => { localMats.push(m); return m; };
+  const makeTex = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture | null => {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    if (ctx) draw(ctx, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    localTexs.push(t);
+    return t;
+  };
+  const makeRepTex = (w: number, h: number, rx: number, ry: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    const t = makeTex(w, h, draw);
+    if (t) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; }
+    return t;
+  };
+
+  // Burnished Imperial Jinzhuan tile floor (`御窑金砖`)
+  const jzTex = makeRepTex(256, 256, 6, 4, (ctx, w, h) => {
+    ctx.fillStyle = "#241b16"; ctx.fillRect(0, 0, w, h);
+    const shades = ["#382b23", "#31251e", "#3d2f26", "#2e231c"];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = shades[(r * 3 + c) % 4];
+        ctx.fillRect(c * 64 + 2, r * 64 + 2, 60, 60);
+        ctx.strokeStyle = "rgba(178,136,84,0.16)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(c * 64 + 3, r * 64 + 3, 58, 58);
+      }
+    }
+  });
+  const floorMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(jzTex ? { map: jzTex } : { color: 0x342820 }), roughness: 0.36, metalness: 0.1,
+  }));
+
+  // Satin vertical-grain walnut paneling
+  const walTex = makeRepTex(256, 256, 2, 1, (ctx, w, h) => {
+    ctx.fillStyle = "#3c2214"; ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 2) {
+      const a = 0.05 + (Math.sin(x * 0.11) * 0.5 + 0.5) * 0.08;
+      ctx.fillStyle = x % 4 === 0 ? `rgba(116,66,32,${a})` : `rgba(20,10,5,${a * 1.1})`;
+      ctx.fillRect(x, 0, 2, h);
+    }
+    for (let b = 0; b < 2; b++) {
+      const x0 = b * 128 + 10;
+      ctx.strokeStyle = "#221108"; ctx.lineWidth = 5; ctx.strokeRect(x0, 14, 108, h - 28);
+      ctx.strokeStyle = "rgba(196,136,68,0.28)"; ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 6, 20, 96, h - 40);
+    }
+  });
+  const walnutPanelMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(walTex ? { map: walTex } : { color: 0x3c2214 }), roughness: 0.5, metalness: 0.05,
+  }));
+  const walnutRichMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x351e11, roughness: 0.52, metalness: 0.04 }));
+  const rosewoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c2413, roughness: 0.34, metalness: 0.08 }));
+  const darkLacquerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.28, metalness: 0.16 }));
+  const goldLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.9 }));
+  const goldWarmGlowMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xffd67a, emissive: isEmerald ? 0x2f9b86 : 0xd98a1e, emissiveIntensity: 0.38, roughness: 0.3, metalness: 0.72,
+  }));
+  const coveWarmMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xfff0cc, emissive: 0xffb858, emissiveIntensity: 0.9, roughness: 0.4,
+  }));
+  const flameGlowMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xfff2a8, emissive: 0xff8c1a, emissiveIntensity: 1.4, roughness: 0.2,
+  }));
+
+  // Burgundy-gold brocade central aisle carpet
+  const carpetTex = makeRepTex(192, 384, 1, 2.2, (ctx, w, h) => {
+    ctx.fillStyle = isMeditation ? "#4a1f16" : "#5f1116";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#d9a84a"; ctx.lineWidth = 9; ctx.strokeRect(7, 2, w - 14, h - 4);
+    ctx.strokeStyle = "rgba(232,196,106,0.42)"; ctx.lineWidth = 2.5;
+    for (let cy = 64; cy < h; cy += 128) {
+      ctx.beginPath(); ctx.arc(w * 0.5, cy, 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(w * 0.5, cy, 14, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  const carpetMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(carpetTex ? { map: carpetTex } : { color: 0x5f1116 }), roughness: 0.88, metalness: 0.04,
+  }));
+
+  // Carved radial flame-scroll mandorla relief
+  const mandTex = makeTex(384, 480, (ctx, w, h) => {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 16, w * 0.5, h * 0.5, w * 0.6);
+    if (isEmerald) {
+      grad.addColorStop(0, "#d7fff6"); grad.addColorStop(0.28, "#38b3a0");
+      grad.addColorStop(0.65, "#195e82"); grad.addColorStop(1, "#0f2e4e");
+    } else {
+      grad.addColorStop(0, "#fff0a8"); grad.addColorStop(0.3, "#f0bd48");
+      grad.addColorStop(0.68, "#c8891c"); grad.addColorStop(1, "#87540c");
+    }
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(255,244,186,0.52)"; ctx.lineWidth = 2.5;
+    for (const r of [65, 96, 128, 160]) {
+      ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.48, r * 0.85, r * 1.12, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + Math.cos(a) * 44, h * 0.48 + Math.sin(a) * 58);
+      ctx.lineTo(w * 0.5 + Math.cos(a) * 168, h * 0.48 + Math.sin(a) * 212);
+      ctx.stroke();
+    }
+  });
+  const mandMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(mandTex ? { map: mandTex } : { color: isEmerald ? 0x2a8c84 : 0xe2ae3c }),
+    emissive: isEmerald ? 0x165e64 : 0x995e10, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.82,
+  }));
+
+  // Crimson-gold brocade altar valance
+  const valTex = makeTex(384, 96, (ctx, w, h) => {
+    ctx.fillStyle = isEmerald ? "#173c5c" : "#7a1218";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#e6b850"; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = "#d9a23d"; ctx.fillRect(0, h - 10, w, 10);
+    for (let cx = 48; cx < w; cx += 72) {
+      ctx.beginPath(); ctx.arc(cx, h * 0.46, 20, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  const valanceMat = trackMat(new THREE.MeshStandardMaterial({
+    ...(valTex ? { map: valTex } : { color: 0x7a1218 }), roughness: 0.72, metalness: 0.14,
+  }));
+
+  // Lotus-wheel vertical silk banner texture
+  const makeBannerMat = (bgHex: string, acHex: string) => {
+    const tex = makeTex(128, 384, (ctx, w, h) => {
+      ctx.fillStyle = bgHex; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = acHex; ctx.lineWidth = 7; ctx.strokeRect(6, 6, w - 12, h - 12);
+      for (const cy of [74, 168, 262, 336]) {
+        ctx.beginPath(); ctx.arc(w * 0.5, cy, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(w * 0.5, cy, 10, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+    return trackMat(new THREE.MeshStandardMaterial({
+      ...(tex ? { map: tex } : { color: bgHex }), roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide,
+    }));
+  };
+  const bannerMat = makeBannerMat(
+    isEmerald ? "#163b5c" : hallId === "#12" ? "#26314a" : "#8b191d",
+    "#edc862",
+  );
+  const bannerGoldMat = makeBannerMat("#a56c16", "#f4d170");
+
+  // 1) Burnished Jinzhuan floor & burgundy-gold central carpet
+  addBox(parent, geometries, bw - 0.56, 0.04, bd - 0.56, 0, stH + 0.022, 0, floorMat);
+  const carpetLen = Math.max(3.6, (bd * 0.5 - 0.5) - (tblZ + 0.65));
+  const carpetCZ = ((bd * 0.5 - 0.5) + (tblZ + 0.65)) * 0.5;
+  addBox(parent, geometries, Math.min(3.6, doorW * 0.76), 0.025, carpetLen, 0, stH + 0.052, carpetCZ, carpetMat);
+
+  // 2) Full floor-to-ceiling satin walnut paneling on ALL 4 walls (ZERO bare plaster inside!)
+  // Rear wall (North)
+  addBox(parent, geometries, bw - 0.6, wallH, 0.18, 0, stH + wallH * 0.5, backPanelZ, walnutPanelMat);
+  addBox(parent, geometries, bw - 0.6, 0.22, 0.3, 0, stH + 0.13, backPanelZ + 0.07, darkLacquerMat);
+  addBox(parent, geometries, bw - 0.6, 1.24, 0.26, 0, stH + 0.62, backPanelZ + 0.06, rosewoodMat);
+  addBox(parent, geometries, bw - 0.6, 0.08, 0.3, 0, stH + 1.28, backPanelZ + 0.08, goldLeafMat);
+  addBox(parent, geometries, bw - 0.6, 0.34, 0.34, 0, stH + wallH - 0.26, backPanelZ + 0.1, mats.cinnabarWood);
+  addBox(parent, geometries, bw - 0.6, 0.08, 0.36, 0, stH + wallH - 0.45, backPanelZ + 0.12, goldLeafMat);
+  // East & West side walls + pilasters + glowing wall sconces
+  for (const side of [-1, 1] as const) {
+    const wx = side * (bw * 0.5 - 0.34);
+    const inDir = (side > 0 ? -1 : 1) as 1 | -1;
+    addBox(parent, geometries, 0.14, wallH, bd - 0.56, wx + inDir * 0.02, stH + wallH * 0.5, 0, walnutPanelMat);
+    addBox(parent, geometries, 0.22, 0.22, bd - 0.56, wx + inDir * 0.06, stH + 0.13, 0, darkLacquerMat);
+    addBox(parent, geometries, 0.18, 1.24, bd - 0.56, wx + inDir * 0.05, stH + 0.62, 0, rosewoodMat);
+    addBox(parent, geometries, 0.22, 0.08, bd - 0.56, wx + inDir * 0.07, stH + 1.28, 0, goldLeafMat);
+    addBox(parent, geometries, 0.24, 0.34, bd - 0.56, wx + inDir * 0.08, stH + wallH - 0.26, 0, mats.cinnabarWood);
+    addBox(parent, geometries, 0.26, 0.08, bd - 0.56, wx + inDir * 0.1, stH + wallH - 0.45, 0, goldLeafMat);
+    for (const pz of [-bd * 0.32, 0, bd * 0.32]) {
+      addBox(parent, geometries, 0.24, wallH, 0.28, wx + inDir * 0.09, stH + wallH * 0.5, pz, walnutRichMat);
+    }
+    for (const sz of [-bd * 0.18, bd * 0.18]) {
+      addBox(parent, geometries, 0.12, 0.2, 0.18, wx + inDir * 0.22, stH + 3.2, sz, goldLeafMat);
+      const sg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.3, 8), coveWarmMat);
+      geometries.push(sg.geometry);
+      sg.position.set(wx + inDir * 0.26, stH + 3.42, sz);
+      parent.add(sg);
+    }
+  }
+  // Inner front (South) wall panels flanking the wide 4-panel doorway + header lintel
+  const fz = bd * 0.5 - 0.34;
+  const fSegW = Math.max(0.8, (bw - doorW) * 0.5 - 0.38);
+  for (const side of [-1, 1] as const) {
+    const fx = side * (doorW * 0.5 + fSegW * 0.5 + 0.06);
+    addBox(parent, geometries, fSegW, wallH, 0.14, fx, stH + wallH * 0.5, fz - 0.02, walnutPanelMat);
+    addBox(parent, geometries, fSegW, 1.24, 0.18, fx, stH + 0.62, fz - 0.04, rosewoodMat);
+    addBox(parent, geometries, fSegW, 0.08, 0.22, fx, stH + 1.28, fz - 0.06, goldLeafMat);
+    addBox(parent, geometries, fSegW, 0.34, 0.24, fx, stH + wallH - 0.26, fz - 0.07, mats.cinnabarWood);
+  }
+  if (wallH > doorH + 0.2) {
+    const hH = wallH - doorH;
+    addBox(parent, geometries, doorW + 0.24, hH, 0.16, 0, stH + doorH + hH * 0.5, fz - 0.02, walnutPanelMat);
+  }
+
+  // 3) Coffered Dark-Walnut Ceiling, Warm Amber Cove Uplights & Octagonal Gilded Caisson Dome (`八角鎏金藻井`)
+  addBox(parent, geometries, bw - 0.4, 0.2, bd - 0.4, 0, ceilY + 0.32, 0, walnutRichMat);
+  addBox(parent, geometries, bw - 0.6, 0.12, bd - 0.6, 0, ceilY + 0.04, 0, mats.cofferedWoodCeiling);
+  for (const bz of [-bd * 0.24, 0.0, bd * 0.24]) {
+    addBox(parent, geometries, bw - 0.7, 0.36, 0.34, 0, ceilY - 0.16, bz, walnutRichMat);
+    addBox(parent, geometries, bw - 0.7, 0.06, 0.38, 0, ceilY - 0.35, bz, goldLeafMat);
+    if (bz === 0.0) {
+      addBox(parent, geometries, bw - 1.2, 0.08, 0.1, 0, ceilY - 0.06, bz + 0.22, coveWarmMat);
+      addBox(parent, geometries, bw - 1.2, 0.08, 0.1, 0, ceilY - 0.06, bz - 0.22, coveWarmMat);
+    }
+  }
+  const cOuter = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.05, 0.24, 8), walnutRichMat);
+  const cGoldRim = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.13, 8, 8), goldLeafMat);
+  const cInner = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.14, 20), isEmerald ? mandMat : mats.guanyinGoldDome);
+  const cJewel = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), goldWarmGlowMat);
+  geometries.push(cOuter.geometry, cGoldRim.geometry, cInner.geometry, cJewel.geometry);
+  cOuter.position.set(0, ceilY - 0.12, 0.6);
+  cGoldRim.rotation.x = Math.PI * 0.5; cGoldRim.position.set(0, ceilY - 0.24, 0.6);
+  cInner.position.set(0, ceilY - 0.19, 0.6);
+  cJewel.position.set(0, ceilY - 0.32, 0.6);
+  parent.add(cOuter, cGoldRim, cInner, cJewel);
+
+  // 4) Monumental Golden Flame-Scroll Mandorla (`火焰莲花大背光`) behind central statue
+  const mandW = Math.min(3.0, bw * 0.14);
+  const mandH = Math.min(3.2, wallH * 0.44);
+  const mandY = stH + 1.05 + mandH * 0.72;
+  const mandZ = altarZ - 1.05;
+  const mShape = new THREE.Shape();
+  mShape.moveTo(0, -mandH * 0.78);
+  mShape.bezierCurveTo(mandW * 0.78, -mandH * 0.55, mandW, 0, mandW * 0.72, mandH * 0.52);
+  mShape.bezierCurveTo(mandW * 0.45, mandH * 0.88, mandW * 0.18, mandH, 0, mandH * 1.06);
+  mShape.bezierCurveTo(-mandW * 0.18, mandH, -mandW * 0.45, mandH * 0.88, -mandW * 0.72, mandH * 0.52);
+  mShape.bezierCurveTo(-mandW, 0, -mandW * 0.78, -mandH * 0.55, 0, -mandH * 0.78);
+  const mGeo = new THREE.ExtrudeGeometry(mShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 2 });
+  const mp = mGeo.attributes.position, mu = mGeo.attributes.uv;
+  for (let i = 0; i < mp.count; i++) mu.setXY(i, (mp.getX(i) + mandW) / (mandW * 2), (mp.getY(i) + mandH * 0.8) / (mandH * 1.9));
+  mu.needsUpdate = true;
+  const haloRing = new THREE.Mesh(new THREE.TorusGeometry(mandW * 0.52, 0.08, 8, 24), goldWarmGlowMat);
+  haloRing.position.set(0, mandY + mandH * 0.25, mandZ + 0.24);
+  geometries.push(mGeo, haloRing.geometry);
+  const mandMesh = new THREE.Mesh(mGeo, mandMat);
+  mandMesh.position.set(0, mandY, mandZ);
+  parent.add(mandMesh, haloRing);
+
+  // 5) Sculpted Double-Lotus Sumeru Throne (`雕花双层仰覆莲须弥座`) elevating the hall's statue cleanly to stH + 1.05m!
+  addBox(parent, geometries, 3.6, 0.24, 2.55, 0, stH + 0.12, altarZ, walnutRichMat);
+  addBox(parent, geometries, 3.45, 0.07, 2.4, 0, stH + 0.27, altarZ, goldLeafMat);
+  addBox(parent, geometries, 3.15, 0.48, 2.15, 0, stH + 0.54, altarZ, rosewoodMat);
+  for (const fx of [-1.05, 0, 1.05]) {
+    addBox(parent, geometries, 0.82, 0.3, 0.07, fx, stH + 0.54, altarZ + 1.09, goldLeafMat);
+    addBox(parent, geometries, 0.66, 0.18, 0.09, fx, stH + 0.54, altarZ + 1.1, walnutRichMat);
+  }
+  addBox(parent, geometries, 3.35, 0.09, 2.3, 0, stH + 0.83, altarZ, goldLeafMat);
+  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.18, 0.22, 18), goldLeafMat);
+  geometries.push(lotusBase.geometry);
+  lotusBase.position.set(0, stH + 0.96, altarZ);
+  parent.add(lotusBase);
+
+  // 6) Crimson-and-Gold Brocade Offering Altar (`庄严供桌`) + Tripod Censer, Candlesticks, Lotus Vases & Fruit Platters
+  const tblW = isAncestral ? 5.4 : 4.6;
+  addBox(parent, geometries, tblW, 0.9, 1.16, 0, stH + 0.45, tblZ, rosewoodMat, false, true);
+  addBox(parent, geometries, tblW + 0.06, 0.46, 1.22, 0, stH + 0.68, tblZ, valanceMat);
+  addBox(parent, geometries, tblW + 0.14, 0.08, 1.3, 0, stH + 0.94, tblZ, walnutRichMat);
+  const topY = stH + 0.98;
+  const cen = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.34, 14), goldLeafMat);
+  const emb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 12), mats.incenseGlow);
+  geometries.push(cen.geometry, emb.geometry);
+  cen.position.set(0, topY + 0.17, tblZ);
+  emb.position.set(0, topY + 0.34, tblZ);
+  parent.add(cen, emb);
+  for (const s of [-1, 1] as const) {
+    addBox(parent, geometries, 0.11, 0.42, 0.11, s * 1.15, topY + 0.21, tblZ, goldLeafMat);
+    addBox(parent, geometries, 0.06, 0.16, 0.06, s * 1.15, topY + 0.5, tblZ, mats.cinnabarWood);
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), flameGlowMat);
+    geometries.push(fl.geometry);
+    fl.position.set(s * 1.15, topY + 0.64, tblZ);
+    const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.42, 10), goldLeafMat);
+    const blossom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), mats.lotusPink);
+    const platter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.1, 0.13, 10), mats.whiteMarble);
+    geometries.push(vase.geometry, blossom.geometry, platter.geometry);
+    vase.position.set(s * 1.85, topY + 0.21, tblZ);
+    blossom.position.set(s * 1.85, topY + 0.52, tblZ);
+    platter.position.set(s * 0.65, topY + 0.07, tblZ + 0.26);
+    parent.add(fl, vase, blossom, platter);
+  }
+  colliders.push(
+    localBoxToWorldCollider(`COL_${hallId}_OFFER_TBL`, anchor, rotYDeg, -tblW * 0.5, tblW * 0.5, tblZ - 0.65, tblZ + 0.65, stH, stH + 1.25, "prop"),
+  );
+
+  // 7) Twin Standing Gilded Bronze Floor Lanterns (`立地宫灯`) + Hanging Silk Banners (`幢幡`)
+  for (const side of [-1, 1] as const) {
+    const lx = side * Math.min(4.4, bw * 0.22);
+    const lz = altarZ + 0.7;
+    addBox(parent, geometries, 0.54, 0.2, 0.54, lx, stH + 0.1, lz, mats.whiteMarble);
+    addBox(parent, geometries, 0.15, 1.8, 0.15, lx, stH + 1.02, lz, goldLeafMat);
+    addBox(parent, geometries, 0.46, 0.5, 0.46, lx, stH + 2.15, lz, coveWarmMat);
+    addBox(parent, geometries, 0.56, 0.1, 0.56, lx, stH + 2.45, lz, rosewoodMat);
+    colliders.push(
+      localBoxToWorldCollider(`COL_${hallId}_LAMP_${side}`, anchor, rotYDeg, lx - 0.34, lx + 0.34, lz - 0.34, lz + 0.34, stH, stH + 2.55, "prop"),
+    );
+    // Flowing lotus-wheel vertical hanging banners framing central shrine
+    addBox(parent, geometries, 0.06, 2.85, 0.72, side * 3.55, stH + 3.85, tblZ - 0.55, hallId === "#09" ? bannerGoldMat : bannerMat);
+    addBox(parent, geometries, 0.09, 0.14, 0.84, side * 3.55, stH + 5.32, tblZ - 0.55, goldLeafMat);
+  }
+
+  // 8) Hanging warm palace lanterns flanking the nave
+  for (const side of [-1, 1] as const) {
+    const hx = side * Math.min(4.2, bw * 0.22);
+    const hz = bd * 0.18;
+    addBox(parent, geometries, 0.04, 1.25, 0.04, hx, ceilY - 0.75, hz, walnutRichMat);
+    addBox(parent, geometries, 0.52, 0.09, 0.52, hx, ceilY - 1.38, hz, rosewoodMat);
+    addBox(parent, geometries, 0.42, 0.52, 0.42, hx, ceilY - 1.68, hz, coveWarmMat);
+    addBox(parent, geometries, 0.5, 0.08, 0.5, hx, ceilY - 1.98, hz, goldLeafMat);
+  }
+
+  // 9) Hall-specific sacred furnishings preserving every hall's authentic Buddhist identity!
+  const backZ = backPanelZ + 0.6;
+  if (hallId === "#06") {
+    for (const side of [-1, 1] as const) {
+      for (const mz of [-3.2, 0.2, 3.4]) {
+        addBox(parent, geometries, 0.12, 2.6, 1.85, side * (bw * 0.5 - 0.58), stH + 3.05, mz, goldLeafMat);
+        addBox(parent, geometries, 0.14, 2.2, 1.5, side * (bw * 0.5 - 0.56), stH + 3.05, mz, mats.sutraRedBrick);
+      }
+      addBox(parent, geometries, 2.4, 1.15, 0.72, side * 5.2, stH + 0.58, backZ + 0.35, rosewoodMat);
+      for (let ti = -2; ti <= 2; ti++) {
+        addBox(parent, geometries, 0.22, 0.6, 0.08, side * 5.2 + ti * 0.4, stH + 1.48, backZ + 0.32, goldLeafMat);
+      }
+    }
+    addPrayerCushions(parent, geometries, [[-2.4, 2.2], [-1.2, 2.2], [0, 2.2], [1.2, 2.2], [2.4, 2.2], [-1.8, 3.6], [0, 3.6], [1.8, 3.6]], stH + 0.06, mats);
+  } else if (hallId === "#07") {
+    for (const side of [-1, 1] as const) {
+      const pGeo = createEntasisColumnGeometry(0.22, wallH - 0.36, 0.92, 12);
+      geometries.push(pGeo);
+      const col = new THREE.Mesh(pGeo, mats.goldenNicheColumn);
+      col.position.set(side * 3.45, stH, tblZ - 0.85);
+      parent.add(col);
+      addBox(parent, geometries, 0.65, 0.85, 2.6, side * (bw * 0.5 - 1.05), stH + 0.42, 0.1, walnutRichMat);
+      for (const sz of [-0.9, -0.3, 0.3, 0.9]) {
+        addBox(parent, geometries, 0.06, 2.85, 0.06, side * (bw * 0.5 - 1.05), stH + 1.85, 0.1 + sz, goldLeafMat);
+      }
+    }
+    addPrayerCushions(parent, geometries, [[-2.4, 2.2], [-1.2, 2.2], [0, 2.2], [1.2, 2.2], [2.4, 2.2], [-1.8, 3.6], [0, 3.6], [1.8, 3.6]], stH + 0.06, mats);
+  } else if (hallId === "#08") {
+    // Seven-Lamp Lotus Healing Stand (`七星药师灯`) + multi-drawer apothecary/scripture cabinets
+    addBox(parent, geometries, 2.2, 0.84, 0.52, 0, stH + 0.42, tblZ + 1.2, walnutRichMat);
+    for (let li = -3; li <= 3; li++) {
+      const lh = 0.28 + (3 - Math.abs(li)) * 0.08;
+      addBox(parent, geometries, 0.14, lh, 0.14, li * 0.29, stH + 0.84 + lh * 0.5, tblZ + 1.2, goldLeafMat);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), flameGlowMat);
+      geometries.push(fl.geometry);
+      fl.position.set(li * 0.29, stH + 0.84 + lh + 0.08, tblZ + 1.2);
+      parent.add(fl);
+    }
+    colliders.push(
+      localBoxToWorldCollider("COL_#08_7LAMPS", anchor, rotYDeg, -1.15, 1.15, tblZ + 0.9, tblZ + 1.5, stH, stH + 1.4, "prop"),
+    );
+    for (const side of [-1, 1] as const) {
+      addBox(parent, geometries, 0.72, 2.9, 5.0, side * (bw * 0.5 - 0.95), stH + 1.45, -0.5, walnutRichMat);
+      addBox(parent, geometries, 0.74, 2.5, 4.65, side * (bw * 0.5 - 0.95), stH + 1.45, -0.5, rosewoodMat);
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          addBox(parent, geometries, 0.06, 0.1, 0.1, side * (bw * 0.5 - 1.33), stH + 0.72 + r * 0.55, -2.0 + c * 1.0, goldLeafMat);
+        }
+      }
+    }
+    addPrayerCushions(parent, geometries, [[-2.4, 2.9], [-1.2, 2.9], [0, 2.9], [1.2, 2.9], [2.4, 2.9], [-1.6, 4.2], [0, 4.2], [1.6, 4.2]], stH + 0.06, mats);
+  } else if (hallId === "#09") {
+    for (const side of [-1, 1] as const) {
+      addBox(parent, geometries, 0.72, 2.8, 4.6, side * (bw * 0.5 - 0.95), stH + 1.4, -0.5, walnutRichMat);
+      for (let sh = 0; sh < 3; sh++) {
+        addBox(parent, geometries, 0.58, 0.08, 4.2, side * (bw * 0.5 - 1.0), stH + 0.74 + sh * 0.72, -0.5, rosewoodMat);
+        addBox(parent, geometries, 0.42, 0.28, 3.6, side * (bw * 0.5 - 1.04), stH + 0.92 + sh * 0.72, -0.5, goldLeafMat);
+      }
+    }
+    addPrayerCushions(parent, geometries, [[-2.4, 2.2], [-1.2, 2.2], [0, 2.2], [1.2, 2.2], [2.4, 2.2], [-1.8, 3.6], [0, 3.6], [1.8, 3.6]], stH + 0.06, mats);
+  } else if (hallId === "#12") {
+    for (const side of [-1, 1] as const) {
+      const px = side * (bw * 0.5 - 2.05);
+      addBox(parent, geometries, 2.2, 0.44, bd - 4.2, px, stH + 0.22, 0.15, walnutRichMat, false, true);
+      addBox(parent, geometries, 2.28, 0.06, bd - 4.1, px, stH + 0.47, 0.15, mats.saffronAltarDrape);
+      for (let cz = -2.8; cz <= 3.0; cz += 1.45) addPrayerCushions(parent, geometries, [[px, cz]], stH + 0.5, mats);
+      colliders.push(
+        localBoxToWorldCollider(`COL_#12_BENCH_${side}`, anchor, rotYDeg, px - 1.12, px + 1.12, -bd * 0.5 + 2.1, bd * 0.5 - 1.9, stH, stH + 0.6, "prop"),
+      );
+    }
+    const muyu = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), rosewoodMat);
+    muyu.scale.set(1.2, 0.85, 1.0); muyu.position.set(-0.92, topY + 0.15, tblZ + 0.22);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.14, 12), goldLeafMat);
+    bowl.position.set(0.92, topY + 0.07, tblZ + 0.22);
+    geometries.push(muyu.geometry, bowl.geometry);
+    parent.add(muyu, bowl);
+    addPrayerCushions(parent, geometries, [[-1.6, 1.5], [0, 1.5], [1.6, 1.5], [-1.6, 3.0], [0, 3.0], [1.6, 3.0]], stH + 0.06, mats);
+  } else if (hallId === "#14") {
+    for (const side of [-1, 1] as const) {
+      const gx = side * (bw * 0.5 - 1.55);
+      addBox(parent, geometries, 1.52, 0.68, bd - 3.0, gx, stH + 0.34, -0.4, mats.whiteMarble, false, true);
+      addBox(parent, geometries, 1.6, 0.08, bd - 2.9, gx, stH + 0.72, -0.4, rosewoodMat);
+      addBox(parent, geometries, 1.62, 0.06, bd - 2.86, gx, stH + 0.79, -0.4, goldLeafMat);
+      colliders.push(
+        localBoxToWorldCollider(`COL_#14_GALLERY_${side}`, anchor, rotYDeg, gx - 0.78, gx + 0.78, -bd * 0.5 + 1.1, bd * 0.5 - 1.9, stH, stH + 0.9, "altar"),
+      );
+      for (const az of [-3.6, -1.3, 1.0, 3.3]) {
+        addBox(parent, geometries, 0.14, 2.5, 1.42, side * (bw * 0.5 - 0.78), stH + 2.05, az, goldLeafMat);
+        addBox(parent, geometries, 0.16, 2.15, 1.12, side * (bw * 0.5 - 0.76), stH + 2.05, az, bannerMat);
+      }
+    }
+    const arhatSet = ["arhat-long-brow", "arhat-stupa-bearer", "arhat-dragon-tamer"] as const;
+    const arhatZs = [-3.6, -1.3, 1.0, 3.3];
+    for (let i = 0; i < arhatZs.length; i++) {
+      const az = arhatZs[i];
+      addSacredStatueWithCollider(parent, geometries, arhatSet[i % 3], [-bw * 0.5 + 1.55, stH + 0.82, az], 1.12, mats, anchor, rotYDeg, `#14_WL${i}`, colliders, false, 0.4, Math.PI * 0.5);
+      addSacredStatueWithCollider(parent, geometries, arhatSet[(i + 1) % 3], [bw * 0.5 - 1.55, stH + 0.82, az], 1.12, mats, anchor, rotYDeg, `#14_EL${i}`, colliders, false, 0.4, -Math.PI * 0.5);
+    }
+    addPrayerCushions(parent, geometries, [[-1.6, 2.2], [0, 2.2], [1.6, 2.2], [-1.6, 3.6], [0, 3.6], [1.6, 3.6]], stH + 0.06, mats);
+  } else if (hallId === "#15") {
+    addCalligraphyPlaque(parent, geometries, "祖德流芳", 3.4, 0.9, 0, stH + wallH - 0.92, bd * 0.5 - 0.62, Math.PI, mats);
+    for (const side of [-1, 1] as const) {
+      addBox(parent, geometries, 3.0, 2.35, 0.72, side * 4.9, stH + 1.18, backZ + 0.25, rosewoodMat);
+      addBox(parent, geometries, 3.12, 0.16, 0.82, side * 4.9, stH + 2.4, backZ + 0.25, goldLeafMat);
+      for (let row = 0; row < 2; row++) {
+        for (let col = -3; col <= 3; col++) {
+          addBox(parent, geometries, 0.22, 0.52, 0.08, side * 4.9 + col * 0.36, stH + 1.45 + row * 0.62, backZ + 0.64, goldLeafMat);
+        }
+      }
+      for (const mz of [-2.4, 1.8]) {
+        addBox(parent, geometries, 0.12, 2.6, 1.85, side * (bw * 0.5 - 0.58), stH + 3.1, mz, goldLeafMat);
+        addBox(parent, geometries, 0.14, 2.2, 1.5, side * (bw * 0.5 - 0.56), stH + 3.1, mz, mats.sutraRedBrick);
+      }
+    }
+    addPrayerCushions(parent, geometries, [[-2.4, 2.2], [-1.2, 2.2], [0, 2.2], [1.2, 2.2], [2.4, 2.2], [-1.8, 3.6], [0, 3.6], [1.8, 3.6]], stH + 0.06, mats);
+  }
+
+  // 10) Warm non-shadow sanctuary lighting matching #05W 大文殊殿 & #04 观音殿 atmosphere!
+  const keyLight = new THREE.PointLight(isEmerald ? 0xc8fff0 : 0xffd280, 3.8, 20, 1.28);
+  keyLight.position.set(0, stH + 4.9, altarZ + 3.2);
+  parent.add(keyLight);
 
   if (disposeFns) {
     disposeFns.push(() => {
@@ -3707,7 +4582,8 @@ function buildSlottedWallZ(
     initialOpen?: boolean;
     swingDir?: 1 | -1;
     bifold?: boolean;
-    style?: "grand" | "lattice" | "palace-lattice" | "panel";
+    bifoldTight?: boolean;
+    style?: "grand" | "carved-lattice" | "imperial-blue-lattice" | "lattice" | "palace-lattice" | "panel";
     skipDoorFrame?: boolean;
   }>,
   wallMat: THREE.Material,
@@ -3778,6 +4654,7 @@ function buildSlottedWallZ(
         initialOpen: op.initialOpen ?? false,
         swingDir: op.swingDir ?? -1,
         bifold: op.bifold ?? false,
+        bifoldTight: op.bifoldTight ?? false,
         style: op.style,
       });
     }
@@ -3952,83 +4829,354 @@ function addFunctionalInteriorProps(
   rotYDeg: number,
   colliders: V92CollisionBox[],
 ) {
+  // Small local helpers for clean, consistent handcrafted monastic furnishings
+  const addCyl = (
+    rTop: number,
+    rBot: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    mat: THREE.Material,
+    segs = 8,
+  ) => {
+    const g = new THREE.CylinderGeometry(rTop, rBot, h, segs);
+    geometries.push(g);
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+  };
+  const addPottedIndoorPlant = (x: number, z: number, scale = 1.0) => {
+    addCyl(0.28 * scale, 0.2 * scale, 0.38 * scale, x, stH + 0.19 * scale, z, mats.bronzeBell, 10);
+    addCyl(0.22 * scale, 0.22 * scale, 0.06 * scale, x, stH + 0.37 * scale, z, mats.darkTimber, 10);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const dx = Math.cos(a) * 0.08 * scale;
+      const dz = Math.sin(a) * 0.08 * scale;
+      addCyl(0.022 * scale, 0.026 * scale, (1.1 + i * 0.2) * scale, x + dx, stH + (0.85 + i * 0.1) * scale, z + dz, mats.pineTrunk, 6);
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.26 * scale, 0.55 * scale, 7), mats.bambooFoliage);
+      geometries.push(leaf.geometry);
+      leaf.position.set(x + dx * 1.4, stH + (1.42 + i * 0.2) * scale, z + dz * 1.4);
+      parent.add(leaf);
+    }
+  };
+  const addBookcase = (x: number, z: number, w: number, h: number, rotY = 0) => {
+    const bg = new THREE.Group();
+    bg.position.set(x, stH, z);
+    bg.rotation.y = rotY;
+    parent.add(bg);
+    addBox(bg, geometries, w, h, 0.42, 0, h * 0.5, 0, mats.darkTimber);
+    const shelves = Math.max(3, Math.floor(h / 0.58));
+    const scrollMats = [mats.wallImperialYellow, mats.cinnabarWood, mats.xuanziFrieze, mats.gildedBronze, mats.plasterWarm];
+    for (let s = 0; s < shelves; s++) {
+      const sy = 0.28 + s * ((h - 0.5) / shelves);
+      addBox(bg, geometries, w - 0.12, 0.06, 0.44, 0, sy, 0.02, mats.darkTimber);
+      const cols = Math.max(3, Math.floor((w - 0.3) / 0.34));
+      for (let c = 0; c < cols; c++) {
+        const bx = -(w - 0.4) * 0.5 + (c / Math.max(1, cols - 1)) * (w - 0.4);
+        const bh = 0.22 + ((s * 7 + c * 3) % 3) * 0.04;
+        addBox(bg, geometries, 0.18, bh, 0.28, bx, sy + 0.03 + bh * 0.5, 0.06, scrollMats[(s + c) % scrollMats.length]);
+      }
+    }
+  };
+  const addLanternPair = (spreadX: number, y: number, z: number) => {
+    for (const sx of [-spreadX, spreadX]) {
+      addCyl(0.02, 0.02, 0.65, sx, y + 0.42, z, mats.darkTimber, 6);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mats.lanternGlow);
+      geometries.push(bulb.geometry);
+      bulb.scale.set(1.0, 1.25, 1.0);
+      bulb.position.set(sx, y, z);
+      parent.add(bulb);
+      addCyl(0.14, 0.14, 0.06, sx, y + 0.3, z, mats.cinnabarWood, 8);
+      addCyl(0.14, 0.14, 0.06, sx, y - 0.3, z, mats.gildedBronze, 8);
+    }
+  };
+  const addIncenseAndTeaSet = (cx: number, topY: number, cz: number) => {
+    // Brass tripod incense burner + glowing paper lamp + celadon teapot & cups
+    addCyl(0.16, 0.12, 0.2, cx - 0.42, topY + 0.1, cz, mats.gildedBronze, 10);
+    addCyl(0.11, 0.11, 0.32, cx + 0.45, topY + 0.16, cz - 0.06, mats.lanternGlow, 8);
+    addCyl(0.08, 0.11, 0.15, cx + 0.05, topY + 0.075, cz + 0.08, mats.whiteMarble, 10);
+    addCyl(0.04, 0.032, 0.06, cx - 0.12, topY + 0.03, cz + 0.15, mats.whiteMarble, 8);
+    addCyl(0.04, 0.032, 0.06, cx + 0.2, topY + 0.03, cz + 0.16, mats.whiteMarble, 8);
+  };
+  const addFoldingScreen = (cx: number, cz: number, totalW: number, h: number) => {
+    const panels = 4;
+    const pw = totalW / panels;
+    for (let i = 0; i < panels; i++) {
+      const px = cx - totalW * 0.5 + (i + 0.5) * pw;
+      const pz = cz + (i % 2 === 0 ? 0.08 : -0.08);
+      addBox(parent, geometries, pw - 0.04, h, 0.08, px, stH + h * 0.5, pz, mats.darkTimber);
+      addBox(parent, geometries, pw - 0.18, h - 0.34, 0.1, px, stH + h * 0.5 + 0.04, pz, mats.wallImperialYellow);
+      addBox(parent, geometries, pw - 0.24, 0.06, 0.12, px, stH + h - 0.14, pz, mats.gildedBronze);
+      addBox(parent, geometries, pw - 0.24, 0.06, 0.12, px, stH + 0.26, pz, mats.gildedBronze);
+    }
+  };
+  const addArmchair = (x: number, z: number, rotY = 0) => {
+    const cg = new THREE.Group();
+    cg.position.set(x, stH, z);
+    cg.rotation.y = rotY;
+    parent.add(cg);
+    addBox(cg, geometries, 0.68, 0.44, 0.62, 0, 0.22, 0, mats.darkTimber);
+    addBox(cg, geometries, 0.6, 0.07, 0.54, 0, 0.47, 0, mats.cushionFabric);
+    addBox(cg, geometries, 0.68, 0.56, 0.08, 0, 0.72, -0.27, mats.cinnabarWood);
+    addBox(cg, geometries, 0.08, 0.26, 0.58, -0.31, 0.57, 0, mats.darkTimber);
+    addBox(cg, geometries, 0.08, 0.26, 0.58, 0.31, 0.57, 0, mats.darkTimber);
+  };
+
   // #28S01..#28S10 静修精舍 (cozy serene solo retreat cottages!)
   if (entityId.startsWith("#28S")) {
-    addBox(parent, geometries, 1.8, 0.42, 0.88, 0, stH + 0.21, -bd * 0.16, mats.darkTimber);
-    addBox(parent, geometries, 0.24, 0.22, 0.24, -0.58, stH + 0.53, -bd * 0.16, mats.bronzeBell);
-    addBox(parent, geometries, 0.22, 0.34, 0.22, 0.6, stH + 0.59, -bd * 0.16, mats.lanternGlow);
-    addPrayerCushions(parent, geometries, [[0, stH === 0 ? 0.4 : 0.45]], stH, mats);
-    // Low wooden meditation cot along west wall + small scroll screen at north wall
-    addBox(parent, geometries, 1.1, 0.36, 2.2, -bw * 0.31, stH + 0.18, -bd * 0.14, mats.darkTimber);
-    addBox(parent, geometries, 1.0, 0.1, 2.08, -bw * 0.31, stH + 0.41, -bd * 0.14, mats.cushionFabric);
-    addCalligraphyPlaque(parent, geometries, "静观自在", 1.8, 0.62, 0, stH + 1.85, -bd * 0.5 + 0.28, 0, mats);
+    // Center low woven mat + meditation desk w/ incense, lamp & tea set
+    addBox(parent, geometries, Math.min(3.6, bw * 0.52), 0.04, 2.5, 0, stH + 0.02, -bd * 0.06, mats.wallOchreHall);
+    addBox(parent, geometries, 2.1, 0.46, 0.92, 0, stH + 0.23, -bd * 0.18, mats.darkTimber);
+    addIncenseAndTeaSet(0, stH + 0.46, -bd * 0.18);
+    addPrayerCushions(parent, geometries, [[0, 0.48]], stH + 0.02, mats);
+    // Low wooden meditation cot along west wall w/ folded saffron blanket & bolster pillow
+    addBox(parent, geometries, 1.25, 0.38, 2.4, -bw * 0.32, stH + 0.19, -bd * 0.1, mats.darkTimber);
+    addBox(parent, geometries, 1.12, 0.12, 2.26, -bw * 0.32, stH + 0.44, -bd * 0.1, mats.cushionFabric);
+    addBox(parent, geometries, 1.08, 0.12, 0.85, -bw * 0.32, stH + 0.53, -bd * 0.22, mats.wallImperialYellow);
+    addCyl(0.14, 0.14, 0.72, -bw * 0.32, stH + 0.56, -bd * 0.1 - 0.88, mats.plasterWarm, 8);
+    // Sutra bookshelf against east wall + indoor bamboo plant in SE corner + hanging lantern
+    addBookcase(bw * 0.38, -bd * 0.1, 1.85, 2.35, -Math.PI * 0.5);
+    addPottedIndoorPlant(bw * 0.34, bd * 0.26, 0.9);
+    addLanternPair(1.5, stH + 2.75, 0.1);
+    addCalligraphyPlaque(parent, geometries, "静观自在", 2.0, 0.66, 0, stH + 1.95, -bd * 0.5 + 0.28, 0, mats);
     colliders.push(
-      localBoxToWorldCollider(`COL_${entityId}_DESK`, anchor, rotYDeg, -0.92, 0.92, -bd * 0.16 - 0.45, -bd * 0.16 + 0.45, stH, stH + 0.9, "altar"),
-      localBoxToWorldCollider(`COL_${entityId}_BED`, anchor, rotYDeg, -bw * 0.31 - 0.56, -bw * 0.31 + 0.56, -bd * 0.14 - 1.12, -bd * 0.14 + 1.12, stH, stH + 0.9, "prop"),
+      localBoxToWorldCollider(`COL_${entityId}_DESK`, anchor, rotYDeg, -1.08, 1.08, -bd * 0.18 - 0.48, -bd * 0.18 + 0.48, stH, stH + 0.9, "altar"),
+      localBoxToWorldCollider(`COL_${entityId}_BED`, anchor, rotYDeg, -bw * 0.32 - 0.64, -bw * 0.32 + 0.64, -bd * 0.1 - 1.22, -bd * 0.1 + 1.22, stH, stH + 0.9, "prop"),
     );
     return;
   }
 
-  // #16 五观堂 (refectory dining rows)
+  // #16 五观堂 (monastery refectory dining hall)
   if (entityId === "#16") {
-    for (const rx of [-5.2, 0, 5.2]) {
-      for (const rz of [-2.8, 1.2]) {
-        addBox(parent, geometries, 3.6, 0.78, 1.0, rx, stH + 0.39, rz, mats.darkTimber);
-        addBox(parent, geometries, 3.4, 0.42, 0.36, rx, stH + 0.21, rz + 0.85, mats.cinnabarWood);
-        addBox(parent, geometries, 3.4, 0.42, 0.36, rx, stH + 0.21, rz - 0.85, mats.cinnabarWood);
+    addBox(parent, geometries, bw - 2.0, 0.04, bd - 2.0, 0, stH + 0.02, 0, mats.wallOchreHall);
+    // Raised Abbot's head dais & lectern centered along back wall
+    addBox(parent, geometries, 5.2, 0.22, 2.4, 0, stH + 0.11, -bd * 0.34, mats.darkTimber);
+    addBox(parent, geometries, 3.2, 0.86, 1.05, 0, stH + 0.65, -bd * 0.34, mats.cinnabarWood);
+    addIncenseAndTeaSet(0, stH + 1.08, -bd * 0.34);
+    addArmchair(0, -bd * 0.34 - 0.92, 0);
+    // 6 long dining tables with red lacquer benches & neat ceramic rice bowls
+    for (const rx of [-6.0, 0, 6.0]) {
+      for (const rz of [-1.4, 2.4]) {
+        addBox(parent, geometries, 4.2, 0.78, 1.08, rx, stH + 0.39, rz, mats.darkTimber);
+        addBox(parent, geometries, 3.9, 0.42, 0.36, rx, stH + 0.21, rz + 0.88, mats.cinnabarWood);
+        addBox(parent, geometries, 3.9, 0.42, 0.36, rx, stH + 0.21, rz - 0.88, mats.cinnabarWood);
+        for (const bx of [-1.45, -0.48, 0.48, 1.45]) {
+          addCyl(0.11, 0.08, 0.1, rx + bx, stH + 0.83, rz + 0.24, mats.whiteMarble, 8);
+          addCyl(0.11, 0.08, 0.1, rx + bx, stH + 0.83, rz - 0.24, mats.whiteMarble, 8);
+        }
         colliders.push(
-          localBoxToWorldCollider(`COL_#16_T_${rx}_${rz}`, anchor, rotYDeg, rx - 1.8, rx + 1.8, rz - 0.52, rz + 0.52, stH, stH + 1.0, "prop"),
+          localBoxToWorldCollider(`COL_#16_T_${rx}_${rz}`, anchor, rotYDeg, rx - 2.12, rx + 2.12, rz - 0.56, rz + 0.56, stH, stH + 1.0, "prop"),
         );
       }
     }
+    // Side tea urn cabinet + hanging warm lanterns + `食存五观` plaque
+    addBookcase(-bw * 0.43, -bd * 0.05, 3.2, 2.2, Math.PI * 0.5);
+    addBox(parent, geometries, 2.4, 0.85, 0.9, bw * 0.38, stH + 0.425, -bd * 0.1, mats.darkTimber);
+    addCyl(0.32, 0.28, 0.56, bw * 0.38 - 0.5, stH + 1.13, -bd * 0.1, mats.bronzeBell, 10);
+    addCyl(0.32, 0.28, 0.56, bw * 0.38 + 0.5, stH + 1.13, -bd * 0.1, mats.bronzeBell, 10);
+    addLanternPair(5.5, stH + 3.45, 0.4);
+    addCalligraphyPlaque(parent, geometries, "食存五观", 3.6, 0.95, 0, stH + 3.25, -bd * 0.5 + 0.3, 0, mats);
     return;
   }
 
-  // #17 云水僧寮 (monk beds & lockers)
+  // #17 云水僧寮 (monks' dormitory)
   if (entityId === "#17") {
-    for (const bx of [-4.6, 4.6]) {
-      for (const bz of [-3.0, 0.8]) {
-        addBox(parent, geometries, 2.2, 0.44, 1.15, bx, stH + 0.22, bz, mats.darkTimber);
-        addBox(parent, geometries, 2.05, 0.12, 1.02, bx, stH + 0.5, bz, mats.plasterWarm);
+    for (const bx of [-5.2, 5.2]) {
+      for (const bz of [-3.2, 0.9]) {
+        addBox(parent, geometries, 2.5, 0.44, 1.25, bx, stH + 0.22, bz, mats.darkTimber);
+        addBox(parent, geometries, 2.35, 0.12, 1.12, bx, stH + 0.5, bz, mats.plasterWarm);
+        // Folded saffron quilt + bolster pillow
+        addBox(parent, geometries, 0.92, 0.14, 1.06, bx + (bx < 0 ? -0.62 : 0.62), stH + 0.62, bz, mats.wallImperialYellow);
+        addCyl(0.14, 0.14, 0.72, bx + (bx < 0 ? 0.86 : -0.86), stH + 0.62, bz, mats.cushionFabric, 8);
+        // Bedside locker chest
+        addBox(parent, geometries, 0.68, 0.64, 0.62, bx + (bx < 0 ? 1.65 : -1.65), stH + 0.32, bz, mats.cinnabarWood);
         colliders.push(
-          localBoxToWorldCollider(`COL_#17_B_${bx}_${bz}`, anchor, rotYDeg, bx - 1.12, bx + 1.12, bz - 0.6, bz + 0.6, stH, stH + 0.9, "prop"),
+          localBoxToWorldCollider(`COL_#17_B_${bx}_${bz}`, anchor, rotYDeg, bx - 1.28, bx + 1.28, bz - 0.65, bz + 0.65, stH, stH + 0.9, "prop"),
         );
       }
     }
+    // Shared study table, cushions, back robe wardrobes & hanging lanterns
+    addBox(parent, geometries, 2.6, 0.76, 1.2, 0, stH + 0.38, -0.8, mats.darkTimber);
+    addIncenseAndTeaSet(0, stH + 0.76, -0.8);
+    addPrayerCushions(parent, geometries, [[-1.0, 0.3], [1.0, 0.3]], stH, mats);
+    addBookcase(-4.0, -bd * 0.44, 3.0, 2.45, 0);
+    addBookcase(4.0, -bd * 0.44, 3.0, 2.45, 0);
+    addLanternPair(3.6, stH + 3.25, -0.5);
+    addCalligraphyPlaque(parent, geometries, "安心处", 2.8, 0.82, 0, stH + 3.15, -bd * 0.5 + 0.3, 0, mats);
+    return;
+  }
+
+  // #20 方丈禅院 (Abbot's Residence / Zen Courtyard)
+  if (entityId === "#20") {
+    addBox(parent, geometries, Math.min(8.2, bw * 0.52), 0.04, bd * 0.55, 0, stH + 0.02, -0.6, mats.cinnabarWood);
+    addFoldingScreen(0, -bd * 0.34, 6.2, 3.1);
+    // Elevated Abbot's dais + grand carved sandalwood chair + front tea/calligraphy desk
+    addBox(parent, geometries, 4.6, 0.24, 2.4, 0, stH + 0.12, -bd * 0.2, mats.darkTimber);
+    addArmchair(0, -bd * 0.24, 0);
+    addBox(parent, geometries, 3.8, 0.82, 1.15, 0, stH + 0.41, -bd * 0.05, mats.darkTimber);
+    addIncenseAndTeaSet(0, stH + 0.82, -bd * 0.05);
+    // Flanking guest reception chairs & side tea tables
+    for (const side of [-1, 1] as const) {
+      addArmchair(side * 4.6, -1.6, -side * Math.PI * 0.5);
+      addArmchair(side * 4.6, 1.4, -side * Math.PI * 0.5);
+      addBox(parent, geometries, 0.85, 0.62, 0.85, side * 4.6, stH + 0.31, -0.1, mats.darkTimber);
+      addCyl(0.1, 0.12, 0.14, side * 4.6, stH + 0.69, -0.1, mats.whiteMarble, 8);
+      addBookcase(side * (bw * 0.42), -bd * 0.15, 3.8, 2.75, -side * Math.PI * 0.5);
+      addPottedIndoorPlant(side * (bw * 0.36), bd * 0.26, 1.15);
+    }
+    addLanternPair(4.2, stH + 3.45, 0.2);
+    addCalligraphyPlaque(parent, geometries, "明心见性", 3.6, 0.92, 0, stH + 3.55, -bd * 0.5 + 0.3, 0, mats);
+    colliders.push(
+      localBoxToWorldCollider("COL_#20_DESK", anchor, rotYDeg, -1.95, 1.95, -bd * 0.05 - 0.6, -bd * 0.05 + 0.6, stH, stH + 1.0, "prop"),
+    );
+    return;
+  }
+
+  // #21 戒堂 (Precepts / Vinaya Hall)
+  if (entityId === "#21") {
+    // Stepped ordination dais + gilded canopy backdrop + offering table
+    addBox(parent, geometries, 6.2, 0.42, 3.2, 0, stH + 0.21, -bd * 0.28, mats.darkTimber);
+    addBox(parent, geometries, 4.8, 0.28, 2.4, 0, stH + 0.56, -bd * 0.28, mats.cinnabarWood);
+    addBox(parent, geometries, 3.6, 0.92, 1.1, 0, stH + 0.46, -bd * 0.08, mats.cinnabarWood);
+    addBox(parent, geometries, 3.4, 0.68, 0.06, 0, stH + 0.44, -bd * 0.08 + 0.56, mats.wallImperialYellow);
+    addIncenseAndTeaSet(0, stH + 0.92, -bd * 0.08);
+    addArmchair(0, -bd * 0.3, 0);
+    // Symmetrical rows of precept study desks & prayer cushions
+    for (const side of [-1, 1] as const) {
+      for (const rz of [1.2, 3.0]) {
+        addBox(parent, geometries, 2.8, 0.56, 0.68, side * 3.4, stH + 0.28, rz, mats.darkTimber);
+        addPrayerCushions(parent, geometries, [[side * 2.6, rz + 0.65], [side * 4.2, rz + 0.65]], stH, mats);
+      }
+      addBookcase(side * (bw * 0.42), -bd * 0.08, 3.2, 2.55, -side * Math.PI * 0.5);
+      addPottedIndoorPlant(side * (bw * 0.35), bd * 0.28, 1.05);
+    }
+    addLanternPair(3.4, stH + 3.4, 0.2);
+    addCalligraphyPlaque(parent, geometries, "严净毗尼", 3.4, 0.9, 0, stH + 3.35, -bd * 0.5 + 0.3, 0, mats);
+    colliders.push(
+      localBoxToWorldCollider("COL_#21_ALTAR", anchor, rotYDeg, -1.85, 1.85, -bd * 0.08 - 0.58, -bd * 0.08 + 0.58, stH, stH + 1.1, "altar"),
+    );
+    return;
+  }
+
+  // #13 客堂 (Guest Reception Hall)
+  if (entityId === "#13") {
+    addBox(parent, geometries, 3.2, 0.04, bd * 0.68, 0, stH + 0.02, 0.2, mats.cinnabarWood);
+    addFoldingScreen(0, -bd * 0.32, 5.4, 2.9);
+    addBox(parent, geometries, 3.4, 0.8, 1.08, 0, stH + 0.4, -bd * 0.14, mats.darkTimber);
+    addIncenseAndTeaSet(0, stH + 0.8, -bd * 0.14);
+    for (const side of [-1, 1] as const) {
+      for (const rz of [-0.6, 1.6]) {
+        addArmchair(side * 4.2, rz, -side * Math.PI * 0.5);
+      }
+      addBox(parent, geometries, 0.88, 0.62, 0.88, side * 4.2, stH + 0.31, 0.5, mats.darkTimber);
+      addCyl(0.1, 0.12, 0.15, side * 4.2, stH + 0.695, 0.5, mats.whiteMarble, 8);
+      addBookcase(side * (bw * 0.41), -bd * 0.1, 3.2, 2.5, -side * Math.PI * 0.5);
+      addPottedIndoorPlant(side * (bw * 0.34), bd * 0.26, 1.05);
+    }
+    addLanternPair(3.8, stH + 3.4, 0.3);
+    addCalligraphyPlaque(parent, geometries, "宾至如归", 3.4, 0.9, 0, stH + 3.3, -bd * 0.5 + 0.3, 0, mats);
+    colliders.push(
+      localBoxToWorldCollider("COL_#13_DESK", anchor, rotYDeg, -1.75, 1.75, -bd * 0.14 - 0.56, -bd * 0.14 + 0.56, stH, stH + 1.0, "prop"),
+    );
+    return;
+  }
+
+  // #15 祖堂 (Patriarchs' Ancestral Hall)
+  if (entityId === "#15") {
+    // Solemn stepped ancestral shrine (`祖师牌位龛`) with 5 gilded memorial tablets
+    addBox(parent, geometries, 7.2, 0.62, 1.8, 0, stH + 0.31, -bd * 0.32, mats.darkTimber);
+    addBox(parent, geometries, 6.2, 0.44, 1.35, 0, stH + 0.84, -bd * 0.32, mats.cinnabarWood);
+    for (const tx of [-2.0, -1.0, 0, 1.0, 2.0]) {
+      addBox(parent, geometries, 0.44, 1.28, 0.24, tx, stH + 1.7, -bd * 0.34, mats.cinnabarWood);
+      addBox(parent, geometries, 0.3, 1.04, 0.28, tx, stH + 1.72, -bd * 0.32, mats.gildedBronze);
+    }
+    // Long red-draped offering altar table + censer + flanking cushions & lanterns
+    addBox(parent, geometries, 4.6, 0.92, 1.15, 0, stH + 0.46, -bd * 0.08, mats.cinnabarWood);
+    addBox(parent, geometries, 4.4, 0.68, 0.06, 0, stH + 0.44, -bd * 0.08 + 0.58, mats.wallImperialYellow);
+    addIncenseAndTeaSet(0, stH + 0.92, -bd * 0.08);
+    for (const side of [-1, 1] as const) {
+      addBox(parent, geometries, 0.58, 2.6, 0.12, side * 4.4, stH + 2.4, -bd * 0.3, mats.wallImperialYellow);
+      addBox(parent, geometries, 0.42, 2.35, 0.16, side * 4.4, stH + 2.4, -bd * 0.3, mats.cinnabarWood);
+      addPottedIndoorPlant(side * (bw * 0.36), bd * 0.24, 1.1);
+    }
+    addPrayerCushions(parent, geometries, [[-2.0, 1.8], [0, 1.8], [2.0, 1.8], [-2.0, 3.2], [0, 3.2], [2.0, 3.2]], stH, mats);
+    addLanternPair(3.8, stH + 3.5, 0.0);
+    addCalligraphyPlaque(parent, geometries, "祖德流芳", 3.6, 0.95, 0, stH + 3.45, -bd * 0.5 + 0.3, 0, mats);
+    colliders.push(
+      localBoxToWorldCollider("COL_#15_ALTAR", anchor, rotYDeg, -2.35, 2.35, -bd * 0.08 - 0.6, -bd * 0.08 + 0.6, stH, stH + 1.1, "altar"),
+    );
     return;
   }
 
   // #23 莲池水榭 / #35 莲苑茶寮 (tea house tables overlooking the lotus pond!)
   if (entityId === "#23" || entityId === "#35") {
     for (const [tx, tz] of [[-2.8, -1.0], [2.8, -1.0], [0, -2.4]] as Array<[number, number]>) {
-      addBox(parent, geometries, 1.65, 0.56, 1.05, tx, stH + 0.28, tz, mats.darkTimber);
-      addBox(parent, geometries, 0.2, 0.22, 0.2, tx, stH + 0.67, tz, mats.bronzeBell);
-      addPrayerCushions(parent, geometries, [[tx - 0.9, tz], [tx + 0.9, tz]], stH, mats);
+      addBox(parent, geometries, 1.8, 0.56, 1.1, tx, stH + 0.28, tz, mats.darkTimber);
+      addIncenseAndTeaSet(tx, stH + 0.56, tz);
+      addPrayerCushions(parent, geometries, [[tx - 0.95, tz], [tx + 0.95, tz]], stH, mats);
       colliders.push(
-        localBoxToWorldCollider(`COL_${entityId}_TEA_${tx}_${tz}`, anchor, rotYDeg, tx - 0.85, tx + 0.85, tz - 0.55, tz + 0.55, stH, stH + 0.9, "prop"),
+        localBoxToWorldCollider(`COL_${entityId}_TEA_${tx}_${tz}`, anchor, rotYDeg, tx - 0.92, tx + 0.92, tz - 0.58, tz + 0.58, stH, stH + 0.9, "prop"),
       );
+    }
+    if (entityId === "#35") {
+      addBookcase(0, -bd * 0.42, 3.6, 2.4, 0);
+      addPottedIndoorPlant(-bw * 0.36, bd * 0.22, 1.0);
+      addPottedIndoorPlant(bw * 0.36, bd * 0.22, 1.0);
+      addLanternPair(3.0, stH + 3.05, 0.0);
+      addCalligraphyPlaque(parent, geometries, "清韵禅茶", 2.8, 0.78, 0, stH + 2.95, -bd * 0.5 + 0.3, 0, mats);
     }
     return;
   }
 
-  // #22 大寮 (kitchen counter & timber shelves)
+  // #22 大寮 (monastery kitchen: brick wok stoves, marble prep counter, earthenware jars & shelves)
   if (entityId === "#22") {
-    addBox(parent, geometries, bw * 0.68, 0.96, 1.35, 0, stH + 0.48, -bd * 0.28, mats.whiteMarble);
-    addBox(parent, geometries, 0.9, 0.3, 0.9, -2.2, stH + 1.11, -bd * 0.28, mats.bronzeBell);
-    addBox(parent, geometries, 0.9, 0.3, 0.9, 2.2, stH + 1.11, -bd * 0.28, mats.bronzeBell);
+    addBox(parent, geometries, bw * 0.68, 0.96, 1.38, 0, stH + 0.48, -bd * 0.28, mats.whiteMarble);
+    for (const wx of [-2.8, 0, 2.8]) {
+      addCyl(0.72, 0.68, 0.28, wx, stH + 1.1, -bd * 0.28, mats.darkCharcoalStone, 12);
+      addCyl(0.56, 0.68, 0.26, wx, stH + 1.34, -bd * 0.28, mats.bronzeBell, 12);
+    }
+    // Side storage pantry racks w/ grain & pickle earthenware jars
+    for (const side of [-1, 1] as const) {
+      addBookcase(side * (bw * 0.4), -0.2, 3.6, 2.35, -side * Math.PI * 0.5);
+      for (const jz of [1.8, 2.9]) {
+        addCyl(0.32, 0.26, 0.68, side * (bw * 0.34), stH + 0.34, jz, mats.cinnabarWood, 10);
+        addCyl(0.28, 0.28, 0.08, side * (bw * 0.34), stH + 0.7, jz, mats.darkTimber, 10);
+      }
+    }
+    addBox(parent, geometries, 3.2, 0.78, 1.15, 0, stH + 0.39, 1.2, mats.darkTimber);
+    addLanternPair(3.4, stH + 3.15, 0.1);
     colliders.push(
-      localBoxToWorldCollider(`COL_#22_CNTR`, anchor, rotYDeg, -bw * 0.35, bw * 0.35, -bd * 0.28 - 0.7, -bd * 0.28 + 0.7, stH, stH + 1.4, "prop"),
+      localBoxToWorldCollider("COL_#22_CNTR", anchor, rotYDeg, -bw * 0.35, bw * 0.35, -bd * 0.28 - 0.7, -bd * 0.28 + 0.7, stH, stH + 1.4, "prop"),
     );
     return;
   }
 
-  // Default serene hall furnishings (#13 客堂, #15 祖堂, #20 方丈禅院, #21 戒堂, #33/#34/#42)
-  addBox(parent, geometries, Math.min(3.4, bw * 0.42), 0.78, 1.0, 0, stH + 0.39, -bd * 0.16, mats.darkTimber);
-  addBox(parent, geometries, 0.3, 0.36, 0.3, -0.9, stH + 0.96, -bd * 0.16, mats.lanternGlow);
-  addBox(parent, geometries, 0.3, 0.3, 0.3, 0.9, stH + 0.93, -bd * 0.16, mats.bronzeBell);
+  // #33 西苑净房 (monastic washhouse / linen & basin shelves)
+  if (entityId === "#33") {
+    for (const side of [-1, 1] as const) {
+      addBookcase(side * (bw * 0.38), -bd * 0.08, 3.0, 2.25, -side * Math.PI * 0.5);
+      addBox(parent, geometries, 2.4, 0.72, 0.9, side * 2.2, stH + 0.36, -bd * 0.28, mats.whiteMarble);
+      addCyl(0.36, 0.28, 0.24, side * 2.2, stH + 0.84, -bd * 0.28, mats.bronzeBell, 12);
+    }
+    addLanternPair(2.4, stH + 2.95, 0.0);
+    return;
+  }
+
+  // Default richly furnished serene hall (#34, #42, etc.)
+  const dw = Math.min(3.8, bw * 0.44);
+  addBox(parent, geometries, dw, 0.8, 1.08, 0, stH + 0.4, -bd * 0.16, mats.darkTimber);
+  addIncenseAndTeaSet(0, stH + 0.8, -bd * 0.16);
   addPrayerCushions(parent, geometries, [[-1.1, bd * 0.1], [0, bd * 0.1], [1.1, bd * 0.1]], stH, mats);
+  for (const side of [-1, 1] as const) {
+    if (bw >= 10) {
+      addBookcase(side * (bw * 0.4), -bd * 0.1, 2.8, 2.35, -side * Math.PI * 0.5);
+      addPottedIndoorPlant(side * (bw * 0.32), bd * 0.22, 0.95);
+    }
+  }
+  addLanternPair(Math.min(3.2, bw * 0.28), stH + 3.05, 0.0);
   colliders.push(
-    localBoxToWorldCollider(`COL_${entityId}_DESK`, anchor, rotYDeg, -Math.min(1.75, bw * 0.22), Math.min(1.75, bw * 0.22), -bd * 0.16 - 0.52, -bd * 0.16 + 0.52, stH, stH + 1.0, "prop"),
+    localBoxToWorldCollider(`COL_${entityId}_DESK`, anchor, rotYDeg, -dw * 0.52, dw * 0.52, -bd * 0.16 - 0.56, -bd * 0.16 + 0.56, stH, stH + 1.0, "prop"),
   );
 }
 
@@ -4052,170 +5200,154 @@ function buildClosedPagoda(
   occluders: THREE.Object3D[],
 ) {
   const [ax, ay, az] = anchor;
-  const stH = Math.max(0.85, Math.min(1.35, width * 0.18));
-  const stW = width + 1.8;
+  const stH = Math.max(0.55, Math.min(1.15, width * 0.16));
+  const stW = width + 1.15;
+  // Authentic weathered Shaolin Pagoda Forest palette: aged terracotta-ochre brick, buff sandstone & blue-grey limestone!
   const bodyMat =
     tone === "stone"
-      ? mats.rockStone
+      ? mats.wallGreyBrick
       : tone === "ochre"
-      ? mats.plasterWarm
-      : mats.plasterWall;
-  const trimMat = tone === "stone" ? mats.whiteMarble : mats.darkTimber;
+      ? mats.sutraRedBrick
+      : mats.wallOchreHall;
+  const baseMat = tone === "stone" ? mats.rockStone : mats.graniteFlagstone;
+  const eaveMat = mats.darkCharcoalStone;
+  const trimMat = tone === "stone" ? mats.stoneRailing : mats.wallOchreHall;
 
   // Solid buried stone plinth so pagodas sit flush into sloped north terrain
-  const plinthDrop = 1.6;
+  const plinthDrop = 1.65;
   const plinthFullH = stH + plinthDrop;
 
   if (style === "stupa") {
-    // 1. White-warm rounded-bowl stupa (`覆钵塔`): stepped base -> lotus waist -> bulbous bowl -> harmika -> 13-ring spire
-    addBox(parent, geometries, stW, plinthFullH, stW, 0, stH - plinthFullH * 0.5, 0, mats.whiteMarble, false, true, occluders);
-    addBox(parent, geometries, width * 0.92, 0.72, width * 0.92, 0, stH + 0.36, 0, mats.whiteMarble, true, true, occluders);
-    addBox(parent, geometries, width * 0.8, 0.42, width * 0.8, 0, stH + 0.93, 0, mats.gildedBronze, false, true);
-
-    const bowlBaseY = stH + 1.14;
+    addBox(parent, geometries, stW, plinthFullH, stW, 0, stH - plinthFullH * 0.5, 0, baseMat, false, true, occluders);
+    addBox(parent, geometries, width * 0.9, 0.52, width * 0.9, 0, stH + 0.26, 0, trimMat, true, true, occluders);
+    const bowlBaseY = stH + 0.52;
     const bowlH = height * 0.46;
     const bowlPts: THREE.Vector2[] = [];
-    for (let i = 0; i <= 14; i++) {
-      const t = i / 14;
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
       const r =
         t < 0.25
-          ? width * (0.28 + t * 0.56)
-          : width * (0.42 * Math.sin(Math.min(1, (t - 0.12) / 0.88) * Math.PI * 0.85) + 0.08 * (1 - t));
-      bowlPts.push(new THREE.Vector2(Math.max(0.18, r), t * bowlH));
+          ? width * (0.28 + t * 0.52)
+          : width * (0.4 * Math.sin(Math.min(1, (t - 0.12) / 0.88) * Math.PI * 0.85) + 0.08 * (1 - t));
+      bowlPts.push(new THREE.Vector2(Math.max(0.16, r), t * bowlH));
     }
-    const bowlGeo = new THREE.LatheGeometry(bowlPts, 20);
+    const bowlGeo = new THREE.LatheGeometry(bowlPts, 16);
     geometries.push(bowlGeo);
     const bowl = new THREE.Mesh(bowlGeo, bodyMat);
-    bowl.position.y = bowlBaseY;
-    bowl.castShadow = true;
-    bowl.receiveShadow = true;
+    bowl.position.y = bowlBaseY; bowl.castShadow = true; bowl.receiveShadow = true;
     parent.add(bowl);
     occluders.push(bowl);
-
-    // Recessed blind arch niche (`假门盲券`) on south face of stupa base
-    addBox(parent, geometries, width * 0.34, width * 0.38, 0.12, 0, bowlBaseY + bowlH * 0.26, width * 0.37, mats.darkTimber);
-    addBox(parent, geometries, width * 0.26, width * 0.3, 0.16, 0, bowlBaseY + bowlH * 0.25, width * 0.38, mats.gildedBronze);
-
-    // Harmika (`须弥方座`) + tapering `十三天` rings + gilded jewel finial
     const hY = bowlBaseY + bowlH;
-    addBox(parent, geometries, width * 0.38, height * 0.08, width * 0.38, 0, hY + height * 0.04, 0, mats.whiteMarble, true, true, occluders);
-    const spireBaseY = hY + height * 0.08;
-    const spireH = height - (spireBaseY - stH);
-    const coneGeo = new THREE.ConeGeometry(width * 0.18, spireH * 0.72, 12);
-    geometries.push(coneGeo);
-    const cone = new THREE.Mesh(coneGeo, mats.gildedBronze);
-    cone.position.y = spireBaseY + spireH * 0.36;
-    parent.add(cone);
-
-    for (let k = 0; k < 5; k++) {
-      const f = k / 5;
-      const ringGeo = new THREE.CylinderGeometry(width * (0.19 - f * 0.1), width * (0.21 - f * 0.1), 0.14, 12);
-      geometries.push(ringGeo);
-      const ring = new THREE.Mesh(ringGeo, mats.gildedBronze);
-      ring.position.y = spireBaseY + spireH * (0.12 + f * 0.56);
-      parent.add(ring);
-    }
-    const jewelGeo = new THREE.SphereGeometry(width * 0.065, 10, 8);
-    geometries.push(jewelGeo);
-    const jewel = new THREE.Mesh(jewelGeo, mats.gildedBronze);
-    jewel.position.y = spireBaseY + spireH * 0.8;
-    parent.add(jewel);
-  } else if (style === "square-tang") {
-    // 2. Solid square Tang-style masonry pagoda (`方形密檐砖塔`) with blind arches & brick cornices
-    addBox(parent, geometries, stW, plinthFullH, stW, 0, stH - plinthFullH * 0.5, 0, mats.whiteMarble, false, true, occluders);
-    const spireH = height * 0.17;
-    const bodyTotalH = height - stH - spireH;
-    const tierH = bodyTotalH / tiers;
-
-    for (let i = 0; i < tiers; i++) {
-      const shrink = 1 - i * (0.44 / tiers);
-      const tw = width * shrink;
-      const y0 = stH + i * tierH;
-      const coreH = i === 0 ? tierH * 1.02 : tierH * 0.88;
-      addBox(parent, geometries, tw, coreH, tw, 0, y0 + coreH * 0.5, 0, i % 2 === 0 ? bodyMat : mats.plasterWall, true, true, occluders);
-
-      // Blind carved stone arch niches (`假门盲券`) on cardinal faces (closed solid masonry!)
-      const nicheW = tw * 0.28;
-      const nicheH = coreH * 0.58;
-      for (let f = 0; f < 4; f++) {
-        const ang = (f * Math.PI) / 2;
-        const off = tw * 0.5 + 0.03;
-        const nx = Math.sin(ang) * off;
-        const nz = Math.cos(ang) * off;
-        const nGeo = new THREE.BoxGeometry(nicheW, nicheH, 0.12);
-        geometries.push(nGeo);
-        const niche = new THREE.Mesh(nGeo, mats.darkTimber);
-        niche.position.set(nx, y0 + nicheH * 0.52, nz);
-        niche.rotation.y = ang;
-        parent.add(niche);
-      }
-
-      // Layered stepped brick cornice eave (`叠涩砖檐`)
-      const eaveH = Math.max(0.24, tierH * 0.14);
-      addBox(parent, geometries, tw * 1.24, eaveH, tw * 1.24, 0, y0 + coreH - eaveH * 0.15, 0, trimMat, true, true, occluders);
-      addBox(parent, geometries, tw * 1.38, eaveH * 0.72, tw * 1.38, 0, y0 + coreH + eaveH * 0.36, 0, mats.greyRoofTile, true, true, occluders);
-    }
-
-    const spireBaseY = stH + bodyTotalH;
-    const spireGeo = new THREE.ConeGeometry(width * 0.09, spireH, 4);
+    addBox(parent, geometries, width * 0.36, height * 0.07, width * 0.36, 0, hY + height * 0.035, 0, baseMat, true, true, occluders);
+    const spireGeo = new THREE.ConeGeometry(width * 0.15, height * 0.26, 10);
     geometries.push(spireGeo);
-    const spire = new THREE.Mesh(spireGeo, mats.gildedBronze);
-    spire.position.y = spireBaseY + spireH * 0.5;
-    spire.rotation.y = Math.PI * 0.25;
+    const spire = new THREE.Mesh(spireGeo, eaveMat);
+    spire.position.y = hY + height * 0.2;
     parent.add(spire);
+  } else if (style === "square-tang") {
+    // Photo-faithful weathered square dense-eave brick pagoda (`方形叠涩密檐砖塔`)
+    addBox(parent, geometries, stW, plinthFullH, stW, 0, stH - plinthFullH * 0.5, 0, baseMat, false, true, occluders);
+    addBox(parent, geometries, stW * 0.9, 0.26, stW * 0.9, 0, stH + 0.13, 0, eaveMat, false, true);
+    const shaftH = height * 0.34;
+    const eaveZoneH = height * 0.5;
+    const spireH = height * 0.14;
+    const shaftY = stH + 0.26;
+    // Tall ground-story brick shaft (`塔身`) w/ recessed carved stone epitaph plaque (`石刻塔铭`)
+    addBox(parent, geometries, width * 0.92, shaftH, width * 0.92, 0, shaftY + shaftH * 0.5, 0, bodyMat, true, true, occluders);
+    addBox(parent, geometries, width * 0.44, shaftH * 0.46, 0.1, 0, shaftY + shaftH * 0.52, width * 0.46 + 0.03, baseMat);
+    addBox(parent, geometries, width * 0.34, shaftH * 0.36, 0.14, 0, shaftY + shaftH * 0.52, width * 0.46 + 0.05, mats.darkCharcoalStone);
+    // Closely stacked corbeled dense eaves (`叠涩密檐`)
+    const eStart = shaftY + shaftH;
+    const stepH = eaveZoneH / tiers;
+    for (let i = 0; i < tiers; i++) {
+      const shrink = 1 - i * (0.48 / Math.max(1, tiers));
+      const tw = width * 0.9 * shrink;
+      const y0 = eStart + i * stepH;
+      // Dark recessed brick shadow neck
+      addBox(parent, geometries, tw * 0.92, stepH * 0.62, tw * 0.92, 0, y0 + stepH * 0.31, 0, bodyMat, true, true, occluders);
+      // Corbeled flaring lower brick band + crisp weathered grey stone eave slab
+      addBox(parent, geometries, tw * 1.16, stepH * 0.22, tw * 1.16, 0, y0 + stepH * 0.68, 0, trimMat, true, true);
+      addBox(parent, geometries, tw * 1.3, stepH * 0.24, tw * 1.3, 0, y0 + stepH * 0.88, 0, eaveMat, true, true);
+    }
+    // Weathered stone lotus-bud / bottle finial (`石刻宝瓶塔刹`)
+    const topY = eStart + eaveZoneH;
+    const fBase = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.16, width * 0.22, spireH * 0.28, 8), baseMat);
+    const fBud = new THREE.Mesh(new THREE.ConeGeometry(width * 0.11, spireH * 0.72, 8), eaveMat);
+    geometries.push(fBase.geometry, fBud.geometry);
+    fBase.position.y = topY + spireH * 0.14;
+    fBud.position.y = topY + spireH * 0.64;
+    parent.add(fBase, fBud);
   } else {
-    // 3. Solid closed octagonal pagoda (`八角密檐塔`) with recessed blind arch niches & upturned eaves
-    const baseGeo = new THREE.CylinderGeometry(stW * 0.5, stW * 0.56, plinthFullH, 8);
-    geometries.push(baseGeo);
-    const baseMesh = new THREE.Mesh(baseGeo, mats.whiteMarble);
+    // Photo-faithful weathered hexagonal/octagonal dense-eave brick-and-stone pagoda (`六角/八角密檐砖石塔`)
+    const sides = tiers >= 7 ? 8 : 6;
+    const baseGeo = new THREE.CylinderGeometry(stW * 0.52, stW * 0.58, plinthFullH, sides);
+    const waistGeo = new THREE.CylinderGeometry(width * 0.48, width * 0.52, 0.34, sides);
+    geometries.push(baseGeo, waistGeo);
+    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.position.y = stH - plinthFullH * 0.5;
     baseMesh.receiveShadow = true;
-    parent.add(baseMesh);
+    const waistMesh = new THREE.Mesh(waistGeo, eaveMat);
+    waistMesh.position.y = stH + 0.17;
+    parent.add(baseMesh, waistMesh);
     occluders.push(baseMesh);
 
-    const spireH = height * 0.16;
-    const bodyTotalH = height - stH - spireH;
-    const tierH = bodyTotalH / tiers;
+    const shaftH = height * (tiers >= 7 ? 0.26 : 0.32);
+    const eaveZoneH = height * (tiers >= 7 ? 0.56 : 0.5);
+    const spireH = height * 0.13;
+    const shaftY = stH + 0.34;
+    const r0 = width * 0.46;
+    const shaftGeo = new THREE.CylinderGeometry(r0 * 0.96, r0, shaftH, sides);
+    geometries.push(shaftGeo);
+    const shaft = new THREE.Mesh(shaftGeo, bodyMat);
+    shaft.position.y = shaftY + shaftH * 0.5;
+    shaft.castShadow = true; shaft.receiveShadow = true;
+    parent.add(shaft);
+    occluders.push(shaft);
+    // Front stone epitaph tablet (`塔铭碑`) + blind arch niche
+    addBox(parent, geometries, width * 0.32, shaftH * 0.5, 0.12, 0, shaftY + shaftH * 0.52, r0 * 0.88, baseMat);
+    addBox(parent, geometries, width * 0.24, shaftH * 0.38, 0.16, 0, shaftY + shaftH * 0.52, r0 * 0.89, mats.darkCharcoalStone);
 
+    const eStart = shaftY + shaftH;
+    const stepH = eaveZoneH / tiers;
     for (let i = 0; i < tiers; i++) {
-      const shrink = 1 - i * (0.48 / tiers);
-      const r = width * 0.48 * shrink;
-      const y0 = stH + i * tierH;
-
-      const coreGeo = new THREE.CylinderGeometry(r * 0.94, r, tierH * 0.92, 8);
-      geometries.push(coreGeo);
-      const core = new THREE.Mesh(coreGeo, i % 2 === 0 ? bodyMat : mats.plasterWarm);
-      core.position.y = y0 + tierH * 0.46;
-      core.castShadow = true;
-      core.receiveShadow = true;
-      parent.add(core);
-      occluders.push(core);
-
-      // Blind arch relief panels (`假门盲券`) on cardinal faces — ZERO real openings or doors!
-      if (i <= 2) {
-        for (let f = 0; f < 4; f++) {
-          const ang = (f * Math.PI) / 2;
-          const nw = r * 0.5;
-          const nh = tierH * (i === 0 ? 0.58 : 0.44);
-          const nGeo = new THREE.BoxGeometry(nw, nh, 0.12);
-          geometries.push(nGeo);
-          const niche = new THREE.Mesh(nGeo, mats.darkTimber);
-          niche.position.set(Math.sin(ang) * (r * 0.92), y0 + nh * 0.55, Math.cos(ang) * (r * 0.92));
-          niche.rotation.y = ang;
-          parent.add(niche);
-        }
-      }
-
-      const eaveTier = createOctagonalPagodaEaveTier(r * 0.85, r * 1.56, y0 + tierH * 0.72, tierH * 0.34, 0.28 * shrink);
-      mountRoofPack(parent, geometries, eaveTier, mats.greyRoofTile, mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders);
+      const shrink = 1 - i * (0.48 / Math.max(1, tiers));
+      const r = r0 * shrink;
+      const y0 = eStart + i * stepH;
+      const coreGeo = new THREE.CylinderGeometry(r * 0.9, r * 0.94, stepH * 0.68, sides);
+      const flareGeo = new THREE.CylinderGeometry(r * 1.18, r * 1.0, stepH * 0.2, sides);
+      const lipGeo = new THREE.CylinderGeometry(r * 1.24, r * 1.28, stepH * 0.22, sides);
+      geometries.push(coreGeo, flareGeo, lipGeo);
+      const core = new THREE.Mesh(coreGeo, bodyMat);
+      core.position.y = y0 + stepH * 0.34;
+      core.castShadow = true; core.receiveShadow = true;
+      const flare = new THREE.Mesh(flareGeo, trimMat);
+      flare.position.y = y0 + stepH * 0.72;
+      const lip = new THREE.Mesh(lipGeo, eaveMat);
+      lip.position.y = y0 + stepH * 0.9;
+      parent.add(core, flare, lip);
     }
 
-    const spireBaseY = stH + bodyTotalH;
-    const spireGeo = new THREE.ConeGeometry(width * 0.08, spireH, 8);
-    geometries.push(spireGeo);
-    const spire = new THREE.Mesh(spireGeo, mats.gildedBronze);
-    spire.position.y = spireBaseY + spireH * 0.5;
-    parent.add(spire);
+    const topY = eStart + eaveZoneH;
+    const fBase = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.28, r0 * 0.38, spireH * 0.28, sides), baseMat);
+    const fBud = new THREE.Mesh(new THREE.ConeGeometry(r0 * 0.18, spireH * 0.72, sides), eaveMat);
+    geometries.push(fBase.geometry, fBud.geometry);
+    fBase.position.y = topY + spireH * 0.14;
+    fBud.position.y = topY + spireH * 0.64;
+    parent.add(fBase, fBud);
+
+    // Authentic Shaolin foreground grand 7-tier pagoda horseshoe grey-brick enclosure wall + incense altar & stele!
+    if (tiers >= 7 && width >= 4.2) {
+      const ew = stW * 0.76;
+      const ez = stW * 0.72;
+      const wallH = 1.05;
+      addBox(parent, geometries, ew * 2, wallH, 0.34, 0, wallH * 0.5 - 0.15, -ez, mats.wallGreyBrick, false, true);
+      addBox(parent, geometries, 0.34, wallH, ez * 2.1, -ew, wallH * 0.5 - 0.15, 0.1, mats.wallGreyBrick, false, true);
+      addBox(parent, geometries, 0.34, wallH, ez * 2.1, ew, wallH * 0.5 - 0.15, 0.1, mats.wallGreyBrick, false, true);
+      // Small carved stone incense altar & flanking memorial stele inside court
+      addBox(parent, geometries, 1.35, 0.62, 0.72, 0, 0.31, stW * 0.68, baseMat);
+      addBox(parent, geometries, 0.72, 1.65, 0.22, ew * 0.58, 0.82, stW * 0.68, mats.wallGreyBrick);
+      addBox(parent, geometries, 0.86, 0.16, 0.32, ew * 0.58, 1.7, stW * 0.68, eaveMat);
+    }
   }
 
   // Solid impenetrable collider wrapping the closed monument base
@@ -4305,6 +5437,46 @@ export function buildV92Buildings(
   const hallLabels: V92HallLabelAnchor[] = [];
   const zoneNames: V92ZoneNameBounds[] = [];
   const builtEntityIds: string[] = [];
+  let carvedDoorMats: ReturnType<typeof createCarvedLatticeDoorMaterials> | null = null;
+  const getCarvedDoorMats = () => {
+    if (!carvedDoorMats) {
+      carvedDoorMats = createCarvedLatticeDoorMaterials();
+      extraDisposeFns.push(() => carvedDoorMats?.dispose());
+    }
+    return carvedDoorMats;
+  };
+  const addCarvedLatticeBayScreen = (
+    p: THREE.Object3D,
+    geos: THREE.BufferGeometry[],
+    cx: number,
+    baseY: number,
+    cz: number,
+    w: number,
+    h: number,
+  ) => {
+    const cm = getCarvedDoorMats();
+    const panels = Math.max(1, Math.round(w / 1.35));
+    const pw = w / panels;
+    const wainH = h * 0.34;
+    const waistH = 0.24;
+    const latBot = wainH + waistH + 0.08;
+    const latH = Math.max(0.5, h - latBot - 0.12);
+    // Outer frame rails
+    addBox(p, geos, w + 0.16, 0.14, 0.22, cx, baseY + h - 0.07, cz, cm.frameMat);
+    addBox(p, geos, w + 0.16, 0.14, 0.22, cx, baseY + 0.07, cz, cm.frameMat);
+    for (let i = 0; i <= panels; i++) {
+      addBox(p, geos, 0.11, h, 0.22, cx - w * 0.5 + i * pw, baseY + h * 0.5, cz, cm.frameMat);
+    }
+    for (let i = 0; i < panels; i++) {
+      const px = cx - w * 0.5 + (i + 0.5) * pw;
+      const innerW = Math.max(0.24, pw - 0.14);
+      addBox(p, geos, innerW, Math.max(0.32, wainH - 0.1), 0.12, px, baseY + wainH * 0.5 + 0.02, cz, cm.wainscotMat);
+      addBox(p, geos, pw - 0.06, 0.1, 0.18, px, baseY + wainH + 0.02, cz, cm.frameMat);
+      addBox(p, geos, innerW, waistH - 0.04, 0.12, px, baseY + wainH + waistH * 0.5 + 0.04, cz, cm.frameMat);
+      addBox(p, geos, pw - 0.06, 0.1, 0.18, px, baseY + wainH + waistH + 0.06, cz, cm.frameMat);
+      addBox(p, geos, innerW, latH, 0.1, px, baseY + latBot + latH * 0.5, cz, cm.latticeMat);
+    }
+  };
 
   let waterMesh: THREE.Mesh | null = null;
   let lotusPads: THREE.Group | null = null;
@@ -4610,16 +5782,176 @@ export function buildV92Buildings(
     }
 
     // ------------------------------------------------------------
-    // 4. #38 南山大照壁 (temporarily hidden via V92_FEATURE_FLAGS.showSouthScreenWall38)
+    // 4. #38 南山大照壁 (Wutai-style three-bay stepped carved brick & sandstone relief spirit wall)
     // ------------------------------------------------------------
     if (entity.id === "#38") {
       if (V92_FEATURE_FLAGS.showSouthScreenWall38) {
-        addBox(eGroup, geometries, 28, 0.6, 2.6, 0, 0.3, 0, mats.whiteMarble);
-        addBox(eGroup, geometries, 26, 4.9, 1.4, 0, 3.05, 0, mats.plasterWarm, true, true, occluders);
-        addBox(eGroup, geometries, 12, 2.6, 1.56, 0, 3.1, 0, mats.cinnabarWood);
-        addCalligraphyPlaque(eGroup, geometries, "南无阿弥陀佛", 8.2, 1.6, 0, 3.15, 0.82, 0, mats);
-        addLegacyCurvedHallRoof(eGroup, geometries, 26.2, 1.6, 1.45, 5.4, 0.75, mats.goldRoofTile, mats, "xieshan", false, occluders);
-        colliders.push({ id: "COL_#38", minX: ax - 14, maxX: ax + 14, minZ: az - 1.3, maxZ: az + 1.3, minY: ay, maxY: ay + 6.8, kind: "wall" });
+        const brickMat = mats.spiritWallBrick ?? mats.wallGreyBrick;
+        const diamondMat = mats.spiritWallDiamond ?? mats.plasterWarm;
+        const friezeMat = mats.spiritWallFrieze ?? mats.rockStone;
+        const medCenterMat = mats.spiritWallMedallionCenter ?? mats.gildedBronze;
+        const medSideMat = mats.spiritWallMedallionSide ?? mats.gildedBronze;
+        const spandrelMat = mats.spiritWallSpandrel ?? mats.rockStone;
+        const stoneTrim = mats.wallQuietStucco;
+        const tileMat = mats.greyRoofTile;
+        const ridgeMat = mats.darkCharcoalStone;
+
+        // 1) Monumental carved Xumizuo stone base (`须弥座`, 17.8m wide x 2.5m deep x 1.05m high -> leaves 9m wide clear passages both sides!)
+        addBox(eGroup, geometries, 17.8, 0.28, 2.5, 0, 0.14, 0, stoneTrim);
+        addBox(eGroup, geometries, 17.3, 0.14, 2.24, 0, 0.35, 0, brickMat);
+        addBox(eGroup, geometries, 16.9, 0.36, 1.98, 0, 0.60, 0, friezeMat);
+        addBox(eGroup, geometries, 17.4, 0.14, 2.26, 0, 0.85, 0, stoneTrim);
+        addBox(eGroup, geometries, 17.6, 0.16, 2.38, 0, 0.99, 0, diamondMat);
+        // Sculpted corner guardian beasts (`角兽`) resting on outer base shoulders
+        for (const sx of [-8.45, 8.45] as const) {
+          for (const sz of [-0.95, 0.95] as const) {
+            addBox(eGroup, geometries, 0.34, 0.32, 0.28, sx, 1.22, sz, diamondMat);
+            const headGeo = new THREE.SphereGeometry(0.15, 8, 8);
+            geometries.push(headGeo);
+            const head = new THREE.Mesh(headGeo, diamondMat);
+            head.position.set(sx, 1.46, sz * 1.05);
+            eGroup.add(head);
+          }
+        }
+
+        const baseY = 1.06;
+        const baySpecs = [
+          { cx: -5.7, w: 4.4, h: 4.0, pw: 3.1, ph: 2.3, medR: 0.56, medMat: medSideMat, brackets: 4 },
+          { cx: 0.0, w: 7.0, h: 4.9, pw: 4.6, ph: 3.2, medR: 0.88, medMat: medCenterMat, brackets: 7 },
+          { cx: 5.7, w: 4.4, h: 4.0, pw: 3.1, ph: 2.3, medR: 0.56, medMat: medSideMat, brackets: 4 },
+        ];
+        const wallD = 1.34;
+        // Solid outer masonry piers framing the three stepped bays
+        for (const [px, ph] of [[-8.2, 4.0], [-3.5, 4.9], [3.5, 4.9], [8.2, 4.0]] as Array<[number, number]>) {
+          addBox(eGroup, geometries, 0.96, ph, wallD + 0.08, px, baseY + ph * 0.5, 0, brickMat, true, true, occluders);
+        }
+
+        const addCarvedRoofTier = (cx: number, w: number, eaveY: number, roofH: number, isCenter: boolean) => {
+          const rw = w + (isCenter ? 1.1 : 0.72);
+          const rd = wallD + (isCenter ? 1.35 : 1.08);
+          const halfD = rd * 0.5;
+          const slopeLen = Math.hypot(halfD, roofH);
+          const tilt = Math.atan2(roofH, halfD);
+          // Front & back sloped grey-tile roof planes (FrontSide opaque boxes)
+          for (const dir of [-1, 1] as const) {
+            const slope = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.16, slopeLen), tileMat);
+            geometries.push(slope.geometry);
+            slope.position.set(cx, eaveY + roofH * 0.5, dir * halfD * 0.5);
+            slope.rotation.x = dir * tilt;
+            eGroup.add(slope);
+            // Round drip-tile eave fascia (`瓦当滴水檐`)
+            addBox(eGroup, geometries, rw + 0.08, 0.14, 0.14, cx, eaveY + 0.02, dir * (halfD - 0.02), ridgeMat);
+          }
+          // Solid gable infill wedge behind slopes
+          addBox(eGroup, geometries, rw - 0.25, roofH * 0.72, wallD * 0.76, cx, eaveY + roofH * 0.36, 0, ridgeMat);
+          // Sculpted horizontal main ridge beam (`正脊`)
+          const ridgeY = eaveY + roofH + 0.14;
+          addBox(eGroup, geometries, rw + 0.14, 0.32, 0.30, cx, ridgeY, 0, ridgeMat);
+          addBox(eGroup, geometries, rw - 0.2, 0.12, 0.34, cx, ridgeY + 0.16, 0, friezeMat);
+          // Curling dragon-tail `吻兽` end ornaments on ridge ends
+          const chiwenSides: number[] = isCenter ? [-1, 1] : [cx < 0 ? -1 : 1];
+          for (const s of chiwenSides) {
+            const ox = cx + s * (rw * 0.5 - 0.16);
+            addBox(eGroup, geometries, 0.28, 0.56, 0.32, ox, ridgeY + 0.34, 0, ridgeMat);
+            const curlGeo = new THREE.TorusGeometry(0.18, 0.075, 6, 12, Math.PI * 1.45);
+            geometries.push(curlGeo);
+            const curl = new THREE.Mesh(curlGeo, ridgeMat);
+            curl.position.set(ox - s * 0.04, ridgeY + 0.68, 0);
+            curl.rotation.z = s > 0 ? -0.35 : Math.PI + 0.35;
+            eGroup.add(curl);
+          }
+          // Central carved stupa finial (`宝刹`) crowning center ridge apex
+          if (isCenter) {
+            const fb = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.28, 12), ridgeMat);
+            const fm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 0.52, 12), diamondMat);
+            const ft = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.62, 10), ridgeMat);
+            geometries.push(fb.geometry, fm.geometry, ft.geometry);
+            fb.position.set(cx, ridgeY + 0.26, 0);
+            fm.position.set(cx, ridgeY + 0.62, 0);
+            ft.position.set(cx, ridgeY + 1.15, 0);
+            eGroup.add(fb, fm, ft);
+          }
+        };
+
+        for (const bay of baySpecs) {
+          const isCenter = bay.cx === 0;
+          // Core brick body of bay
+          addBox(eGroup, geometries, bay.w, bay.h, wallD, bay.cx, baseY + bay.h * 0.5, 0, brickMat, true, true, occluders);
+          // Carved frieze lintel band near top of bay (both faces)
+          const friezeY = baseY + bay.h - 0.88;
+          addBox(eGroup, geometries, bay.w + 0.04, 0.38, wallD + 0.14, bay.cx, friezeY, 0, friezeMat);
+          // Stone cornice trim under dougong bracket band
+          const brackBaseY = baseY + bay.h - 0.54;
+          addBox(eGroup, geometries, bay.w + 0.16, 0.12, wallD + 0.28, bay.cx, brackBaseY - 0.04, 0, stoneTrim);
+
+          // Both South (+1) and North (-1) faces carved identically!
+          const panelCY = baseY + (bay.h - 1.1) * 0.5 + 0.08;
+          for (const dir of [1, -1] as const) {
+            const faceZ = dir * (wallD * 0.5 + 0.035);
+            // Diagonal diamond-cut warm sandstone panel (`菱形斜砌浅石芯`)
+            addBox(eGroup, geometries, bay.pw, bay.ph, 0.06, bay.cx, panelCY, faceZ, diamondMat);
+            // Beveled border rails around diamond panel
+            addBox(eGroup, geometries, bay.pw + 0.16, 0.10, 0.09, bay.cx, panelCY + bay.ph * 0.5 + 0.03, faceZ, stoneTrim);
+            addBox(eGroup, geometries, bay.pw + 0.16, 0.10, 0.09, bay.cx, panelCY - bay.ph * 0.5 - 0.03, faceZ, stoneTrim);
+            addBox(eGroup, geometries, 0.10, bay.ph + 0.16, 0.09, bay.cx - bay.pw * 0.5 - 0.03, panelCY, faceZ, stoneTrim);
+            addBox(eGroup, geometries, 0.10, bay.ph + 0.16, 0.09, bay.cx + bay.pw * 0.5 + 0.03, panelCY, faceZ, stoneTrim);
+
+            // 4 carved corner floral spandrel reliefs (`四角缠枝莲花角花`)
+            const spSize = isCenter ? 0.58 : 0.42;
+            for (const sx of [-1, 1] as const) {
+              for (const sy of [-1, 1] as const) {
+                const spGeo = new THREE.PlaneGeometry(spSize, spSize);
+                geometries.push(spGeo);
+                const sp = new THREE.Mesh(spGeo, spandrelMat);
+                sp.position.set(
+                  bay.cx + sx * (bay.pw * 0.5 - spSize * 0.5),
+                  panelCY + sy * (bay.ph * 0.5 - spSize * 0.5),
+                  faceZ + dir * 0.042,
+                );
+                // Orient triangle hypotenuse toward panel center
+                sp.rotation.y = dir === 1 ? 0 : Math.PI;
+                if (sx > 0 && sy > 0) sp.rotation.z = Math.PI * 0.5;
+                else if (sx > 0 && sy < 0) sp.rotation.z = Math.PI;
+                else if (sx < 0 && sy < 0) sp.rotation.z = -Math.PI * 0.5;
+                eGroup.add(sp);
+              }
+            }
+
+            // Recessed circular high-relief stone medallion (Bodhisattva center / coiled dragon sides)
+            const ringGeo = new THREE.TorusGeometry(bay.medR + 0.04, 0.075, 10, 28);
+            const discGeo = new THREE.CircleGeometry(bay.medR, 28);
+            geometries.push(ringGeo, discGeo);
+            const ring = new THREE.Mesh(ringGeo, stoneTrim);
+            ring.position.set(bay.cx, panelCY, faceZ + dir * 0.075);
+            const disc = new THREE.Mesh(discGeo, bay.medMat);
+            disc.position.set(bay.cx, panelCY, faceZ + dir * 0.088);
+            if (dir === -1) disc.rotation.y = Math.PI;
+            eGroup.add(ring, disc);
+
+            // Carved brick/stone dougong bracket sets (`砖雕仿木斗拱`) beneath overhanging eaves
+            for (let b = 0; b < bay.brackets; b++) {
+              const bx = bay.cx - bay.w * 0.42 + (bay.w * 0.84 * b) / Math.max(1, bay.brackets - 1);
+              addBox(eGroup, geometries, 0.22, 0.30, 0.24, bx, brackBaseY + 0.16, dir * (wallD * 0.5 + 0.14), ridgeMat);
+              addBox(eGroup, geometries, 0.38, 0.14, 0.38, bx, brackBaseY + 0.36, dir * (wallD * 0.5 + 0.20), stoneTrim);
+              addBox(eGroup, geometries, 0.50, 0.12, 0.52, bx, brackBaseY + 0.48, dir * (wallD * 0.5 + 0.24), ridgeMat);
+            }
+          }
+
+          // Stepped overhanging grey-tile flush-gable roof crowning each bay!
+          addCarvedRoofTier(bay.cx, bay.w, baseY + bay.h + 0.02, isCenter ? 1.18 : 0.90, isCenter);
+        }
+
+        // Solid wall collider matching exact Xumizuo base (leaves spacious 9m open bypass walkways both west & east!)
+        colliders.push({
+          id: "COL_#38",
+          minX: ax - 9.0,
+          maxX: ax + 9.0,
+          minZ: az - 1.3,
+          maxZ: az + 1.3,
+          minY: ay,
+          maxY: ay + 7.2,
+          kind: "wall",
+        });
       }
       group.add(eGroup);
       builtEntityIds.push(entity.id);
@@ -4680,10 +6012,12 @@ export function buildV92Buildings(
       const stW = entity.stylobate?.width ?? bw + 4;
       const stD = entity.stylobate?.depth ?? bd + 4;
 
+      const isBellTower = entity.id === "#11";
       addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, mats.whiteMarble, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, stD, stH, mats);
-      addBox(eGroup, geometries, bw - 0.5, 0.036, bd - 0.5, 0, stH + 0.018, 0, mats.jinzhuanFloor);
-      const lowerH = bh * 0.42;
+      // Raised cleanly above stylobate (0.018m gap) to guarantee zero floor z-fighting flicker!
+      addBox(eGroup, geometries, bw - 0.5, 0.04, bd - 0.5, 0, stH + 0.038, 0, mats.jinzhuanFloor);
+      const lowerH = 5.2;
       const wallT = 0.5;
       const bellWallMat = pickBuildingWallMat(entity.id, mats);
       buildStoneArchPortalFrame(eGroup, geometries, 0, stH, bd * 0.5, 3.0, 3.8, wallT, mats);
@@ -4695,7 +6029,7 @@ export function buildV92Buildings(
           w: 3.0,
           h: 3.8,
           doorId: `DOOR_${entity.id}_S`,
-          doorLabel: entity.id === "#11" ? "钟楼正门" : "鼓楼正门",
+          doorLabel: isBellTower ? "钟楼正门" : "鼓楼正门",
           initialOpen: true,
           swingDir: -1,
           style: "lattice",
@@ -4712,11 +6046,51 @@ export function buildV92Buildings(
         localBoxToWorldCollider(`COL_${entity.id}_W`, entity.anchor, entity.rotYDeg, -bw * 0.5 - 0.3, -bw * 0.5 + 0.3, -bd * 0.5, bd * 0.5, stH, stH + lowerH, "wall"),
         localBoxToWorldCollider(`COL_${entity.id}_E`, entity.anchor, entity.rotYDeg, bw * 0.5 - 0.3, bw * 0.5 + 0.3, -bd * 0.5, bd * 0.5, stH, stH + lowerH, "wall"),
       );
-      // Ground-floor interior warm limewash liners, shrine table, ceiling joists & prayer cushion
-      addInteriorWallLiners(eGroup, geometries, bw, bd, lowerH, wallT, stH, mats);
-      addBox(eGroup, geometries, bw - 0.9, 0.22, bd - 0.9, 0, stH + lowerH - 0.12, 0, mats.darkTimber);
-      addFunctionalInteriorProps(eGroup, geometries, entity.id, bw, bd, stH, mats, entity.anchor, entity.rotYDeg, colliders);
-      addCalligraphyPlaque(eGroup, geometries, entity.id === "#11" ? "晨钟楼" : "暮鼓楼", 2.8, 0.85, 0, stH + lowerH - 1.1, bd * 0.5 + 0.38, 0, mats);
+
+      // Rich, flicker-free pillar-free 1F sanctuary for BOTH #10 暮鼓楼 & #11 晨钟楼:
+      // Ceiling joists stop cleanly WEST of the stairwell (X <= 2.95) & omit Z=-3.0 so NO overhead beam cuts across stairs!
+      {
+        const inW = bw - wallT - 0.36;
+        const inD = bd - wallT - 0.36;
+        addBox(eGroup, geometries, inW, 0.28, 0.12, 0, stH + 0.18, -inD * 0.5, mats.darkTimber);
+        addBox(eGroup, geometries, 0.12, 0.28, inD, -inW * 0.5, stH + 0.18, 0, mats.darkTimber);
+        addBox(eGroup, geometries, 0.12, 0.28, inD, inW * 0.5, stH + 0.18, 0, mats.darkTimber);
+        // Shortened dark-timber ceiling joists strictly outside the east/north stairwell opening!
+        const joistMinX = -inW * 0.5;
+        const joistMaxX = 2.95;
+        const joistW = joistMaxX - joistMinX;
+        const joistCX = (joistMinX + joistMaxX) * 0.5;
+        for (const gz of [0.0, 3.0]) {
+          addBox(eGroup, geometries, joistW, 0.26, 0.28, joistCX, stH + lowerH - 0.22, gz, mats.darkTimber);
+        }
+        // Carved stone stele on west side + centered walnut incense blessing table & prayer cushion (no center pillar!)
+        addBox(eGroup, geometries, 1.35, 0.36, 0.72, -3.55, stH + 0.22, -1.2, mats.whiteMarble);
+        addBox(eGroup, geometries, 1.05, 2.35, 0.26, -3.55, stH + 1.56, -1.2, mats.darkCharcoalStone);
+        addBox(eGroup, geometries, 1.18, 0.22, 0.34, -3.55, stH + 2.78, -1.2, mats.whiteMarble);
+        addBox(eGroup, geometries, 2.4, 0.82, 1.0, 0, stH + 0.44, -2.0, mats.darkTimber, false, true);
+        addBox(eGroup, geometries, 2.48, 0.08, 1.08, 0, stH + 0.86, -2.0, mats.cinnabarWood);
+        const incGeo = new THREE.CylinderGeometry(0.24, 0.17, 0.3, 12);
+        geometries.push(incGeo);
+        const inc = new THREE.Mesh(incGeo, mats.gildedBronze);
+        inc.position.set(0, stH + 1.04, -2.0);
+        eGroup.add(inc);
+        colliders.push(
+          localBoxToWorldCollider(`COL_${entity.id}_1F_TABLE`, entity.anchor, entity.rotYDeg, -1.25, 1.25, -2.55, -1.45, stH, stH + 1.1, "prop"),
+        );
+        addPrayerCushions(eGroup, geometries, [[0, -0.55]], stH + 0.04, mats);
+        addCalligraphyPlaque(eGroup, geometries, isBellTower ? "闻钟悟道" : "暮鼓醒世", 2.0, 0.65, -1.65, stH + 3.6, -bd * 0.5 + 0.42, 0, mats);
+        addCalligraphyPlaque(eGroup, geometries, isBellTower ? "二楼钟阁 ↑" : "二楼鼓阁 ↑", 1.85, 0.56, bw * 0.5 - 0.42, stH + 3.25, 2.4, -Math.PI / 2, mats);
+        for (const [lx, lz] of [[-2.4, 3.8], [2.4, 3.8], [0, 0.2]] as Array<[number, number]>) {
+          const lb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mats.lanternGlow);
+          geometries.push(lb.geometry);
+          lb.scale.set(1, 1.25, 1);
+          lb.position.set(lx, stH + 3.9, lz);
+          eGroup.add(lb);
+          addBox(eGroup, geometries, 0.04, 1.25, 0.04, lx, stH + 4.75, lz, mats.darkTimber);
+        }
+      }
+
+      addCalligraphyPlaque(eGroup, geometries, isBellTower ? "晨钟楼" : "暮鼓楼", 2.8, 0.85, 0, stH + lowerH - 1.05, bd * 0.5 + 0.42, 0, mats);
       addExteriorStoneDadoAndFrieze(eGroup, geometries, bw, bd, stH, lowerH, mats, { wallThick: wallT, dadoH: 0.56, friezeH: 0.42, friezeTopDrop: 0.28 });
 
       const btRisers = Math.max(4, Math.round(stH / 0.16));
@@ -4724,7 +6098,7 @@ export function buildV92Buildings(
       addAxisStepsLocalZ(
         eGroup, geometries, 0, 3.8, stD * 0.5 + btRun, 0, stD * 0.5, stH,
         btRisers, mats.stairTread, walkables,
-        `WALK_STEPS_${entity.id}`, entity.id === "#11" ? "钟楼石阶" : "鼓楼石阶",
+        `WALK_STEPS_${entity.id}`, isBellTower ? "钟楼石阶" : "鼓楼石阶",
         entity.anchor, entity.rotYDeg, 8,
       );
       // Flanking white-marble stair cheek walls (`垂带石`) strictly outside walkable treads
@@ -4736,7 +6110,7 @@ export function buildV92Buildings(
       walkables.push(
         makeRectWalkable({
           id: `WALK_INTERIOR_${entity.id}`,
-          label: entity.id === "#11" ? "钟楼室内" : "鼓楼室内",
+          label: isBellTower ? "钟楼一楼" : "鼓楼室内",
           priority: 6,
           kind: "interior",
           minX: Math.min(tA[0], tB[0]),
@@ -4747,20 +6121,23 @@ export function buildV92Buildings(
         }),
       );
 
-      const isBellTower = entity.id === "#11";
       // Distinct twin-tower silhouettes:
-      // #11 钟楼 (East): crisp white-marble battered stone bastion + OPEN OCTAGONAL upper bell belfry (`八角攒尖`)
+      // #11 钟楼 (East): crisp white-marble corner buttresses + RIGHT-SIDE-UP octagonal upper bell chamber (`八角攒尖顶`)
       // #10 鼓楼 (West): battered crimson-stucco masonry bastion + WIDE SQUARE cantilevered upper drum loft (`重檐歇山`)
       if (isBellTower) {
-        // White-marble stepped corner buttresses distinguishing the stone bell bastion
         for (const sx of [-1, 1] as const) {
           for (const sz of [-1, 1] as const) {
             addBox(eGroup, geometries, 0.95, lowerH + 0.35, 0.95, sx * (bw * 0.5 + 0.12), stH + (lowerH + 0.35) * 0.5, sz * (bd * 0.5 + 0.12), mats.whiteMarble);
           }
         }
       } else {
-        // Bold horizontal white-marble belt course + corner dark-timber bracing on the drum bastion
-        addBox(eGroup, geometries, bw + 0.42, 0.32, bd + 0.42, 0, stH + lowerH * 0.62, 0, mats.stoneRailing);
+        // Exterior-only stone belt course (4 thin perimeter strips; never slice across interior stairwell!)
+        const beltY = stH + lowerH * 0.62;
+        const beltT = 0.24;
+        addBox(eGroup, geometries, bw + 0.42, 0.32, beltT, 0, beltY, bd * 0.5 + 0.09, mats.stoneRailing);
+        addBox(eGroup, geometries, bw + 0.42, 0.32, beltT, 0, beltY, -bd * 0.5 - 0.09, mats.stoneRailing);
+        addBox(eGroup, geometries, beltT, 0.32, bd + 0.42, bw * 0.5 + 0.09, beltY, 0, mats.stoneRailing);
+        addBox(eGroup, geometries, beltT, 0.32, bd + 0.42, -bw * 0.5 - 0.09, beltY, 0, mats.stoneRailing);
         for (const sx of [-1, 1] as const) {
           for (const sz of [-1, 1] as const) {
             addBox(eGroup, geometries, 0.62, lowerH, 0.62, sx * (bw * 0.5 + 0.06), stH + lowerH * 0.5, sz * (bd * 0.5 + 0.06), mats.darkTimber);
@@ -4769,13 +6146,13 @@ export function buildV92Buildings(
       }
 
       const lowerSkirt = createSolidCurvedDoubleEaveSkirt({
-        inRx: bw * 0.45,
-        inRz: bd * 0.45,
-        lowRx: bw * 0.5 + (isBellTower ? 1.35 : 1.75),
-        lowRz: bd * 0.5 + (isBellTower ? 1.35 : 1.75),
+        inRx: bw * 0.44,
+        inRz: bd * 0.44,
+        lowRx: bw * 0.5 + (isBellTower ? 1.55 : 1.75),
+        lowRz: bd * 0.5 + (isBellTower ? 1.55 : 1.75),
         lowEaveY: stH + lowerH - 0.1,
-        waistTopY: stH + lowerH + 1.3,
-        lowerFeiyanLift: isBellTower ? 0.58 : 0.36,
+        waistTopY: stH + lowerH + (isBellTower ? 0.92 : 1.3),
+        lowerFeiyanLift: isBellTower ? 0.55 : 0.36,
       });
       mountRoofPack(
         eGroup, geometries, lowerSkirt,
@@ -4783,126 +6160,534 @@ export function buildV92Buildings(
         mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders,
       );
 
-      // Sealed masonry/timber drum-loft neck rising above lower skirt so `平座斗拱` clears roof tiles cleanly
-      const neckBaseY = stH + lowerH + 1.18;
-      const upperY = isBellTower ? stH + lowerH + 1.25 : stH + lowerH + 1.82;
-      if (!isBellTower) {
-        addBox(eGroup, geometries, bw * 0.78, upperY - neckBaseY + 0.2, bd * 0.78, 0, (neckBaseY + upperY) * 0.5 - 0.05, 0, mats.wallImperialRed, true, true, occluders);
-      }
-      const upperH = isBellTower ? bh * 0.34 : bh * 0.27;
+      // Unified 2F elevation (7.25m) & open-air pavilion height (5.65m) for BOTH #10 暮鼓楼 & #11 晨钟楼!
+      const upperY = stH + lowerH + 0.85; // 7.25m exact!
+      const upperH = 5.65;
+      const tid = entity.id;
+      const tLabel = isBellTower ? "钟楼" : "鼓楼";
+
+      {
+        // ============================================================
+        // SOLID WALKABLE U-SHAPED RED-TIMBER STAIRCASE (1F 1.2m -> 2F 7.25m)
+        // Open-sky stairwell (ZERO overhead cross-beams or floor slabs slicing across stairs!)
+        // ============================================================
+        const midY = (stH + upperY) * 0.5; // 4.225m
+        const stairW = 1.9;
+        const nF1 = 18;
+        // Flight 1 (East wall, heading north -Z: Z=+4.0 -> -2.4, X=4.1)
+        for (let i = 0; i < nF1; i++) {
+          const t0 = i / nF1;
+          const t1 = (i + 1) / nF1;
+          const z0 = 4.0 + t0 * (-2.4 - 4.0);
+          const z1 = 4.0 + t1 * (-2.4 - 4.0);
+          const stepY = stH + t1 * (midY - stH);
+          const hUnder = stepY - stH;
+          addBox(eGroup, geometries, stairW, hUnder, Math.abs(z1 - z0) + 0.03, 4.1, stH + hUnder * 0.5, (z0 + z1) * 0.5, mats.darkTimber, false, true);
+          const pA = localPtToWorld(entity.anchor, entity.rotYDeg, 4.1 - stairW * 0.5, stepY, Math.min(z0, z1));
+          const pB = localPtToWorld(entity.anchor, entity.rotYDeg, 4.1 + stairW * 0.5, stepY, Math.max(z0, z1));
+          walkables.push(makeRectWalkable({
+            id: `WALK_${tid}_STAIR_F1_${i}`,
+            label: `${tLabel}东段楼梯`,
+            priority: 9,
+            kind: "stair",
+            minX: Math.min(pA[0], pB[0]),
+            maxX: Math.max(pA[0], pB[0]),
+            minZ: Math.min(pA[2], pB[2]),
+            maxZ: Math.max(pA[2], pB[2]),
+            yFn: () => ay + stepY,
+          }));
+          if (stepY - stH > 0.65) {
+            colliders.push(
+              localBoxToWorldCollider(
+                `COL_${tid}_STAIR_F1_UNDER_${i}`,
+                entity.anchor,
+                entity.rotYDeg,
+                4.1 - stairW * 0.5,
+                4.1 + stairW * 0.5,
+                Math.min(z0, z1),
+                Math.max(z0, z1),
+                stH,
+                stepY - 0.38,
+                "wall",
+              ),
+            );
+          }
+        }
+        const f1RailLen = Math.hypot(6.4, midY - stH);
+        const f1Rail = addBox(eGroup, geometries, 0.1, 0.1, f1RailLen, 3.16, (stH + midY) * 0.5 + 0.88, 0.8, mats.cinnabarWood);
+        f1Rail.rotation.x = Math.atan2(midY - stH, 6.4);
+        for (let bi = 0; bi <= 6; bi++) {
+          const t = bi / 6;
+          const pz = 4.0 - t * 6.4;
+          const py = stH + t * (midY - stH);
+          addBox(eGroup, geometries, 0.08, 0.9, 0.08, 3.16, py + 0.45, pz, mats.cinnabarWood);
+        }
+        colliders.push(
+          localBoxToWorldCollider(`COL_${tid}_STAIR_F1_SIDE`, entity.anchor, entity.rotYDeg, 3.02, 3.16, -2.4, 3.85, stH, midY + 1.0, "wall"),
+        );
+
+        // Mid-Landing (NE corner: X∈[3.15, 5.15], Z∈[-5.1, -2.4], y = midY)
+        addBox(eGroup, geometries, 2.0, midY - stH, 2.75, 4.15, stH + (midY - stH) * 0.5, -3.75, mats.darkTimber, false, true);
+        const mlA = localPtToWorld(entity.anchor, entity.rotYDeg, 3.15, midY, -5.1);
+        const mlB = localPtToWorld(entity.anchor, entity.rotYDeg, 5.15, midY, -2.4);
+        walkables.push(makeRectWalkable({
+          id: `WALK_${tid}_STAIR_MID`,
+          label: `${tLabel}楼梯转角平台`,
+          priority: 9,
+          kind: "interior",
+          minX: Math.min(mlA[0], mlB[0]),
+          maxX: Math.max(mlA[0], mlB[0]),
+          minZ: Math.min(mlA[2], mlB[2]),
+          maxZ: Math.max(mlA[2], mlB[2]),
+          yFn: () => ay + midY,
+        }));
+        colliders.push(
+          localBoxToWorldCollider(`COL_${tid}_STAIR_MID_BODY`, entity.anchor, entity.rotYDeg, 3.15, 5.15, -5.1, -2.4, stH, midY - 0.1, "wall"),
+        );
+
+        // Flight 2 (North wall, heading west -X: X=+3.2 -> -3.2, Z=-4.0)
+        const nF2 = 18;
+        for (let i = 0; i < nF2; i++) {
+          const t0 = i / nF2;
+          const t1 = (i + 1) / nF2;
+          const x0 = 3.2 + t0 * (-3.2 - 3.2);
+          const x1 = 3.2 + t1 * (-3.2 - 3.2);
+          const stepY = midY + t1 * (upperY - midY);
+          const thickY = Math.max(0.28, (upperY - midY) / nF2 + 0.12);
+          addBox(eGroup, geometries, Math.abs(x1 - x0) + 0.03, thickY, stairW, (x0 + x1) * 0.5, stepY - thickY * 0.5, -4.0, mats.darkTimber, false, true);
+          const pA = localPtToWorld(entity.anchor, entity.rotYDeg, Math.min(x0, x1), stepY, -4.0 - stairW * 0.5);
+          const pB = localPtToWorld(entity.anchor, entity.rotYDeg, Math.max(x0, x1), stepY, -4.0 + stairW * 0.5);
+          walkables.push(makeRectWalkable({
+            id: `WALK_${tid}_STAIR_F2_${i}`,
+            label: `${tLabel}北段楼梯`,
+            priority: 9,
+            kind: "stair",
+            minX: Math.min(pA[0], pB[0]),
+            maxX: Math.max(pA[0], pB[0]),
+            minZ: Math.min(pA[2], pB[2]),
+            maxZ: Math.max(pA[2], pB[2]),
+            yFn: () => ay + stepY,
+          }));
+        }
+        const f2RailLen = Math.hypot(6.4, upperY - midY);
+        const f2Rail = addBox(eGroup, geometries, f2RailLen, 0.1, 0.1, 0, (midY + upperY) * 0.5 + 0.88, -3.06, mats.cinnabarWood);
+        f2Rail.rotation.z = -Math.atan2(upperY - midY, 6.4);
+        for (let bi = 0; bi <= 6; bi++) {
+          const t = bi / 6;
+          const px = 3.2 - t * 6.4;
+          const py = midY + t * (upperY - midY);
+          addBox(eGroup, geometries, 0.08, 0.9, 0.08, px, py + 0.45, -3.06, mats.cinnabarWood);
+        }
+        colliders.push(
+          localBoxToWorldCollider(`COL_${tid}_STAIR_F2_SIDE`, entity.anchor, entity.rotYDeg, -2.95, 3.2, -3.02, -2.88, midY, upperY - 0.02, "guardrail"),
+        );
+
+        // ============================================================
+        // 2F OPEN-SKY L-SHAPED GALLERY DECK (ZERO SLAB OVER FLIGHT 1 OR FLIGHT 2!)
+        // ============================================================
+        const deckSlabT = 0.28;
+        // Main west/center slab: X∈[-5.3, 3.08], Z∈[-3.0, 5.3] (cleanly west of Flight 1!)
+        addBox(eGroup, geometries, 8.38, deckSlabT, 8.3, -1.11, upperY - deckSlabT * 0.5, 1.15, mats.paleStoneFloor, false, true);
+        // Narrow south-east strip behind Flight 1 entrance: X∈[3.08, 5.3], Z∈[4.05, 5.3]
+        addBox(eGroup, geometries, 2.22, deckSlabT, 1.25, 4.19, upperY - deckSlabT * 0.5, 4.675, mats.paleStoneFloor, false, true);
+        // West top-of-stair landing slab: X∈[-5.3, -3.1], Z∈[-5.3, -3.0]
+        addBox(eGroup, geometries, 2.2, deckSlabT, 2.3, -4.2, upperY - deckSlabT * 0.5, -4.15, mats.paleStoneFloor, false, true);
+
+        const regWalk = (id: string, label: string, x0: number, x1: number, z0: number, z1: number) => {
+          const pA = localPtToWorld(entity.anchor, entity.rotYDeg, x0, upperY, z0);
+          const pB = localPtToWorld(entity.anchor, entity.rotYDeg, x1, upperY, z1);
+          walkables.push(makeRectWalkable({
+            id,
+            label,
+            priority: 9,
+            kind: "interior",
+            minX: Math.min(pA[0], pB[0]),
+            maxX: Math.max(pA[0], pB[0]),
+            minZ: Math.min(pA[2], pB[2]),
+            maxZ: Math.max(pA[2], pB[2]),
+            yFn: () => ay + upperY,
+          }));
+        };
+        regWalk(`WALK_${tid}_2F_MAIN_W`, `${tLabel}二楼${isBellTower ? "钟阁" : "鼓阁"}`, -5.25, 3.08, -3.0, 5.25);
+        regWalk(`WALK_${tid}_2F_MAIN_SE`, `${tLabel}二楼东南廊`, 3.08, 5.25, 4.05, 5.25);
+        regWalk(`WALK_${tid}_2F_LAND`, `${tLabel}二楼梯口`, -5.25, -3.1, -5.25, -3.0);
+
+        // Red-lacquered L-shaped stairwell safety guardrails framing open cutout cleanly (zero overlap!)
+        // South edge of Flight 2 cutout: Z = -3.02, X∈[-2.9, 3.06]
+        addBox(eGroup, geometries, 5.96, 0.1, 0.12, 0.08, upperY + 0.96, -3.02, mats.cinnabarWood);
+        addBox(eGroup, geometries, 5.96, 0.08, 0.1, 0.08, upperY + 0.18, -3.02, mats.cinnabarWood);
+        for (let bx = -2.8; bx <= 3.0; bx += 0.65) {
+          addBox(eGroup, geometries, 0.07, 0.96, 0.08, bx, upperY + 0.48, -3.02, mats.cinnabarWood);
+        }
+        // West edge of Flight 1 cutout: X = 3.08, Z∈[-3.0, 4.02]
+        addBox(eGroup, geometries, 0.12, 0.1, 7.02, 3.08, upperY + 0.96, 0.51, mats.cinnabarWood);
+        addBox(eGroup, geometries, 0.1, 0.08, 7.02, 3.08, upperY + 0.18, 0.51, mats.cinnabarWood);
+        for (let bz = -2.85; bz <= 4.0; bz += 0.68) {
+          addBox(eGroup, geometries, 0.08, 0.96, 0.07, 3.08, upperY + 0.48, bz, mats.cinnabarWood);
+        }
+        // South lip of Flight 1 cutout: Z = 4.05, X∈[3.16, 5.15]
+        addBox(eGroup, geometries, 1.99, 0.1, 0.12, 4.155, upperY + 0.96, 4.05, mats.cinnabarWood);
+        addBox(eGroup, geometries, 1.99, 0.08, 0.1, 4.155, upperY + 0.18, 4.05, mats.cinnabarWood);
+        for (let bx = 3.35; bx <= 5.05; bx += 0.56) {
+          addBox(eGroup, geometries, 0.07, 0.96, 0.08, bx, upperY + 0.48, 4.05, mats.cinnabarWood);
+        }
+        colliders.push(
+          localBoxToWorldCollider(`COL_${tid}_STAIRWELL_GUARD`, entity.anchor, entity.rotYDeg, -2.9, 3.04, -3.12, -2.9, upperY, upperY + 1.1, "guardrail"),
+          localBoxToWorldCollider(`COL_${tid}_STAIRWELL_GUARD_W`, entity.anchor, entity.rotYDeg, 3.0, 3.16, -2.9, 4.0, upperY, upperY + 1.1, "guardrail"),
+          localBoxToWorldCollider(`COL_${tid}_STAIRWELL_GUARD_SE`, entity.anchor, entity.rotYDeg, 3.18, 5.15, 3.97, 4.13, upperY, upperY + 1.1, "guardrail"),
+        );
+
+        // ============================================================
+        // 2F OPEN-AIR PAVILION (`露天钟阁` / `露天鼓阁`, zero enclosing walls!)
+        // ============================================================
+        const chHalf = 5.25;
+        const ceilTex2F = (() => {
+          if (typeof document === "undefined") return null;
+          const c = document.createElement("canvas");
+          c.width = 256;
+          c.height = 256;
+          const ctx = c.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#192d38";
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = "#4c9691";
+            ctx.lineWidth = 10;
+            ctx.strokeRect(10, 10, 236, 236);
+            ctx.strokeStyle = "#d9a949";
+            ctx.lineWidth = 5;
+            ctx.strokeRect(24, 24, 208, 208);
+            ctx.fillStyle = "#b83b2a";
+            ctx.beginPath(); ctx.arc(128, 128, 52, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#e6bc58";
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2;
+              ctx.fillStyle = i % 2 === 0 ? "#52a38a" : "#e3ba59";
+              ctx.beginPath(); ctx.arc(128 + Math.cos(a) * 34, 128 + Math.sin(a) * 34, 13, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          const t = new THREE.CanvasTexture(c);
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(3, 3);
+          return t;
+        })();
+        const ceil2FMat = new THREE.MeshStandardMaterial({
+          ...(ceilTex2F ? { map: ceilTex2F } : { color: 0x192d38 }),
+          roughness: 0.78, metalness: 0.08, side: THREE.DoubleSide,
+        });
+        extraDisposeFns.push(() => { ceilTex2F?.dispose(); ceil2FMat.dispose(); });
+
+        const perimRailH = 1.02;
+        for (const side of [-1, 1] as const) {
+          addBox(eGroup, geometries, chHalf * 2 + 0.16, 0.1, 0.14, 0, upperY + perimRailH, side * chHalf, mats.cinnabarWood);
+          addBox(eGroup, geometries, chHalf * 2 + 0.16, 0.08, 0.12, 0, upperY + 0.2, side * chHalf, mats.cinnabarWood);
+          addBox(eGroup, geometries, chHalf * 2 + 0.34, 0.48, 0.32, 0, upperY + upperH - 0.24, side * chHalf, mats.cinnabarWood);
+          addBox(eGroup, geometries, 0.14, 0.1, chHalf * 2 + 0.16, side * chHalf, upperY + perimRailH, 0, mats.cinnabarWood);
+          addBox(eGroup, geometries, 0.12, 0.08, chHalf * 2 + 0.16, side * chHalf, upperY + 0.2, 0, mats.cinnabarWood);
+          addBox(eGroup, geometries, 0.32, 0.48, chHalf * 2 + 0.34, side * chHalf, upperY + upperH - 0.24, 0, mats.cinnabarWood);
+          for (let sp = -4.6; sp <= 4.61; sp += 0.92) {
+            addBox(eGroup, geometries, 0.08, perimRailH - 0.1, 0.08, sp, upperY + perimRailH * 0.5, side * chHalf, mats.cinnabarWood);
+            addBox(eGroup, geometries, 0.08, perimRailH - 0.1, 0.08, side * chHalf, upperY + perimRailH * 0.5, sp, mats.cinnabarWood);
+          }
+          colliders.push(
+            localBoxToWorldCollider(`COL_${tid}_2F_RAIL_Z_${side}`, entity.anchor, entity.rotYDeg, -chHalf, chHalf, side * chHalf - 0.16, side * chHalf + 0.16, upperY, upperY + 1.08, "guardrail"),
+            localBoxToWorldCollider(`COL_${tid}_2F_RAIL_X_${side}`, entity.anchor, entity.rotYDeg, side * chHalf - 0.16, side * chHalf + 0.16, -chHalf, chHalf, upperY, upperY + 1.08, "guardrail"),
+          );
+        }
+        const p2Geo = createEntasisColumnGeometry(0.24, upperH, 0.92, 12);
+        geometries.push(p2Geo);
+        for (const [px, pz] of [[-chHalf, -chHalf], [chHalf, -chHalf], [-chHalf, chHalf], [chHalf, chHalf], [0, -chHalf], [0, chHalf], [-chHalf, 0], [chHalf, 0]]) {
+          const col = new THREE.Mesh(p2Geo, mats.cinnabarWood);
+          col.position.set(px, upperY, pz);
+          eGroup.add(col);
+          addBox(eGroup, geometries, 0.58, 0.16, 0.58, px, upperY + 0.08, pz, mats.whiteMarble);
+        }
+        // Polychrome floral ceiling + heavy vermilion crossbeam supporting the massive bell!
+        const ceilPlane = new THREE.Mesh(new THREE.PlaneGeometry(chHalf * 2 + 0.2, chHalf * 2 + 0.2), ceil2FMat);
+        geometries.push(ceilPlane.geometry);
+        ceilPlane.rotation.x = Math.PI * 0.5;
+        ceilPlane.position.y = upperY + upperH - 0.14;
+        eGroup.add(ceilPlane);
+        addBox(eGroup, geometries, chHalf * 2, 0.34, 0.38, 0, upperY + upperH - 0.34, 0, mats.cinnabarWood);
+        addBox(eGroup, geometries, 0.38, 0.34, chHalf * 2, 0, upperY + upperH - 0.34, 0, mats.cinnabarWood);
+        // 4 vintage hanging green-brass dome pendant lamps matching 图二
+        for (const [lx, lz] of [[-2.9, -2.1], [2.9, -2.1], [-2.9, 2.5], [2.9, 2.5]]) {
+          addBox(eGroup, geometries, 0.03, 0.95, 0.03, lx, upperY + upperH - 0.62, lz, mats.darkTimber);
+          const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.18, 12, 1, true), mats.darkCharcoalStone);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), mats.lanternGlow);
+          geometries.push(shade.geometry, bulb.geometry);
+          shade.position.set(lx, upperY + upperH - 1.12, lz);
+          bulb.position.set(lx, upperY + upperH - 1.2, lz);
+          eGroup.add(shade, bulb);
+        }
+
+        // Circular vermilion carved wooden spindle balustrade (`朱红圆形旋木栏杆`) beneath the bell (图二!)
+        const ringR = 1.98;
+        const railH = 0.98;
+        const topTorus = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.068, 8, 32), mats.cinnabarWood);
+        const midTorus = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.048, 8, 32), mats.cinnabarWood);
+        const botTorus = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.058, 8, 32), mats.cinnabarWood);
+        topTorus.rotation.x = Math.PI * 0.5;
+        midTorus.rotation.x = Math.PI * 0.5;
+        botTorus.rotation.x = Math.PI * 0.5;
+        topTorus.position.y = upperY + railH;
+        midTorus.position.y = upperY + 0.18;
+        botTorus.position.y = upperY + 0.04;
+        geometries.push(topTorus.geometry, midTorus.geometry, botTorus.geometry);
+        eGroup.add(topTorus, midTorus, botTorus);
+        const spindleGeo = new THREE.CylinderGeometry(0.032, 0.038, railH - 0.16, 8);
+        geometries.push(spindleGeo);
+        for (let bi = 0; bi < 28; bi++) {
+          const a = (bi / 28) * Math.PI * 2;
+          const sp = new THREE.Mesh(spindleGeo, mats.cinnabarWood);
+          sp.position.set(Math.cos(a) * ringR, upperY + railH * 0.52, Math.sin(a) * ringR);
+          eGroup.add(sp);
+        }
+        colliders.push(
+          localBoxToWorldCollider(`COL_${tid}_BELL_RING`, entity.anchor, entity.rotYDeg, -1.7, 1.7, -1.7, 1.7, upperY, upperY + 1.2, "guardrail"),
+        );
 
       if (isBellTower) {
-        // Octagonal timber bell pavilion + cantilevered `平座斗拱` bracket deck + carved baluster ring
-        const octR = bw * 0.36;
-        const balR = bw * 0.43;
-        const colGeo = createEntasisColumnGeometry(0.19, upperH, 0.9, 10);
-        geometries.push(colGeo);
-        for (let k = 0; k < 8; k++) {
-          const ang = (k / 8) * Math.PI * 2 + Math.PI / 8;
-          const col = new THREE.Mesh(colGeo, mats.cinnabarWood);
-          col.position.set(Math.cos(ang) * octR, upperY, Math.sin(ang) * octR);
-          eGroup.add(col);
-          // Balustrade rail with vertical balusters connecting adjacent octagon corners
-          const ang2 = ((k + 1) / 8) * Math.PI * 2 + Math.PI / 8;
-          const x1 = Math.cos(ang) * balR, z1 = Math.sin(ang) * balR;
-          const x2 = Math.cos(ang2) * balR, z2 = Math.sin(ang2) * balR;
-          const segLen = Math.hypot(x2 - x1, z2 - z1);
-          const rg = new THREE.Group();
-          rg.position.set((x1 + x2) * 0.5, upperY + 0.14, (z1 + z2) * 0.5);
-          rg.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-          eGroup.add(rg);
-          addBox(rg, geometries, segLen, 0.12, 0.16, 0, 0.85, 0, mats.cinnabarWood);
-          addBox(rg, geometries, segLen, 0.1, 0.12, 0, 0.44, 0, mats.cinnabarWood);
-          for (let bi = 0; bi <= 4; bi++) {
-            addBox(rg, geometries, bi === 0 || bi === 4 ? 0.16 : 0.08, 0.9, 0.12, -segLen * 0.5 + (bi / 4) * segLen, 0.45, 0, mats.cinnabarWood);
-          }
-          // Upper eaves tie-beam ring connecting octagonal column tops
-          const tx1 = Math.cos(ang) * octR, tz1 = Math.sin(ang) * octR;
-          const tx2 = Math.cos(ang2) * octR, tz2 = Math.sin(ang2) * octR;
-          const tLen = Math.hypot(tx2 - tx1, tz2 - tz1);
-          const tb = new THREE.Mesh(new THREE.BoxGeometry(tLen + 0.18, 0.34, 0.28), mats.darkTimber);
-          geometries.push(tb.geometry);
-          tb.position.set((tx1 + tx2) * 0.5, upperY + upperH - 0.18, (tz1 + tz2) * 0.5);
-          tb.rotation.y = -Math.atan2(tz2 - tz1, tx2 - tx1);
-          eGroup.add(tb);
-        }
-        // Octagonal platform slab under bell belfry supported by stone/timber corbel blocks
-        const deckGeo = new THREE.CylinderGeometry(balR + 0.22, balR + 0.1, 0.34, 8);
-        deckGeo.rotateY(Math.PI / 8);
-        geometries.push(deckGeo);
-        const deck = new THREE.Mesh(deckGeo, mats.darkTimber);
-        deck.position.y = upperY + 0.04;
-        eGroup.add(deck);
 
+        // ============================================================
+        // MASSIVE ANCIENT PATINATED BRONZE BELL (`青铜大梵钟`, 图二!)
+        // ============================================================
+        const bellPatinaTex = (() => {
+          if (typeof document === "undefined") return null;
+          const c = document.createElement("canvas");
+          c.width = 512;
+          c.height = 512;
+          const ctx = c.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#5c5b4b";
+            ctx.fillRect(0, 0, 512, 512);
+            // Aged vertical rain streaks & verdigris bronze patina
+            for (let x = 0; x < 512; x += 3) {
+              ctx.fillStyle = x % 9 === 0 ? "rgba(95,108,90,0.22)" : "rgba(42,38,30,0.16)";
+              ctx.fillRect(x, 0, 2, 512);
+            }
+            // Subtle raised hoop bands across the bell height
+            for (const by of [95, 195, 310, 420]) {
+              ctx.fillStyle = "#7a735c";
+              ctx.fillRect(0, by, 512, 9);
+              ctx.fillStyle = "#3f3b31";
+              ctx.fillRect(0, by + 9, 512, 4);
+            }
+            // Vertical inscription panels & bold relief `壽` facing striker log
+            ctx.strokeStyle = "#413d32";
+            ctx.lineWidth = 3;
+            for (let k = 0; k < 4; k++) {
+              ctx.strokeRect(k * 128 + 16, 110, 96, 185);
+            }
+            ctx.fillStyle = "#918666";
+            ctx.font = "bold 76px serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("壽", 256, 200);
+            ctx.fillText("壽", 64, 200);
+            // Lotus petal crown band near shoulder
+            for (let i = 0; i < 16; i++) {
+              ctx.strokeStyle = "#76705a";
+              ctx.lineWidth = 4;
+              ctx.beginPath(); ctx.arc(i * 32 + 16, 54, 15, 0, Math.PI); ctx.stroke();
+            }
+          }
+          const t = new THREE.CanvasTexture(c);
+          t.colorSpace = THREE.SRGBColorSpace;
+          return t;
+        })();
+        const ancientBellMat = new THREE.MeshStandardMaterial({
+          ...(bellPatinaTex ? { map: bellPatinaTex } : { color: 0x5c5b4b }),
+          roughness: 0.52, metalness: 0.72, side: THREE.DoubleSide,
+        });
+        extraDisposeFns.push(() => { bellPatinaTex?.dispose(); ancientBellMat.dispose(); });
+
+        // Sculpted curved bronze bell profile w/ authentic 8-petal scalloped lotus rim (`八瓣莲口波浪裙边`)!
         bellGroup = new THREE.Group();
-        bellGroup.position.set(0, upperY + upperH - 0.35, 0);
-        const bGeo = new THREE.CylinderGeometry(0.92, 1.38, 2.35, 16);
+        bellGroup.position.set(0, upperY + upperH - 0.5, 0);
+        const bellProf = [
+          new THREE.Vector2(0.28, 0.0),
+          new THREE.Vector2(0.84, -0.18),
+          new THREE.Vector2(1.06, -0.58),
+          new THREE.Vector2(1.22, -1.35),
+          new THREE.Vector2(1.36, -2.35),
+          new THREE.Vector2(1.48, -3.28),
+          new THREE.Vector2(1.56, -3.62),
+        ];
+        const bGeo = new THREE.LatheGeometry(bellProf, 48);
+        const bPos = bGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < bPos.count; i++) {
+          const y = bPos.getY(i);
+          if (y < -3.05) {
+            const x = bPos.getX(i), z = bPos.getZ(i);
+            const ang = Math.atan2(z, x);
+            const rimT = Math.min(1, (-3.05 - y) / 0.57);
+            const wave = Math.sin(ang * 8) * 0.16 * rimT;
+            bPos.setY(i, y + wave);
+          }
+        }
+        bGeo.computeVertexNormals();
         geometries.push(bGeo);
-        const bell = new THREE.Mesh(bGeo, mats.bronzeBell);
-        bell.position.y = -1.3;
-        bellGroup.add(bell);
+        const bellMesh = new THREE.Mesh(bGeo, ancientBellMat);
+        bellGroup.add(bellMesh);
+        // Sculpted `蒲牢` hanging dragon loop & 4 circular strike bosses (`撞座`)
+        const loopGeo = new THREE.TorusGeometry(0.32, 0.1, 8, 16, Math.PI);
+        const bossGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.07, 14);
+        bossGeo.rotateX(Math.PI * 0.5);
+        geometries.push(loopGeo, bossGeo);
+        const loop = new THREE.Mesh(loopGeo, ancientBellMat);
+        loop.position.y = -0.02;
+        bellGroup.add(loop);
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2;
+          const boss = new THREE.Mesh(bossGeo, ancientBellMat);
+          boss.position.set(Math.sin(a) * 1.46, -2.98, Math.cos(a) * 1.46);
+          boss.rotation.y = a;
+          bellGroup.add(boss);
+        }
         eGroup.add(bellGroup);
 
+        // Stationary outer anchor holds striker log right beside bell rim so animation offsets cleanly around [0,0,0]!
+        const strikerAnchor = new THREE.Group();
+        strikerAnchor.position.set(0, upperY + 1.65, 2.35);
+        eGroup.add(strikerAnchor);
         strikerGroup = new THREE.Group();
-        strikerGroup.position.set(0, upperY + 1.15, 2.25);
-        const logGeo = new THREE.CylinderGeometry(0.14, 0.16, 2.6, 10);
-        logGeo.rotateX(Math.PI / 2);
+        strikerAnchor.add(strikerGroup);
+        const logGeo = new THREE.CylinderGeometry(0.17, 0.18, 2.55, 14);
+        logGeo.rotateX(Math.PI * 0.5);
+        const hempMat = new THREE.MeshStandardMaterial({ color: 0xb09362, roughness: 0.92, metalness: 0.0 });
+        const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xde231b, roughness: 0.52, metalness: 0.06 });
+        const pullCordMat = new THREE.MeshStandardMaterial({ color: 0x1c797a, roughness: 0.85, metalness: 0.0 });
+        extraDisposeFns.push(() => { hempMat.dispose(); ribbonMat.dispose(); pullCordMat.dispose(); });
         geometries.push(logGeo);
-        const logMesh = new THREE.Mesh(logGeo, mats.darkTimber);
+        const logMesh = new THREE.Mesh(logGeo, mats.pineTrunk);
         strikerGroup.add(logMesh);
-        eGroup.add(strikerGroup);
+        // Bright crimson ceremonial silk wraps & bow (`红绸`) tied at striking & pull ends (图二!)
+        for (const rz of [-0.95, 0.85]) {
+          const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.28, 14), ribbonMat);
+          wrap.rotation.x = Math.PI * 0.5;
+          wrap.position.z = rz;
+          geometries.push(wrap.geometry);
+          strikerGroup.add(wrap);
+        }
+        // Spiraling red silk sash along log + end cap knot
+        const endCap = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), ribbonMat);
+        endCap.scale.set(1, 1, 0.5);
+        endCap.position.z = 1.24;
+        geometries.push(endCap.geometry);
+        strikerGroup.add(endCap);
+        // Twin taut vertical hemp suspension ropes rising straight to ceiling beam hooks
+        const ropeGeo = new THREE.CylinderGeometry(0.025, 0.025, 3.6, 6);
+        geometries.push(ropeGeo);
+        for (const rz of [-0.62, 0.82]) {
+          const rope = new THREE.Mesh(ropeGeo, hempMat);
+          rope.position.set(0, 1.8, rz);
+          strikerGroup.add(rope);
+        }
+        // Curved teal-green pull cord dangling cleanly underneath striker log
+        const cordCurve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(0, -0.14, -0.68),
+          new THREE.Vector3(0, -0.92, 0.1),
+          new THREE.Vector3(0, -0.14, 0.92),
+        );
+        const cordGeo = new THREE.TubeGeometry(cordCurve, 16, 0.024, 6, false);
+        geometries.push(cordGeo);
+        strikerGroup.add(new THREE.Mesh(cordGeo, pullCordMat));
 
-        const standWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 0, bd * 0.5 + 3.2);
-        const targetWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 0, bd * 0.5 + 1.2);
+        // Bell-ringing station moved RIGHT UP TO 2ND FLOOR directly beside the red-ribbon striker log!
+        const standWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, upperY, 3.75);
+        const targetWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, upperY, 1.9);
         offeringStations.push({
           id: "STATION_BELL",
           hallId: "#11",
-          hallName: "钟楼",
+          hallName: "晨钟楼二楼",
           kind: "bell",
-          standPos: [standWorld[0], 0, standWorld[2]],
-          targetPos: [targetWorld[0], 0, targetWorld[2]],
+          standPos: [standWorld[0], upperY, standWorld[2]],
+          targetPos: [targetWorld[0], upperY, targetWorld[2]],
           rotYDeg: entity.rotYDeg,
-          triggerRadiusM: 4.5,
+          triggerRadiusM: 4.4,
         });
 
-        const bellCap = createOctagonalPagodaEaveTier(balR + 1.15, 0.02, upperY + upperH - 0.1, 3.6, 0.55);
-        mountRoofPack(eGroup, geometries, bellCap, mats.goldRoofTile, mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders);
-        // Gilded lotus finial crowning octagonal bell tower
-        const finialGeo = new THREE.ConeGeometry(0.26, 1.35, 8);
-        geometries.push(finialGeo);
-        const finial = new THREE.Mesh(finialGeo, mats.gildedBronze);
-        finial.position.y = upperY + upperH + 4.15;
-        eGroup.add(finial);
-      } else {
-        // Wide square cantilevered drum loft with `平座斗拱` bracket ring, carved balusters & 4-sided eave dougong!
-        const loftW = bw * 0.84;
-        const loftD = bd * 0.84;
-        buildCantileveredBalconyDeck(eGroup, geometries, loftW + 0.9, loftD + 0.9, upperY + 0.06, mats, {
-          railH: 0.92,
-          railMat: mats.darkTimber,
-          bracketScale: 0.68,
-          disposeFns: extraDisposeFns,
-        });
-        addEntasisPeristyle(eGroup, geometries, loftW, loftD, upperH, upperY, mats, 0.24);
-        buildFourSidedDougongRing(eGroup, geometries, loftW, loftD, upperY + upperH - 0.14, mats, {
+        // FIXED RIGHT-SIDE-UP soaring golden octagonal `八角攒尖顶` roof! (innerR=0.02 peak -> outerR=eave!)
+        const balR = bw * 0.48;
+        buildFourSidedDougongRing(eGroup, geometries, chHalf * 2, chHalf * 2, upperY + upperH - 0.12, mats, {
           style: "single-tie",
           scale: 0.72,
-          stepM: 2.8,
+          stepM: 2.6,
+          includeArchitrave: true,
+          architraveMat: mats.xuanziFrieze,
+          includeGiltTrim: true,
           disposeFns: extraDisposeFns,
         });
-        // Heavy timber drum cradle + horizontal crimson war drum
-        for (const dx of [-1.0, 1.0]) {
-          addBox(eGroup, geometries, 0.24, 1.75, 2.2, dx, upperY + 0.95, 0, mats.darkTimber);
+        const bellCap = createOctagonalPagodaEaveTier(0.02, balR + 2.45, upperY + upperH - 0.05, 4.15, 0.62);
+        mountRoofPack(eGroup, geometries, bellCap, mats.goldRoofTile, mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders);
+        // Gilded lotus spire finial crowning apex seamlessly
+        const finialBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.36, 12), mats.gildedBronze);
+        const finialGeo = new THREE.ConeGeometry(0.28, 1.45, 10);
+        geometries.push(finialBase.geometry, finialGeo);
+        finialBase.position.y = upperY + upperH + 4.12;
+        const finial = new THREE.Mesh(finialGeo, mats.gildedBronze);
+        finial.position.y = upperY + upperH + 4.92;
+        eGroup.add(finialBase, finial);
+      } else {
+        // #10 暮鼓楼 2F OPEN-AIR DRUM PAVILION (`露天鼓阁`): heavy carved cradle, grand crimson war drum, mallets, STATION_DRUM & square grey xieshan roof!
+        for (const dx of [-1.05, 1.05]) {
+          addBox(eGroup, geometries, 0.28, 1.9, 2.35, dx, upperY + 0.98, 0, mats.darkTimber);
+          addBox(eGroup, geometries, 0.36, 0.14, 2.65, dx, upperY + 0.08, 0, mats.whiteMarble);
         }
-        const dGeo = new THREE.CylinderGeometry(1.42, 1.42, 2.1, 16);
-        geometries.push(dGeo);
-        const drum = new THREE.Mesh(dGeo, mats.lacquerDrum);
-        drum.rotation.z = Math.PI / 2;
-        drum.position.y = upperY + upperH * 0.52;
+        addBox(eGroup, geometries, 2.35, 0.2, 0.26, 0, upperY + 0.42, -0.78, mats.darkTimber);
+        addBox(eGroup, geometries, 2.35, 0.2, 0.26, 0, upperY + 0.42, 0.78, mats.darkTimber);
+        const drumGeo = new THREE.CylinderGeometry(1.42, 1.42, 2.05, 24);
+        const drumHeadGeo = new THREE.CylinderGeometry(1.26, 1.26, 0.08, 24);
+        const hoopGeo = new THREE.TorusGeometry(1.43, 0.055, 8, 24);
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xe6d4a8, roughness: 0.65, metalness: 0.04 });
+        extraDisposeFns.push(() => headMat.dispose());
+        geometries.push(drumGeo, drumHeadGeo, hoopGeo);
+        const drum = new THREE.Mesh(drumGeo, mats.lacquerDrum);
+        drum.rotation.z = Math.PI * 0.5;
+        drum.position.set(0, upperY + 2.18, 0);
         eGroup.add(drum);
-
-        addLegacyCurvedHallRoof(eGroup, geometries, loftW + 0.4, loftD + 0.4, 3.85, upperY + upperH, 1.55, mats.greyRoofTile, mats, "xieshan", false, occluders);
+        for (const sx of [-1.03, 1.03]) {
+          const head = new THREE.Mesh(drumHeadGeo, headMat);
+          head.rotation.z = Math.PI * 0.5;
+          head.position.set(sx, upperY + 2.18, 0);
+          const hoop = new THREE.Mesh(hoopGeo, mats.gildedBronze);
+          hoop.rotation.y = Math.PI * 0.5;
+          hoop.position.set(sx * 0.88, upperY + 2.18, 0);
+          eGroup.add(head, hoop);
+        }
+        // Resting twin lacquered drum mallets on front drum cradle shelf
+        addBox(eGroup, geometries, 0.08, 0.08, 0.92, -0.25, upperY + 1.08, 1.28, mats.cinnabarWood);
+        addBox(eGroup, geometries, 0.08, 0.08, 0.92, 0.25, upperY + 1.08, 1.28, mats.cinnabarWood);
+        // Drum-ringing station on 2F directly beside the grand war drum!
+        const drumStand = localPtToWorld(entity.anchor, entity.rotYDeg, 0, upperY, 3.75);
+        const drumTarget = localPtToWorld(entity.anchor, entity.rotYDeg, 0, upperY, 1.9);
+        offeringStations.push({
+          id: "STATION_DRUM",
+          hallId: "#10",
+          hallName: "暮鼓楼二楼",
+          kind: "bell",
+          standPos: [drumStand[0], upperY, drumStand[2]],
+          targetPos: [drumTarget[0], upperY, drumTarget[2]],
+          rotYDeg: entity.rotYDeg,
+          triggerRadiusM: 4.4,
+        });
+        // Distinctive wide square grey-tile xieshan roof crowning the open-air drum pavilion
+        buildFourSidedDougongRing(eGroup, geometries, chHalf * 2, chHalf * 2, upperY + upperH - 0.12, mats, {
+          style: "single-tie",
+          scale: 0.72,
+          stepM: 2.6,
+          includeArchitrave: true,
+          architraveMat: mats.xuanziFrieze,
+          includeGiltTrim: true,
+          disposeFns: extraDisposeFns,
+        });
+        addLegacyCurvedHallRoof(eGroup, geometries, chHalf * 2 + 0.4, chHalf * 2 + 0.4, 3.95, upperY + upperH, 1.85, mats.greyRoofTile, mats, "xieshan", false, occluders);
       }
+      } // end unified #10/#11 stair + 2F open-air pavilion block
 
       group.add(eGroup);
       builtEntityIds.push(entity.id);
@@ -5142,8 +6927,11 @@ export function buildV92Buildings(
 
       walkables.push(
         makeRectWalkable({ id: "WALK_#01_STYLOBATE", label: "山门殿穿堂", priority: 6, kind: "interior", minX: ax - stW * 0.5, maxX: ax + stW * 0.5, minZ: az - bd * 0.5, maxZ: az + bd * 0.5, yFn: () => ay + stH }),
-        makeRectWalkable({ id: "WALK_#01_S_APRON", label: "山门南廊", priority: 5, kind: "apron", minX: ax - stW * 0.5, maxX: ax + stW * 0.5, minZ: az + bd * 0.5, maxZ: az + bd * 0.5 + 2.0, yFn: () => ay + stH }),
-        makeRectWalkable({ id: "WALK_#01_N_APRON", label: "山门北廊", priority: 5, kind: "apron", minX: ax - stW * 0.5, maxX: ax + stW * 0.5, minZ: az - bd * 0.5 - 2.0, maxZ: az - bd * 0.5, yFn: () => ay + stH }),
+        // Keep side aprons strictly outside the 24.4m central stair openings so 1.2m flat apron never hijacks stair treads!
+        makeRectWalkable({ id: "WALK_#01_S_APRON_W", label: "山门南廊西", priority: 5, kind: "apron", minX: ax - stW * 0.5, maxX: ax - 12.2, minZ: az + bd * 0.5, maxZ: az + bd * 0.5 + 2.0, yFn: () => ay + stH }),
+        makeRectWalkable({ id: "WALK_#01_S_APRON_E", label: "山门南廊东", priority: 5, kind: "apron", minX: ax + 12.2, maxX: ax + stW * 0.5, minZ: az + bd * 0.5, maxZ: az + bd * 0.5 + 2.0, yFn: () => ay + stH }),
+        makeRectWalkable({ id: "WALK_#01_N_APRON_W", label: "山门北廊西", priority: 5, kind: "apron", minX: ax - stW * 0.5, maxX: ax - 12.2, minZ: az - bd * 0.5 - 2.0, maxZ: az - bd * 0.5, yFn: () => ay + stH }),
+        makeRectWalkable({ id: "WALK_#01_N_APRON_E", label: "山门北廊东", priority: 5, kind: "apron", minX: ax + 12.2, maxX: ax + stW * 0.5, minZ: az - bd * 0.5 - 2.0, maxZ: az - bd * 0.5, yFn: () => ay + stH }),
       );
       // Full-width grey granite steps spanning across all 3 bays (24.4m wide)
       addAxisStepsLocalZ(eGroup, geometries, 0, 24.4, bd * 0.5 + 2.0, 0, bd * 0.5, stH, 8, mats.stairTread, walkables, "WALK_#01_S_STEPS", "山门殿南阶", entity.anchor, 0, 8);
@@ -5176,19 +6964,19 @@ export function buildV92Buildings(
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, bd + 1.4, stH, mats);
       addBox(eGroup, geometries, bw - 0.6, 0.036, bd - 0.6, 0, stH + 0.018, 0, mats.paleStoneFloor);
 
-      // Crimson palace-lattice `格扇门` doors (tall upper dark grid + crimson stiles/rails, all 6 passable)
+      // Continuous connected 3-bay photo-matched `石青六角菱花隔扇门` (22.2m total, kept OPEN via tight inward fold!)
       const sDoors = [
-        { cx: -7.6, w: 3.2, h: 4.2, doorId: "DOOR_#02_SW", doorLabel: "天王殿南西门", initialOpen: true, style: "palace-lattice" as const },
-        { cx: 0, w: 5.0, h: 5.0, doorId: "DOOR_#02_SC", doorLabel: "天王殿南中门", initialOpen: true, style: "palace-lattice" as const },
-        { cx: 7.6, w: 3.2, h: 4.2, doorId: "DOOR_#02_SE", doorLabel: "天王殿南东门", initialOpen: true, style: "palace-lattice" as const },
+        { cx: -8.35, w: 5.5, h: 5.45, doorId: "DOOR_#02_SW", doorLabel: "天王殿南西门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
+        { cx: 0, w: 9.4, h: 5.45, doorId: "DOOR_#02_SC", doorLabel: "天王殿南中门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
+        { cx: 8.35, w: 5.5, h: 5.45, doorId: "DOOR_#02_SE", doorLabel: "天王殿南东门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
       ];
       const nDoors = [
-        { cx: -7.6, w: 3.2, h: 4.2, doorId: "DOOR_#02_NW", doorLabel: "天王殿北西门", initialOpen: true, style: "palace-lattice" as const },
-        { cx: 0, w: 5.0, h: 5.0, doorId: "DOOR_#02_NC", doorLabel: "天王殿北中门", initialOpen: true, style: "palace-lattice" as const },
-        { cx: 7.6, w: 3.2, h: 4.2, doorId: "DOOR_#02_NE", doorLabel: "天王殿北东门", initialOpen: true, style: "palace-lattice" as const },
+        { cx: -8.35, w: 5.5, h: 5.45, doorId: "DOOR_#02_NW", doorLabel: "天王殿北西门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
+        { cx: 0, w: 9.4, h: 5.45, doorId: "DOOR_#02_NC", doorLabel: "天王殿北中门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
+        { cx: 8.35, w: 5.5, h: 5.45, doorId: "DOOR_#02_NE", doorLabel: "天王殿北东门", initialOpen: true, bifold: true, bifoldTight: true, style: "imperial-blue-lattice" as const },
       ];
-      // Weathered vermilion-red temple walls matching reference photo
-      const wallMat02 = mats.wallImperialRed;
+      // Golden imperial-yellow outer framing walls matching the reference photo!
+      const wallMat02 = mats.wallImperialYellow;
       buildSlottedWallZ(eGroup, geometries, bd * 0.5, bw, wallH, 0.56, stH, sDoors, wallMat02, mats.cinnabarWood, entity.anchor, 0, "#02_S", colliders, mats, doorSpecs, "#02", occluders);
       buildSlottedWallZ(eGroup, geometries, -bd * 0.5, bw, wallH, 0.56, stH, nDoors, wallMat02, mats.cinnabarWood, entity.anchor, 0, "#02_N", colliders, mats, doorSpecs, "#02", occluders);
       addBox(eGroup, geometries, 0.56, wallH, bd, -bw * 0.5, stH + wallH * 0.5, 0, wallMat02, true, true, occluders);
@@ -5198,19 +6986,15 @@ export function buildV92Buildings(
         localBoxToWorldCollider("COL_#02_E", entity.anchor, 0, bw * 0.5 - 0.3, bw * 0.5 + 0.3, -bd * 0.5, bd * 0.5, 0, stH + wallH + 1, "wall"),
       );
 
-      // Tall dark charcoal-grey stone lower dado (`深青灰勒脚石基`, 1.42m high) on south/west/east walls
-      // Strictly segmented between door openings so every doorway remains completely unobstructed!
+      // Blue-grey charcoal stone lower dado (`深青灰勒脚石基`) strictly along outer yellow piers & side walls
       const dadoH02 = 1.42;
       const dadoZ = bd * 0.5 + 0.04;
       const dadoSegs: Array<[number, number]> = [
-        [-bw * 0.5, -9.35],
-        [-5.85, -2.68],
-        [2.68, 5.85],
-        [9.35, bw * 0.5],
+        [-bw * 0.5, -11.2],
+        [11.2, bw * 0.5],
       ];
       for (const [x0, x1] of dadoSegs) {
         addBox(eGroup, geometries, x1 - x0, dadoH02, 0.68, (x0 + x1) * 0.5, stH + dadoH02 * 0.5, dadoZ, mats.darkCharcoalStone, false, true);
-        // Subtle light-grey carved granite cap molding crowning charcoal stone dado
         addBox(eGroup, geometries, x1 - x0, 0.09, 0.76, (x0 + x1) * 0.5, stH + dadoH02 + 0.045, dadoZ, mats.stoneRailing);
       }
       for (const side of [-1, 1] as const) {
@@ -5218,20 +7002,26 @@ export function buildV92Buildings(
         addBox(eGroup, geometries, 0.76, 0.09, bd + 0.18, side * bw * 0.5, stH + dadoH02 + 0.045, 0, mats.stoneRailing);
       }
 
-      // Proud crimson rectangular central portal molding + small brushed-bronze side notice plaques
+      // Twin vermilion lacquered round columns separating center bay from side bays + continuous Xuanzi polychrome frieze!
+      const divColGeo = createEntasisColumnGeometry(0.32, wallH - 0.15, 0.92, 12);
+      geometries.push(divColGeo);
       for (const zSign of [-1, 1] as const) {
         const fz = zSign * bd * 0.5;
-        addBox(eGroup, geometries, 5.56, 0.3, 0.74, 0, stH + 5.14, fz, mats.cinnabarWood);
-        addBox(eGroup, geometries, 0.28, 5.12, 0.74, -2.64, stH + 2.56, fz, mats.cinnabarWood);
-        addBox(eGroup, geometries, 0.28, 5.12, 0.74, 2.64, stH + 2.56, fz, mats.cinnabarWood);
-        addBox(eGroup, geometries, 5.4, 0.12, 0.68, 0, stH + 0.06, fz, mats.cinnabarWood);
+        for (const px of [-11.35, -5.15, 5.15, 11.35]) {
+          const col = new THREE.Mesh(divColGeo, mats.cinnabarWood);
+          col.position.set(px, stH, fz + zSign * 0.24);
+          eGroup.add(col);
+          addBox(eGroup, geometries, 0.76, 0.28, 0.76, px, stH + 0.14, fz + zSign * 0.24, mats.whiteMarble);
+        }
+        // Continuous crimson lintel + vibrant Xuanzi polychrome band crowning all 3 connected bays
+        addBox(eGroup, geometries, 23.0, 0.28, 0.74, 0, stH + 5.56, fz, mats.cinnabarWood);
+        addBox(eGroup, geometries, 23.0, 1.15, 0.64, 0, stH + 6.32, fz + zSign * 0.06, mats.xuanziFrieze);
+        addBox(eGroup, geometries, 22.8, 0.12, 0.68, 0, stH + 0.06, fz, mats.cinnabarWood);
       }
-      addBox(eGroup, geometries, 0.62, 0.44, 0.04, -2.96, stH + 2.08, bd * 0.5 + 0.36, mats.gildedBronze);
-      addBox(eGroup, geometries, 0.62, 0.44, 0.04, 2.96, stH + 2.08, bd * 0.5 + 0.36, mats.gildedBronze);
 
-      // Authentic circular drum grid lattice windows (`圆形格心窗`) flanking doors on south & side facades
+      // Circular drum grid lattice windows (`圆形格心窗`) on outer golden-yellow piers & side walls
       const winY02 = stH + 3.25;
-      for (const wx of [-12.6, -4.45, 4.45, 12.6]) {
+      for (const wx of [-14.2, 14.2]) {
         addCircularGridWindow(eGroup, geometries, wx, winY02, bd * 0.5 + 0.28, 0.92, 0, mats);
       }
       for (const sx of [-1, 1] as const) {
@@ -5306,9 +7096,9 @@ export function buildV92Buildings(
         addSacredStatueWithCollider(eGroup, geometries, k.arch, [k.x, stH + 0.48, k.z], 2.48, mats, entity.anchor, 0, `#02_${k.id}`, colliders, true, 0.9, k.ry);
       }
 
-      // Glossy vermilion-red lacquer interior sitting guardian lions (`朱红漆坐镇石狮`) on dark charcoal plinths
-      addMarbleGuardianLion(eGroup, geometries, -4.35, stH, bd * 0.5 - 1.75, 0.0, mats, mats.redLacquerLion, mats.darkCharcoalStone);
-      addMarbleGuardianLion(eGroup, geometries, 4.35, stH, bd * 0.5 - 1.75, 0.0, mats, mats.redLacquerLion, mats.darkCharcoalStone);
+      // Glossy vermilion-red lacquer interior sitting guardian lions (`朱红漆坐镇石狮`) framing wide center opening
+      addMarbleGuardianLion(eGroup, geometries, -5.25, stH, bd * 0.5 - 1.9, 0.0, mats, mats.redLacquerLion, mats.darkCharcoalStone);
+      addMarbleGuardianLion(eGroup, geometries, 5.25, stH, bd * 0.5 - 1.9, 0.0, mats, mats.redLacquerLion, mats.darkCharcoalStone);
 
       addInteriorColumnsAndBeams(eGroup, geometries, [[-7.6, 2.5], [7.6, 2.5], [-7.6, -2.5], [7.6, -2.5]], bw, stH, wallH, 0.3, mats, entity.anchor, 0, "#02", colliders);
       // Iconic red-and-gold lotus coffered ceiling (`朱红井格鎏金莲花藻井`) centered over nave
@@ -5329,8 +7119,12 @@ export function buildV92Buildings(
       addEntasisPeristyle(
         eGroup, geometries, bw + 1.0, bd + 1.0, wallH, stH, mats, 0.3, true, true,
         { idPrefix: "#02", anchor: entity.anchor, rotYDeg: 0, colliders },
-        3.8, 0,
-        { skipSouthZones: [[-7.6, 2.2], [7.6, 2.2]], skipNorthZones: [[-7.6, 2.2], [7.6, 2.2]], baySpacingX: 7.6 },
+        5.4, 0,
+        {
+          customFrontXs: [-17.5, -12.4, 12.4, 17.5],
+          skipNorthZones: [[-8.35, 3.4], [0, 5.2], [8.35, 3.4]],
+          baySpacingX: 7.6,
+        },
       );
       buildFourSidedDougongRing(eGroup, geometries, bw, bd, stH + wallH - 0.2, mats, {
         style: "single-tie",
@@ -5347,37 +7141,34 @@ export function buildV92Buildings(
       addEaveDripTrimZ(eGroup, geometries, bw + 3.6, stH + wallH - 0.16, -(bd * 0.5 + 1.85), mats);
 
       // Aged matte ebony-gold RTL plaque (`殿 王 天`) flush under the deep eaves directly above central doorway
-      addCalligraphyPlaque(eGroup, geometries, "天王殿", 4.2, 0.96, 0, stH + 5.85, bd * 0.5 + 0.56, 0, mats, 0.06);
-      // Black-gold vertical couplet boards flanking central crimson doorway
-      addPillarCouplets(eGroup, geometries, "#02", 3.05, stH + 0.95, 3.65, bd * 0.5 + 0.58, mats);
+      addCalligraphyPlaque(eGroup, geometries, "天王殿", 4.6, 1.02, 0, stH + 5.92, bd * 0.5 + 0.66, 0, mats, 0.06);
+      // Black-gold vertical couplet boards mounted cleanly on the twin vermilion columns separating center & side bays
+      addPillarCouplets(eGroup, geometries, "#02", 5.15, stH + 0.95, 3.85, bd * 0.5 + 0.62, mats);
 
       // Single-eave slate-grey curved tile roof (`单檐青灰瓦歇山顶`) + sculpted openwork floral grey ridge
       addLegacyCurvedHallRoof(eGroup, geometries, bw, bd, roofH, stH + wallH, entity.eaveOverhangM ?? 2.0, mats.greyRoofTile, mats, "xieshan", false, occluders);
       addOpenworkGreyRidge(eGroup, geometries, bw * 0.68, stH + wallH + roofH - 0.15, mats);
 
-      // Twin sculpted white-marble sitting guardian stone lions flanking the central granite stairs
-      addMarbleGuardianLion(eGroup, geometries, -3.72, 0, bd * 0.5 + 2.68, 0.0, mats);
-      addMarbleGuardianLion(eGroup, geometries, 3.72, 0, bd * 0.5 + 2.68, 0.0, mats);
+      // Twin sculpted white-marble sitting guardian stone lions flanking the wide continuous granite staircase
+      addMarbleGuardianLion(eGroup, geometries, -12.35, 0, bd * 0.5 + 2.68, 0.0, mats);
+      addMarbleGuardianLion(eGroup, geometries, 12.35, 0, bd * 0.5 + 2.68, 0.0, mats);
 
-      // Sloped granite cheek walls (`垂带踏跺`) hugging the 7-step central staircase
-      for (const sx of [-3.08, 3.08]) {
+      // Sloped granite cheek walls (`垂带踏跺`) hugging the continuous 23m front staircase
+      for (const sx of [-11.68, 11.68]) {
         const cheek = addBox(eGroup, geometries, 0.36, 0.62, 1.98, sx, 0.42, bd * 0.5 + 1.6, mats.stoneRailing, false, true);
         cheek.rotation.x = Math.atan2(1.0, 1.8);
       }
 
-      // Twin lush potted fan palms flanking entrance beside circular windows matching reference photo
-      addPottedPalmPlanter(eGroup, geometries, -3.95, stH, bd * 0.5 + 1.0, mats);
-      addPottedPalmPlanter(eGroup, geometries, 3.95, stH, bd * 0.5 + 1.0, mats);
+      // Twin lush potted fan palms flanking outer yellow wall piers beside continuous door screen
+      addPottedPalmPlanter(eGroup, geometries, -12.8, stH, bd * 0.5 + 1.0, mats);
+      addPottedPalmPlanter(eGroup, geometries, 12.8, stH, bd * 0.5 + 1.0, mats);
 
       walkables.push(
         makeRectWalkable({ id: "WALK_#02_INTERIOR_APRONS", label: "天王殿室内与前后廊", priority: 6, kind: "interior", minX: ax - stW * 0.5, maxX: ax + stW * 0.5, minZ: az - bd * 0.5 - 0.7, maxZ: az + bd * 0.5 + 0.7, yFn: () => 1.0 }),
       );
-      addAxisStepsLocalZ(eGroup, geometries, 0, 5.8, bd * 0.5 + 2.5, 0, bd * 0.5 + 0.7, 1.0, 7, mats.stairTread, walkables, "WALK_#02_S_STEPS", "天王殿南7级阶", entity.anchor, 0, 8);
-      addAxisStepsLocalZ(eGroup, geometries, 0, 5.8, -(bd * 0.5 + 0.7), 1.0, -(bd * 0.5 + 2.5), 0, 7, mats.stairTread, walkables, "WALK_#02_N_STEPS", "天王殿北7级阶", entity.anchor, 0, 8);
-      for (const sx of [-7.6, 7.6]) {
-        addAxisStepsLocalZ(eGroup, geometries, sx, 3.4, bd * 0.5 + 2.5, 0, bd * 0.5 + 0.7, 1.0, 7, mats.stairTread, walkables, `WALK_#02_S_STEPS_${sx}`, "天王殿侧南阶", entity.anchor, 0, 8);
-        addAxisStepsLocalZ(eGroup, geometries, sx, 3.4, -(bd * 0.5 + 0.7), 1.0, -(bd * 0.5 + 2.5), 0, 7, mats.stairTread, walkables, `WALK_#02_N_STEPS_${sx}`, "天王殿侧北阶", entity.anchor, 0, 8);
-      }
+      // Grand continuous 23m wide 7-step staircases spanning seamlessly across all 3 connected bays!
+      addAxisStepsLocalZ(eGroup, geometries, 0, 23.0, bd * 0.5 + 2.5, 0, bd * 0.5 + 0.7, 1.0, 7, mats.stairTread, walkables, "WALK_#02_S_STEPS", "天王殿南7级阶", entity.anchor, 0, 8);
+      addAxisStepsLocalZ(eGroup, geometries, 0, 23.0, -(bd * 0.5 + 0.7), 1.0, -(bd * 0.5 + 2.5), 0, 7, mats.stairTread, walkables, "WALK_#02_N_STEPS", "天王殿北7级阶", entity.anchor, 0, 8);
 
       portalProbes.push(
         { buildingId: "#02", label: "天王殿南中门", x: 0, z: az + bd * 0.5, expectedY: 1.0, radiusM: 0.5 },
@@ -6054,11 +7845,20 @@ export function buildV92Buildings(
 
       addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, isGuanyin04 || isDizang05 || isWenshu05W ? mats.graniteFlagstone : mats.whiteMarble, false, true);
       buildXumizuoTrimAroundStylobate(eGroup, geometries, stW, stD, stH, mats);
-      if (!isGuanyin04 && !isTwoStorySutra) {
+      if (!isGuanyin04 && !isWenshu05W && !isDizang05 && !isTwoStorySutra) {
         addBox(eGroup, geometries, bw - 0.5, 0.036, bd - 0.5, 0, stH + 0.018, 0, mats.jinzhuanFloor);
       }
 
-      const doorW = Math.min(3.8, Math.max(2.6, bw * 0.2));
+      // #19 藏经阁 entrance widened ~2.53× (3.8m -> 9.6m); secondary side halls widened for spacious walkthroughs!
+      const isFramedFrontTrio = isGuanyin04 || isWenshu05W || isDizang05;
+      const isSolemnSide = ["#06", "#07", "#08", "#09", "#12", "#14", "#15"].includes(entity.id);
+      const doorW = isTwoStorySutra
+        ? 9.6
+        : isFramedFrontTrio
+          ? Math.min(3.8, Math.max(2.6, bw * 0.2))
+          : isSolemnSide
+            ? Math.min(5.6, Math.max(4.8, bw * 0.26))
+            : Math.min(5.2, Math.max(4.4, bw * 0.26));
       const doorH = isGuanyin04
         ? 5.6
         : isTwoStorySutra
@@ -6085,7 +7885,8 @@ export function buildV92Buildings(
           doorLabel: `${deitySpec.plaque}正门`,
           initialOpen: deitySpec.initialDoorOpen,
           swingDir: -1,
-          style: "lattice",
+          bifold: isTwoStorySutra || doorW >= 4.4,
+          style: "carved-lattice",
         }],
         isTwoStorySutra ? mats.sutraRedBrick : sideWallMat, mats.cinnabarWood, entity.anchor, entity.rotYDeg,
         `${entity.id}_S`, colliders, mats, doorSpecs, entity.id, occluders,
@@ -6109,16 +7910,38 @@ export function buildV92Buildings(
         localBoxToWorldCollider(`COL_${entity.id}_E`, entity.anchor, entity.rotYDeg, bw * 0.5 - 0.3, bw * 0.5 + 0.3, -bd * 0.5, bd * 0.5, 0, wallH + 2, "wall"),
       );
 
-      addInteriorWallLiners(eGroup, geometries, bw, bd, wallH, 0.48, stH, mats);
-      addSacredStatueWithCollider(
-        eGroup, geometries, deitySpec.archetype,
-        [0, isGuanyin04 || isDizang05 || isWenshu05W ? stH + 1.48 : stH, -bd * 0.24],
-        isGuanyin04 ? 2.42 : isWenshu05W ? 2.38 : isDizang05 ? 2.25 : deitySpec.scale,
-        mats,
-        entity.anchor, entity.rotYDeg, entity.id, colliders,
-        !(isGuanyin04 || isDizang05 || isWenshu05W),
-        isGuanyin04 || isDizang05 || isWenshu05W ? 0 : 0.9,
-      );
+      if (!isWenshu05W && !isDizang05) {
+        if (!isSolemnSide) {
+          addInteriorWallLiners(eGroup, geometries, bw, bd, wallH, 0.48, stH, mats);
+        }
+        addSacredStatueWithCollider(
+          eGroup, geometries, deitySpec.archetype,
+          [0, isGuanyin04 ? stH + 1.48 : isSolemnSide ? stH + 1.05 : stH, -bd * 0.24],
+          isGuanyin04 ? 2.42 : deitySpec.scale,
+          mats,
+          entity.anchor, entity.rotYDeg, entity.id, colliders,
+          !isGuanyin04 && !isSolemnSide,
+          isGuanyin04 || isSolemnSide ? 0 : 0.9,
+        );
+      } else {
+        // #05W & #05 both use bespoke sculpted pure-gold Bodhisattvas inside addGrandBodhisattvaSanctuaryInterior; keep exact statue collider!
+        const statueScale = isWenshu05W ? 2.38 : 2.25;
+        const throneR = Math.max(0.75, 0.68 * statueScale);
+        colliders.push(
+          localBoxToWorldCollider(
+            `COL_STATUE_${entity.id}`,
+            entity.anchor,
+            entity.rotYDeg,
+            -throneR * 0.96,
+            throneR * 0.96,
+            -bd * 0.24 - throneR * 0.74,
+            -bd * 0.24 + throneR * 0.74,
+            stH + 1.48,
+            stH + 1.48 + statueScale * 2.1,
+            "statue",
+          ),
+        );
+      }
 
       if (entity.id === "#14") {
         addSacredStatueWithCollider(eGroup, geometries, "arhat-long-brow", [-4.2, stH, -1.8], 1.45, mats, entity.anchor, entity.rotYDeg, "#14_A1", colliders, true, 0.65);
@@ -6359,91 +8182,39 @@ export function buildV92Buildings(
         // #04 观音殿: photo-faithful interior (golden concentric dome caisson, sky murals, glowing circular halo, marble altar, red drum, cushions)
         addGuanyinInteriorPhotoRebuild(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders);
       } else if (entity.id === "#05") {
-        // #05 地藏殿: photo-faithful Jiuhua-style interior (vermilion columns, golden canopy shrine, twin attendants, side golden statue galleries, hanging palace lantern, valance banner)
-        addDizangInteriorPhotoRebuild(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders);
+        // #05 地藏殿: solemn, refined walnut-and-gold sanctuary interior matching #05W 大文殊殿 with sculpted pure-gold Dizang Bodhisattva
+        addGrandBodhisattvaSanctuaryInterior(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders, "#05", extraDisposeFns);
       } else if (entity.id === "#05W") {
         // #05W 大文殊殿: solemn, museum-grade sanctuary interior (coffered walnut ceiling, gilded octagonal caisson, carved flame mandorla, lotus Sumeru throne, full furnishings & warm lights)
-        addWenshuInteriorPhotoRebuild(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders, extraDisposeFns);
-      } else if (entity.id === "#06" || entity.id === "#07") {
-        // #06 祖师殿 (patriarch portrait niches) / #07 伽蓝殿 (martial guardian banners & braziers)
-        for (const side of [-1, 1] as const) {
-          addBox(eGroup, geometries, 0.14, 1.25, bd - 1.2, side * (bw * 0.5 - 0.55), stH + 0.62, 0, mats.darkTimber);
-          for (const mz of [-3.2, 2.0]) {
-            addBox(eGroup, geometries, 0.1, 2.6, 2.4, side * (bw * 0.5 - 0.52), stH + 3.1, mz, mats.gildedBronze);
-            addBox(eGroup, geometries, 0.12, 2.25, 2.05, side * (bw * 0.5 - 0.5), stH + 3.1, mz, entity.id === "#06" ? mats.plasterWarm : mats.cinnabarWood);
-          }
-          const lx = side * 4.8;
-          addBox(eGroup, geometries, 0.56, 0.2, 0.56, lx, stH + 0.1, -1.4, mats.whiteMarble);
-          addBox(eGroup, geometries, 0.16, 1.75, 0.16, lx, stH + 1.0, -1.4, mats.bronzeBell);
-          addBox(eGroup, geometries, 0.46, 0.42, 0.46, lx, stH + 2.05, -1.4, mats.lanternGlow);
-          colliders.push(
-            localBoxToWorldCollider(`COL_${entity.id}_LAMP_${side}`, entity.anchor, entity.rotYDeg, lx - 0.35, lx + 0.35, -1.75, -1.05, stH, stH + 2.3, "prop"),
-          );
-        }
-        addPrayerCushions(eGroup, geometries, [[-3.0, bd * 0.24], [-1.5, bd * 0.24], [0, bd * 0.24], [1.5, bd * 0.24], [3.0, bd * 0.24]], stH, mats);
-      } else if (entity.id === "#08" || entity.id === "#09") {
-        // #08 药师殿 (apothecary herb cabinets & amber lamps) / #09 普贤殿 (chanting lecterns & gilt side banners)
-        for (const side of [-1, 1] as const) {
-          if (entity.id === "#08") {
-            addBox(eGroup, geometries, 0.68, 2.8, 4.4, side * (bw * 0.5 - 0.85), stH + 1.4, -1.0, mats.darkTimber);
-            addBox(eGroup, geometries, 0.72, 2.4, 4.0, side * (bw * 0.5 - 0.85), stH + 1.4, -1.0, mats.cinnabarWood);
-          } else {
-            addBox(eGroup, geometries, 1.6, 0.1, 0.75, side * 4.8, stH + 0.88, -0.8, mats.cinnabarWood);
-            addBox(eGroup, geometries, 1.45, 0.82, 0.62, side * 4.8, stH + 0.41, -0.8, mats.darkTimber);
-            addBox(eGroup, geometries, 0.08, 2.8, 0.9, side * 6.8, stH + 3.8, -1.6, mats.gildedBronze);
-          }
-          addBox(eGroup, geometries, 0.48, 0.18, 0.48, side * 4.2, stH + 0.09, -2.6, mats.whiteMarble);
-          addBox(eGroup, geometries, 0.34, 1.4, 0.34, side * 4.2, stH + 0.86, -2.6, mats.lanternGlow);
-          colliders.push(
-            localBoxToWorldCollider(`COL_${entity.id}_SIDE_${side}`, entity.anchor, entity.rotYDeg, side * 4.2 - 0.3, side * 4.2 + 0.3, -2.9, -2.3, stH, stH + 1.7, "prop"),
-          );
-        }
-        addPrayerCushions(eGroup, geometries, [[-3.0, bd * 0.24], [-1.5, bd * 0.24], [0, bd * 0.24], [1.5, bd * 0.24], [3.0, bd * 0.24]], stH, mats);
-      } else if (entity.id === "#14") {
-        // #14 罗汉堂: stepped perimeter gallery plinths & 4 extra seated arhats flanking the walls
-        for (const side of [-1, 1] as const) {
-          addBox(eGroup, geometries, 1.4, 0.65, bd - 3.6, side * (bw * 0.5 - 1.35), stH + 0.325, -0.5, mats.whiteMarble, false, true);
-          addBox(eGroup, geometries, 1.46, 0.08, bd - 3.5, side * (bw * 0.5 - 1.35), stH + 0.68, -0.5, mats.cinnabarWood);
-          colliders.push(
-            localBoxToWorldCollider(`COL_#14_GALLERY_${side}`, entity.anchor, entity.rotYDeg, side * (bw * 0.5 - 1.35) - 0.72, side * (bw * 0.5 - 1.35) + 0.72, -bd * 0.5 + 1.3, bd * 0.5 - 2.3, stH, stH + 0.8, "altar"),
-          );
-        }
-        addSacredStatueWithCollider(eGroup, geometries, "arhat-long-brow", [-bw * 0.5 + 1.35, stH + 0.72, -2.2], 1.15, mats, entity.anchor, entity.rotYDeg, "#14_WL1", colliders, false, 0.45, Math.PI * 0.5);
-        addSacredStatueWithCollider(eGroup, geometries, "arhat-stupa-bearer", [bw * 0.5 - 1.35, stH + 0.72, -2.2], 1.15, mats, entity.anchor, entity.rotYDeg, "#14_EL1", colliders, false, 0.45, -Math.PI * 0.5);
-        addSacredStatueWithCollider(eGroup, geometries, "arhat-dragon-tamer", [-bw * 0.5 + 1.35, stH + 0.72, 1.8], 1.15, mats, entity.anchor, entity.rotYDeg, "#14_WL2", colliders, false, 0.45, Math.PI * 0.5);
-        addSacredStatueWithCollider(eGroup, geometries, "arhat-long-brow", [bw * 0.5 - 1.35, stH + 0.72, 1.8], 1.15, mats, entity.anchor, entity.rotYDeg, "#14_EL2", colliders, false, 0.45, -Math.PI * 0.5);
-        addPrayerCushions(eGroup, geometries, [[-1.6, bd * 0.24], [0, bd * 0.24], [1.6, bd * 0.24]], stH, mats);
-      } else if (entity.id === "#28M" || entity.id === "#12") {
-        // Serene grand Chan Hall (#28M raised master seat, robe/tea cabinets, hanging lanterns & 24 cushions; #12 calligraphy scrolls & 12 cushions)
-        const isGrandChan = entity.id === "#28M";
-        const rowZ = isGrandChan ? [-4.0, -1.2, 1.6, 4.4] : [-1.2, 1.2, 3.2];
-        const rowX = isGrandChan ? [-11, -7.5, -4, 4, 7.5, 11] : [-4.2, -2.1, 2.1, 4.2];
+        addGrandBodhisattvaSanctuaryInterior(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders, "#05W", extraDisposeFns);
+      } else if (isSolemnSide) {
+        // #06,#07,#08,#09,#12,#14,#15: museum-grade solemn walnut/gold sanctuaries matching #05W 大文殊殿 & #04 观音殿!
+        addSolemnSideHallSanctuaryInterior(
+          eGroup, geometries, bw, bd, stH, wallH, doorW, doorH,
+          mats, entity.anchor, entity.rotYDeg, colliders, entity.id, extraDisposeFns,
+        );
+      } else if (entity.id === "#28M") {
+        // Serene grand Chan Hall (#28M raised master seat, robe/tea cabinets, hanging lanterns & 24 cushions)
+        const rowZ = [-4.0, -1.2, 1.6, 4.4];
+        const rowX = [-11, -7.5, -4, 4, 7.5, 11];
         const cPos: Array<[number, number]> = [];
         for (const rz of rowZ) for (const rx of rowX) cPos.push([rx, rz]);
         addPrayerCushions(eGroup, geometries, cPos, stH, mats);
         for (const side of [-1, 1] as const) {
           addBox(eGroup, geometries, 0.14, 1.2, bd - 1.6, side * (bw * 0.5 - 0.55), stH + 0.6, 0, mats.darkTimber);
-          if (isGrandChan) {
-            // Side robe/cushion cabinets & warm hanging paper lanterns
-            addBox(eGroup, geometries, 0.72, 2.2, 5.2, side * (bw * 0.5 - 1.0), stH + 1.1, 0, mats.darkTimber);
-            for (const lz of [-5.2, 0, 5.2]) {
-              addBox(eGroup, geometries, 0.6, 0.78, 0.6, side * 11.8, stH + wallH - 2.0, lz, mats.lanternGlow);
-              addBox(eGroup, geometries, 0.66, 0.1, 0.66, side * 11.8, stH + wallH - 1.56, lz, mats.darkTimber);
-            }
-          } else {
-            addBox(eGroup, geometries, 0.1, 2.2, 1.6, side * (bw * 0.5 - 0.52), stH + 3.0, 0, mats.plasterWarm);
+          addBox(eGroup, geometries, 0.72, 2.2, 5.2, side * (bw * 0.5 - 1.0), stH + 1.1, 0, mats.darkTimber);
+          for (const lz of [-5.2, 0, 5.2]) {
+            addBox(eGroup, geometries, 0.6, 0.78, 0.6, side * 11.8, stH + wallH - 2.0, lz, mats.lanternGlow);
+            addBox(eGroup, geometries, 0.66, 0.1, 0.66, side * 11.8, stH + wallH - 1.56, lz, mats.darkTimber);
           }
         }
-        if (isGrandChan) {
-          // Elevated Chan Master backing screen framing meditation Buddha
-          addBox(eGroup, geometries, 7.6, 4.2, 0.22, 0, stH + 2.1, -bd * 0.5 + 1.6, mats.darkTimber);
-          addBox(eGroup, geometries, 6.8, 3.6, 0.25, 0, stH + 2.1, -bd * 0.5 + 1.64, mats.wallOchreHall);
-        }
+        addBox(eGroup, geometries, 7.6, 4.2, 0.22, 0, stH + 2.1, -bd * 0.5 + 1.6, mats.darkTimber);
+        addBox(eGroup, geometries, 6.8, 3.6, 0.25, 0, stH + 2.1, -bd * 0.5 + 1.64, mats.wallOchreHall);
       } else {
         addPrayerCushions(eGroup, geometries, [[-1.5, bd * 0.24], [0, bd * 0.24], [1.5, bd * 0.24]], stH, mats);
       }
 
-      if (!isGuanyin04) {
+      if (!isGuanyin04 && !isSolemnSide) {
         if (bw >= 18 && !isDizang05 && !isWenshu05W) {
           addInteriorColumnsAndBeams(
             eGroup, geometries,
@@ -6458,7 +8229,8 @@ export function buildV92Buildings(
       }
 
       if (deitySpec.hasOffering) {
-        const tableWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, bd * 0.08);
+        const tableLocalZ = isWenshu05W || isDizang05 ? -bd * 0.24 + 2.65 : bd * 0.08;
+        const tableWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, tableLocalZ);
         const standWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, bd * 0.24);
         offeringStations.push({
           id: `STATION_${entity.id}`,
@@ -6468,7 +8240,7 @@ export function buildV92Buildings(
           standPos: standWorld,
           targetPos: tableWorld,
           rotYDeg: entity.rotYDeg,
-          triggerRadiusM: 4.5,
+          triggerRadiusM: isWenshu05W || isDizang05 ? 6.5 : 4.5,
         });
       }
 
@@ -6504,8 +8276,10 @@ export function buildV92Buildings(
         const segW04 = (bw - doorW) * 0.5 - 0.12;
         for (const side of [-1, 1] as const) {
           addBox(eGroup, geometries, segW04, 1.38, 0.56, side * (doorW * 0.5 + segW04 * 0.5 + 0.06), stH + 0.69, bd * 0.5 + 0.05, mats.graniteFlagstone);
-          // Carved panel inset bars along front dado
-          for (let k = 0; k < 3; k++) {
+          // Carved vermilion diamond-lattice flanking bays beside center doorway matching reference photo
+          addCarvedLatticeBayScreen(eGroup, geometries, side * (doorW * 0.5 + 1.55), stH, bd * 0.5 + 0.28, 2.75, 5.2);
+          // Carved panel inset bars along outer front dado
+          for (let k = 1; k < 3; k++) {
             const px = side * (doorW * 0.5 + 2.2 + k * 4.4);
             addBox(eGroup, geometries, 3.2, 0.88, 0.1, px, stH + 0.72, bd * 0.5 + 0.34, mats.stoneRailing);
           }
@@ -6666,10 +8440,11 @@ export function buildV92Buildings(
           const ax = side * 7.15;
           const aFrame = new THREE.Mesh(sArchGeo, mats.whiteMarble);
           aFrame.position.set(ax, stH + 2.35, bd * 0.5 + 0.28);
-          const aRec = new THREE.Mesh(sRecessGeo, mats.darkRecess);
+          const aRec = new THREE.Mesh(sRecessGeo, getCarvedDoorMats().latticeMat);
           aRec.position.set(ax, stH + 2.35, bd * 0.5 + 0.27);
           eGroup.add(aFrame, aRec);
-          addBox(eGroup, geometries, 2.15, 2.35, 0.14, ax, stH + 1.175, bd * 0.5 + 0.27, mats.darkRecess);
+          // Matching carved vermilion diamond-lattice panels inside flanking arched portals
+          addCarvedLatticeBayScreen(eGroup, geometries, ax, stH, bd * 0.5 + 0.26, 2.08, 2.45);
           addBox(eGroup, geometries, 0.28, 2.35, 0.28, ax - 1.16, stH + 1.175, bd * 0.5 + 0.28, mats.whiteMarble);
           addBox(eGroup, geometries, 0.28, 2.35, 0.28, ax + 1.16, stH + 1.175, bd * 0.5 + 0.28, mats.whiteMarble);
 
@@ -6774,26 +8549,17 @@ export function buildV92Buildings(
           eGroup.add(c);
           addBox(eGroup, geometries, 0.72, 0.24, 0.72, px, stH + 0.12, bd * 0.5 + 0.36, mats.whiteMarble);
         }
-        // Flanking tall vermilion-framed openwork lattice screen bays (`雕花隔扇窗门`)
+        // Flanking tall vermilion-framed carved diamond-flower lattice screen bays (`三交六椀菱花隔扇窗门`)
         for (const side of [-1, 1] as const) {
           const bayX = side * 6.85;
-          addBox(eGroup, geometries, 4.9, 5.2, 0.18, bayX, stH + 2.6, bd * 0.5 + 0.28, mats.dizangClerestoryLattice);
-          addBox(eGroup, geometries, 5.1, 0.24, 0.24, bayX, stH + 5.2, bd * 0.5 + 0.3, mats.redLacquerLion);
-          addBox(eGroup, geometries, 5.1, 1.45, 0.24, bayX, stH + 0.725, bd * 0.5 + 0.32, mats.redLacquerLion);
-          for (const mx of [-2.4, -0.8, 0.8, 2.4]) {
-            addBox(eGroup, geometries, 0.14, 5.2, 0.26, bayX + mx, stH + 2.6, bd * 0.5 + 0.32, mats.redLacquerLion);
-          }
-          // Outer bay carved lattice window panel
+          addCarvedLatticeBayScreen(eGroup, geometries, bayX, stH, bd * 0.5 + 0.28, 4.9, 5.2);
+          // Outer bay carved diamond-flower lattice screen panel
           const obX = side * 12.5;
-          addBox(eGroup, geometries, 4.5, 4.8, 0.18, obX, stH + 2.75, bd * 0.5 + 0.28, mats.dizangClerestoryLattice);
-          addBox(eGroup, geometries, 4.7, 1.45, 0.24, obX, stH + 0.725, bd * 0.5 + 0.32, mats.redLacquerLion);
-          for (const mx of [-2.2, 0, 2.2]) {
-            addBox(eGroup, geometries, 0.14, 4.8, 0.26, obX + mx, stH + 2.75, bd * 0.5 + 0.32, mats.redLacquerLion);
-          }
+          addCarvedLatticeBayScreen(eGroup, geometries, obX, stH, bd * 0.5 + 0.28, 4.5, 5.05);
         }
-        // Center open transom lattice right above open doorway (`大文殊殿` reference photo!)
-        addBox(eGroup, geometries, doorW, 1.42, 0.16, 0, stH + doorH - 0.1, bd * 0.5 + 0.28, mats.dizangClerestoryLattice);
-        addBox(eGroup, geometries, doorW + 0.28, 0.2, 0.24, 0, stH + doorH - 0.82, bd * 0.5 + 0.32, mats.redLacquerLion);
+        // Center open transom lattice right above open doorway matching carved vermilion diamond style
+        addBox(eGroup, geometries, doorW, 1.42, 0.16, 0, stH + doorH - 0.1, bd * 0.5 + 0.28, getCarvedDoorMats().latticeMat);
+        addBox(eGroup, geometries, doorW + 0.28, 0.2, 0.24, 0, stH + doorH - 0.82, bd * 0.5 + 0.32, getCarvedDoorMats().frameMat);
 
         // Rich royal-blue & emerald Xuanzi painted architrave frieze band spanning lower eave!
         addBox(eGroup, geometries, bw + 0.9, 1.05, 0.52, 0, stH + wallH - 0.62, bd * 0.5 + 0.32, mats.polychromeArchitrave);
@@ -6893,6 +8659,15 @@ export function buildV92Buildings(
             addCarvedLanternPillar(eGroup, geometries, side * lx, stH, stD * 0.5 - 0.32, mats);
           }
         }
+
+        // Grand central two-tiered dark-bronze cauldron burner flanked by twin octagonal incense braziers (matching #05 地藏殿, generous 7.2m forecourt clearance!)
+        const riserCount05W = Math.max(3, Math.round(stH / 0.16));
+        const stairRun05W = Math.min(2.0, riserCount05W * 0.3);
+        const burnerZ05W = stD * 0.5 + stairRun05W + 7.2;
+        addDizangDoubleBronzeIncenseEnsemble(eGroup, geometries, 0, 0, burnerZ05W, mats);
+        colliders.push(
+          localBoxToWorldCollider("COL_#05W_BURNER", entity.anchor, entity.rotYDeg, -3.1, 3.1, burnerZ05W - 1.5, burnerZ05W + 1.5, 0, 4.2, "prop"),
+        );
       } else if (isTwoStorySutra) {
         // #19 藏经阁: PHOTO-FAITHFUL MINNAN TWO-STORY SUTRA PAVILION
         // Pale-cream square stone veranda columns + red-brick walls w/ stone dado & round wood windows
@@ -6909,8 +8684,8 @@ export function buildV92Buildings(
           // Tall dark-redwood paneled side bays flanking central doorway + circular wood lattice round windows
           addBox(eGroup, geometries, 7.6, 5.2, 0.18, side * (doorW * 0.5 + 4.1), stH + 4.5, bd * 0.5 + 0.3, mats.darkTimber);
           addCircularGridWindow(eGroup, geometries, side * (doorW * 0.5 + 5.6), stH + 4.7, bd * 0.5 + 0.42, 1.18, 0, mats);
-          // Dark-redwood outer door stiles & hanging red silk palace lanterns under veranda eaves
-          for (const lx of [3.2, 9.6, 15.6]) {
+          // Dark-redwood outer door stiles & hanging red silk palace lanterns framing the widened 9.6m doorway
+          for (const lx of [5.6, 10.6, 15.6]) {
             const lanX = side * lx;
             const lanZ = bd * 0.5 + 0.95;
             addBox(eGroup, geometries, 0.05, 1.15, 0.05, lanX, stH + wallH - 1.2, lanZ, mats.gildedBronze);
@@ -6923,7 +8698,8 @@ export function buildV92Buildings(
             addBox(eGroup, geometries, 0.22, 0.14, 0.22, lanX, stH + wallH - 2.34, lanZ, mats.gildedBronze);
           }
           // Cream square granite veranda colonnade (`花岗岩方柱`) with stone plinth bases
-          const frontCols = [-18.4, -12.6, -7.2, -2.9, 2.9, 7.2, 12.6, 18.4];
+          // Front facade keeps only the two outer side columns for an unobstructed entrance view
+          const frontCols = side > 0 ? [-18.4, 18.4] : [-18.4, -12.6, -7.2, -2.9, 2.9, 7.2, 12.6, 18.4];
           for (const px of frontCols) {
             addBox(eGroup, geometries, 0.76, 0.34, 0.76, px, stH + 0.17, side * colOutZ, mats.stairTread);
             addBox(eGroup, geometries, 0.52, wallH - 0.5, 0.52, px, stH + 0.34 + (wallH - 0.5) * 0.5, side * colOutZ, mats.guanyinCreamFloor, true, true);
@@ -6933,8 +8709,8 @@ export function buildV92Buildings(
             addBox(eGroup, geometries, 0.76, 0.34, 0.76, side * colOutX, stH + 0.17, pz, mats.stairTread);
             addBox(eGroup, geometries, 0.52, wallH - 0.5, 0.52, side * colOutX, stH + 0.34 + (wallH - 0.5) * 0.5, pz, mats.guanyinCreamFloor, true, true);
           }
-          // Small potted green bonsai planters along front terrace matching photo
-          for (const bx of [5.1, 10.6, 15.8]) {
+          // Small potted green bonsai planters flanking widened 9.6m doorway
+          for (const bx of [6.2, 11.2, 15.8]) {
             addPottedPalmPlanter(eGroup, geometries, side * bx, stH, stD * 0.5 - 0.55, mats);
           }
         }
@@ -7034,15 +8810,15 @@ export function buildV92Buildings(
         const cap14 = createCurvedCuanshanRoof(4.8, 4.8, lanEaveY, 3.2, 1.35, 0.36, 0.26);
         mountRoofPack(eGroup, geometries, cap14, mats.greyRoofTile, mats.darkTimber, mats.darkTimber, mats.gildedBronze, undefined, occluders);
       } else if (entity.id === "#18") {
-        // #18 法堂: wide 3-bay projecting front lecture portico (`抱厦`) seated strictly OUTSIDE south wall & BELOW lower eave
-        const pW = 13.4;
+        // #18 法堂: wide 3-bay projecting front lecture portico (`抱厦`) widened cleanly around 5.2m entrance
+        const pW = 14.0;
         const pD = 1.65;
         const pOverhang = 0.34;
         const pColH = wallH * 0.78;
         const pBeamY = stH + pColH - 0.14;
         const pColGeo = createEntasisColumnGeometry(0.3, pColH, 0.9, 10);
         geometries.push(pColGeo);
-        for (const px of [-6.0, -2.55, 2.55, 6.0]) {
+        for (const px of [-6.35, -3.35, 3.35, 6.35]) {
           const pc = new THREE.Mesh(pColGeo, mats.cinnabarWood);
           pc.position.set(px, stH, bd * 0.5 + 1.95);
           eGroup.add(pc);
@@ -7054,14 +8830,14 @@ export function buildV92Buildings(
         eGroup.add(ftPortico);
         addLegacyCurvedHallRoof(ftPortico, geometries, pW + 0.2, pD, 0.85, stH + pColH + 0.02, pOverhang, mats.goldRoofTile, mats, "juanshan", false, occluders);
         addCalligraphyPlaque(eGroup, geometries, deitySpec.plaque, 4.2, 0.88, 0, stH + 5.75, bd * 0.5 + 2.3, 0, mats);
-        addPillarCouplets(eGroup, geometries, "#18", 2.55, stH + 0.95, 4.2, bd * 0.5 + 2.32, mats);
+        addPillarCouplets(eGroup, geometries, "#18", 3.35, stH + 0.95, 4.2, bd * 0.5 + 2.32, mats);
       } else if (entity.id === "#07") {
-        // #07 伽蓝殿: bold cinnabar martial portal tie-beam flanking the entrance bay
-        for (const sx of [-2.85, 2.85]) {
+        // #07 伽蓝殿: bold cinnabar martial portal tie-beam widened cleanly around 5.2m entrance
+        for (const sx of [-3.35, 3.35]) {
           addBox(eGroup, geometries, 0.42, wallH - 0.1, 0.42, sx, stH + wallH * 0.5, bd * 0.5 + 0.85, mats.cinnabarWood);
         }
-        addBox(eGroup, geometries, 6.5, 0.48, 0.46, 0, stH + wallH - 0.42, bd * 0.5 + 0.85, mats.gildedBronze);
-        addPillarCouplets(eGroup, geometries, "#07", 2.85, stH + 0.85, 3.05, bd * 0.5 + 1.12, mats);
+        addBox(eGroup, geometries, 7.5, 0.48, 0.46, 0, stH + wallH - 0.42, bd * 0.5 + 0.85, mats.gildedBronze);
+        addPillarCouplets(eGroup, geometries, "#07", 3.35, stH + 0.85, 3.05, bd * 0.5 + 1.12, mats);
       }
 
       // Project stairs cleanly OUTWARD from the stylobate edge (never buried inside whiteMarble!)
@@ -7252,8 +9028,11 @@ export function buildV92Buildings(
     addBox(eGroup, geometries, stW, stH, stD, 0, stH * 0.5, 0, mats.whiteMarble, false, true);
     addBox(eGroup, geometries, bw - 0.35, 0.036, bd - 0.35, 0, stH + 0.018, 0, mats.jinzhuanFloor);
 
-    const doorW = Math.min(3.2, Math.max(1.85, bw * 0.28));
-    const doorH = Math.min(3.2, wallH * 0.78);
+    // Widened inviting doorways across all dispersed courtyard halls & retreat cottages
+    const doorW = isCottage
+      ? Math.min(3.4, Math.max(2.9, bw * 0.38))
+      : Math.min(5.8, Math.max(3.8, bw * 0.34));
+    const doorH = Math.min(4.0, wallH * 0.82);
     const wMat = pickBuildingWallMat(entity.id, mats);
     buildSlottedWallZ(
       eGroup, geometries, bd * 0.5, bw, wallH, wallT, stH,
@@ -7265,7 +9044,8 @@ export function buildV92Buildings(
         doorLabel: `${shortTitle}正门`,
         initialOpen: true,
         swingDir: -1,
-        style: isCottage ? "panel" : "lattice",
+        bifold: doorW >= 4.4,
+        style: "carved-lattice",
       }],
       wMat,
       mats.cinnabarWood,
@@ -7311,7 +9091,7 @@ export function buildV92Buildings(
       anchor: entity.anchor,
       rotYDeg: entity.rotYDeg,
       colliders,
-    });
+    }, Math.max(2.8, doorW * 0.5 + 0.75));
     const secRoofMat = isGolden ? mats.goldRoofTile : mats.greyRoofTile;
     const secRoofStyle: V93RoofStyle =
       entity.id === "#16" || entity.id === "#22"
@@ -7333,7 +9113,7 @@ export function buildV92Buildings(
     const riserCount = Math.max(2, Math.round(stH / 0.16));
     const secStairRun = Math.min(1.8, riserCount * 0.3);
     addAxisStepsLocalZ(
-      eGroup, geometries, 0, Math.min(3.4, doorW + 0.7),
+      eGroup, geometries, 0, Math.min(bw - 0.8, doorW + 0.9),
       stD * 0.5 + secStairRun, 0, stD * 0.5, stH,
       riserCount, mats.stairTread, walkables,
       `WALK_STEPS_${entity.id}`, `${shortTitle}台阶`, entity.anchor, entity.rotYDeg, 8,

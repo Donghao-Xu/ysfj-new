@@ -430,8 +430,8 @@ export function createV92InteractionSystem(
           maxY: ty + th + 0.05,
           kind: "altar",
         });
-      } else if (spec.kind === "altar" && spec.hallId === "#05W") {
-        // #05W 大文殊殿 already has a bespoke carved rosewood翘头 altar table; mount ONLY interactive flames, smoke & offerings flush on top (zero duplicate chunky desk!)
+      } else if (spec.kind === "altar" && (spec.hallId === "#05W" || spec.hallId === "#05")) {
+        // #05W 大文殊殿 & #05 地藏殿 already have bespoke carved rosewood翘头 altar tables; mount ONLY interactive flames, smoke & offerings flush on top!
         for (const sx of [-0.92, 0.92]) {
           const flame = buildFlameAssembly(1.45);
           flame.position.set(sx, 2.28, -0.16);
@@ -487,7 +487,7 @@ export function createV92InteractionSystem(
         sGroup.add(incenseGroup, flowerGroup);
 
         // Soft balanced warm altar point light on primary sanctuary halls (zero shadow cost!)
-        if (["#02", "#04", "#05", "#06", "#07", "#08", "#09", "#18", "#19", "#28M"].includes(spec.hallId)) {
+        if (["#02", "#04", "#06", "#07", "#08", "#09", "#18", "#19", "#28M"].includes(spec.hallId)) {
           lampLight = new THREE.PointLight(0xffb858, state.lampsLit ? 2.1 : 0, 11, 1.5);
           lampLight.position.set(0, 1.58, 0.28);
           sGroup.add(lampLight);

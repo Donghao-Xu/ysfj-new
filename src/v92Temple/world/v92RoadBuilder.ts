@@ -151,14 +151,14 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
     ];
   }
 
-  // VR07: #02 owns stylobate Z in [84, 106]; flush with VR04 at Z=134.0 (zero overlap!)
+  // VR07: #02 owns stylobate Z in [84, 106]; ends cleanly at rear edge of #38 plaza (Z=132.5)
   if (road.id === "VR07") {
-    return [{ ax: 0, ay: 0, az: 134.0, bx: 0, by: 0, bz: 106.0 }];
+    return [{ ax: 0, ay: 0, az: 132.5, bx: 0, by: 0, bz: 106.0 }];
   }
 
-  // VR04: #01 owns stylobate Z in [161, 179]
+  // VR04: #01 owns stylobate Z in [161, 179]; ends cleanly at south edge of #38 forecourt (Z=144.0)
   if (road.id === "VR04") {
-    return [{ ax: 0, ay: 0, az: 161.0, bx: 0, by: 0, bz: 134.0 }];
+    return [{ ax: 0, ay: 0, az: 161.0, bx: 0, by: 0, bz: 144.0 }];
   }
 
   // VR21: natural meandering mountain earth trail (`通天云径`) — rendered via continuous ribbon mesh
@@ -1024,19 +1024,24 @@ export function buildV92Roads(
     // Flanking Main Halls (#04 观音殿 / #05W 文殊殿 / relocated rear #05 地藏殿)
     ["SPUR_#04", "观音殿步阶引道", 64.0, 92.2, -17.8, -14.2, 0],
     ["SPUR_#05W", "文殊殿步阶引道", -92.2, -64.0, -17.8, -14.2, 0],
-    ["SPUR_#05", "地藏殿步阶引道", -92.2, -38.0, -121.5, -117.5, 2.4],
+    ["SPUR_#05W_COURT", "文殊殿香炉前坪", -92.2, -78.5, -21.4, -10.6, 0],
+    ["SPUR_#05", "地藏殿步阶引道", -92.2, -38.0, -78.0, -74.0, 2.4],
+    ["SPUR_#05_COURT", "地藏殿香炉前坪", -92.2, -78.5, -81.4, -70.6, 2.4],
+    ["SPUR_#05_CONN_N", "地藏殿北连横街步道", -65.8, -62.2, -99.9, -74.0, 2.4],
     // Middle Courtyard Halls (#06/#07/#08/#09)
     ["SPUR_#06", "祖师殿步阶引道", -56.8, -34.0, 76.2, 79.8, 0],
     ["SPUR_#07", "伽蓝殿步阶引道", 34.0, 56.8, 76.2, 79.8, 0],
     ["SPUR_#08", "药师殿步阶引道", -115.4, -94.0, 76.2, 79.8, 0],
     ["SPUR_#09", "普贤殿步阶引道", 94.0, 115.4, 76.2, 79.8, 0],
     // Bell & Drum Towers (#10/#11) + Forecourt Pavilions (#30/#31/#40/#41)
-    ["SPUR_#10", "鼓楼入口引道", -88.4, -84.0, 132.2, 135.8, 0],
-    ["SPUR_#11", "钟楼入口引道", 84.0, 88.4, 132.2, 135.8, 0],
+    ["SPUR_#10", "鼓楼入口引道", -83.2, -77.5, 131.6, 136.4, 0],
+    ["SPUR_#11", "钟楼入口引道", 77.5, 83.2, 131.6, 136.4, 0],
     ["SPUR_#40", "东前苑香房引道", 52.2, 55.8, 134.0, 144.5, 0],
     ["SPUR_#41", "西前苑香房引道", -55.8, -52.2, 134.0, 144.5, 0],
-    ["SPUR_#30", "东迎宾亭引道", 46.2, 49.8, 193.0, 198.0, 0],
-    ["SPUR_#31", "西迎宾亭引道", -49.8, -46.2, 193.0, 198.0, 0],
+    ["SPUR_#30", "东迎宾亭引道", 46.2, 49.8, 199.0, 202.0, 0],
+    ["SPUR_#31", "西迎宾亭引道", -49.8, -46.2, 199.0, 205.0, 0],
+    ["SPUR_#27", "东山竹影亭引道", 104.5, 107.5, -187.0, -185.0, 5.42],
+    ["SPUR_#36", "西山松风亭引道", -107.5, -104.5, -187.0, -185.0, 5.42],
     // Side Cloister Halls (#12/#13/#14/#15)
     ["SPUR_#12", "禅修堂步阶引道", -116.2, -94.0, 28.4, 31.6, 0],
     ["SPUR_#13", "延寿客堂步阶引道", 94.0, 116.2, 28.4, 31.6, 0],
@@ -1052,7 +1057,7 @@ export function buildV92Roads(
     ["SPUR_#19", "藏经阁前坪引道", -14, 14, -103.5, -94.0, 2.4],
     ["SPUR_#19_W", "藏经阁西廊连道", -39.6, -13.5, -99.8, -96.2, 2.4],
     ["SPUR_#19_E", "藏经阁东廊连道", 13.5, 39.6, -99.8, -96.2, 2.4],
-    ["SPUR_#20_EW", "西上院横街大道", -153.25, -36.5, -70.4, -66.6, 2.4],
+    ["SPUR_#20_EW", "西上院横街大道", -153.25, -36.5, -99.9, -96.1, 2.4],
     ["SPUR_#21_EW", "东上院横街大道", 36.5, 155.25, -70.4, -66.6, 2.4],
     ["WEST_UPPER_SPINE", "方丈戒院纵轴步道", -199.8, -196.2, -114.0, -74.0, 2.4],
     ["SPUR_#20_DOOR", "方丈禅院正门引道", -204.2, -196.2, -77.9, -74.1, 2.4],
@@ -1074,8 +1079,8 @@ export function buildV92Roads(
     ["WEST_CONN_22_NS", "大寮后院转角步道", -262.0, -258.0, -26.0, -4.2, 0],
     ["WEST_CONN_22_IN", "大寮东阶连道", -269.8, -258.0, -26.0, -22.0, 0],
     ["SPUR_#33", "西苑净房东阶连道", -219.0, -216.0, 76.2, 79.8, 0],
-    // Smooth #38 forecourt cross-junction link connecting VR04/VR05/VR06/VR07
-    ["SPUR_#38_AXIS", "山门前庭十字坪", -4.5, 4.5, 132.0, 139.0, 0],
+    // Spacious #38 carved spirit wall forecourt, generous 9m side passages & rear cross-link
+    ["SPUR_#38_AXIS", "山门照壁前坪", -20.5, 20.5, 129.5, 146.5, 0],
   ];
   const spurLiftOverrides: Record<string, number> = {
     WEST_SPINE: 0.030,
@@ -1084,6 +1089,9 @@ export function buildV92Roads(
     WEST_CONN_22_EW: 0.046,
     WEST_CONN_22_NS: 0.062,
     WEST_CONN_22_IN: 0.078,
+    "SPUR_#05W_COURT": 0.028,
+    "SPUR_#05_COURT": 0.028,
+    "SPUR_#05_CONN_N": 0.030,
     "SPUR_#20_EW": 0.032,
     "SPUR_#21_EW": 0.032,
     WEST_UPPER_SPINE: 0.032,
@@ -1104,7 +1112,7 @@ export function buildV92Roads(
     SPUR_VR12_E: 0.036,
   };
   const unifiedRoadMat = mats.roadPathStone ?? mats.bluestone;
-  const broadApronSpurs = new Set(["SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS"]);
+  const broadApronSpurs = new Set(["SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS", "SPUR_#05W_COURT", "SPUR_#05_COURT"]);
   const addUnifiedRoadSpur = (
     id: string,
     label: string,
@@ -1192,7 +1200,7 @@ export function buildV92Roads(
   const vr17yAtZ = (z: number) => (z >= -32 ? 0 : z <= -76 ? 2.4 : ((-32 - z) / 44) * 2.4);
   addSlopedSpurRamp("RAMP_VR12_W", "北侧西横街缓坡连道", -165.6, vr16yAtZ(-43.5), -43.5, -153.25, 0, -43.5, 4.4, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_VR12_E", "北侧东横街缓坡连道", 155.25, 0, -43.5, 165.6, vr17yAtZ(-43.5), -43.5, 4.4, unifiedRoadMat);
-  addSlopedSpurRamp("RAMP_#20_EW", "西上院横街缓坡连道", -165.6, vr16yAtZ(-68.5), -68.5, -153.25, 2.4, -68.5, 3.8, unifiedRoadMat);
+  addSlopedSpurRamp("RAMP_#20_EW", "西上院横街缓坡连道", -165.6, vr16yAtZ(-98.0), -98.0, -153.25, 2.4, -98.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#21_EW", "东上院横街缓坡连道", 155.25, 2.4, -68.5, 165.6, vr17yAtZ(-68.5), -68.5, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#20_LINK_VR16", "方丈禅院西环道缓坡", -182.0, 2.4, -76.0, -168.0, vr16yAtZ(-76.0), -76.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#21_LINK_VR16", "戒堂西环道缓坡", -182.0, 2.4, -112.0, -168.0, vr16yAtZ(-112.0), -112.0, 3.8, unifiedRoadMat);

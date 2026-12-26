@@ -619,20 +619,24 @@ export function buildV92Terrain(
     // Entrance spurs & ceremonial forecourts
     [62.0, 88.5, -21.5, -10.5], // #04 观音殿 front approach + burner
     [-88.5, -62.0, -21.5, -10.5], // #05W 文殊殿 front approach + lanterns
-    [-92.5, -37.0, -125.5, -113.5], // #05 地藏殿 (relocated north) front approach + burner
+    [-94.0, -37.0, -83.5, -68.5], // #05 地藏殿 (forward at former #20 west upper terrace row) front approach + burner court
     [-55.0, -32.0, 74.0, 82.0], // #06 祖师殿 front approach
     [32.0, 55.0, 74.0, 82.0], // #07 伽蓝殿 front approach
     [-114.0, -92.0, 74.0, 82.0], // #08 药师殿 front approach
     [92.0, 114.0, 74.0, 82.0], // #09 普贤殿 front approach
-    [-90.0, -82.0, 130.5, 137.5], // #10 鼓楼 front approach
-    [82.0, 90.0, 130.5, 137.5], // #11 钟楼 front approach
+    [-90.0, -76.0, 129.0, 139.0], // #10 鼓楼 front approach
+    [76.0, 90.0, 129.0, 139.0], // #11 钟楼 front approach
+    [-22.0, 22.0, 128.0, 148.0], // #38 照壁 forecourt plaza & wide side bypass walkways
+    [-81.0, -75.0, 105.0, 136.0], // VR11-W1 corridor north of #10
+    [75.0, 81.0, 105.0, 136.0], // VR11-E1 corridor north of #11
     [-115.0, -92.0, 26.5, 33.5], // #12 禅修堂 front approach
     [92.0, 115.0, 26.5, 33.5], // #13 延寿客堂 front approach
     [-56.5, -32.0, 26.5, 33.5], // #14 罗汉堂 front approach
     [32.0, 56.5, 26.5, 33.5], // #15 祖堂 front approach
     [-41.0, 41.0, -63.5, -54.0], // #18 法堂 front landing + E/W arms
     [-41.0, 41.0, -104.5, -92.5], // #19 藏经阁 front landing + E/W arms
-    [-170.0, -35.0, -72.0, -65.0], // west upper terrace E-W promenade
+    [-170.0, -35.0, -102.0, -94.5], // west upper terrace E-W promenade (north of #05, aligned to SPUR_#19_W)
+    [-68.0, -60.0, -101.0, -72.0], // SPUR_#05_CONN_N linking #05 front approach to SPUR_#20_EW
     [35.0, 170.0, -72.0, -65.0], // east upper terrace E-W promenade
     [-207.0, -165.0, -80.5, -71.5], // #20 方丈禅院 east door spur & ramp to VR16W
     [-207.0, -165.0, -116.5, -107.5], // #21 戒堂 east door spur & ramp to VR16W

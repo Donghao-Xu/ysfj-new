@@ -19,8 +19,10 @@ export interface V92DoorSpec {
   swingDir?: 1 | -1;
   /** Bi-fold accordion 4-leaf door (folds compactly back against inner wall pier when open). */
   bifold?: boolean;
-  /** Architectural hierarchy door style: grand studded, traditional framed lattice (`隔扇门`), crimson palace lattice (`红漆格扇门`), or lighter wood panel. */
-  style?: "grand" | "lattice" | "palace-lattice" | "panel";
+  /** Tight inward accordion fold (88° / -168°) for continuous connected multi-bay door screens so leaves never clip adjacent bays. */
+  bifoldTight?: boolean;
+  /** Architectural hierarchy door style: grand studded, carved vermilion diamond-flower lattice (`朱红雕花菱纹隔扇门`), imperial blue hexagonal lattice (`石青六角菱花隔扇门`), traditional framed lattice (`隔扇门`), crimson palace lattice (`红漆格扇门`), or lighter wood panel. */
+  style?: "grand" | "carved-lattice" | "imperial-blue-lattice" | "lattice" | "palace-lattice" | "panel";
 }
 
 export interface V92DoorState {
@@ -123,21 +125,21 @@ function applyDoorTransform(door: V92DoorState) {
   const rightHingeZ = cz - halfW * s;
 
   if (spec.bifold && leftFoldPivot && rightFoldPivot) {
-    // Bi-fold 4-leaf `隔扇大门`:
-    // Closed (0): flat across full opening at angle 0 / PI.
-    // Open   (1): outer panel swings 168° back against interior masonry pier; inner panel folds back -168° beside it.
+    // 4-panel carved wood lattice door (`四联木格门`):
+    // Outer two leaves stay gracefully CLOSED framing the doorway; ONLY the middle two leaves swing inward 90°!
+    // Closed (0): all 4 panels sit flat edge-to-edge across the opening.
+    // Open   (1): [outerLeft closed] [innerLeft open +90°]  <walkable center>  [innerRight open -90°] [outerRight closed].
     const panelW = leafW * 0.5;
-    const outerSwing = openAmount * THREE.MathUtils.degToRad(168);
-    const innerSwing = openAmount * THREE.MathUtils.degToRad(168);
+    const innerSwing = openAmount * THREE.MathUtils.degToRad(90);
 
-    const leftOuterAngle = swingDir < 0 ? outerSwing : -outerSwing;
-    const rightOuterAngle = swingDir < 0 ? Math.PI - outerSwing : Math.PI + outerSwing;
+    const leftOuterAngle = 0;
+    const rightOuterAngle = Math.PI;
     leftPivot.rotation.y = leftOuterAngle;
     rightPivot.rotation.y = rightOuterAngle;
-    leftFoldPivot.rotation.y = swingDir < 0 ? -innerSwing : innerSwing;
-    rightFoldPivot.rotation.y = swingDir < 0 ? innerSwing : -innerSwing;
+    leftFoldPivot.rotation.y = swingDir < 0 ? innerSwing : -innerSwing;
+    rightFoldPivot.rotation.y = swingDir < 0 ? -innerSwing : innerSwing;
 
-    // Bounding box covering BOTH outer & inner folded panels accurately
+    // Bounding box covering the fixed outer leaf + swinging inner leaf accurately
     const computeBifoldBox = (
       out: V92CollisionBox,
       hx: number,
@@ -197,6 +199,405 @@ function applyDoorTransform(door: V92DoorState) {
  * Builds an authentic double-leaf Chinese temple hinged door system with gilt studs,
  * bronze ring knockers, outer-edge hinges, smooth spring motion, and live collider sync.
  */
+/**
+ * Shared procedural materials for authentic weathered vermilion Han-Buddhist `隔扇门`
+ * (`三交六椀菱花隔心` + `鎏金团寿纹裙板`) matching the user's reference photograph.
+ */
+export function createCarvedLatticeDoorMaterials(): {
+  frameMat: THREE.MeshStandardMaterial;
+  latticeMat: THREE.MeshStandardMaterial;
+  wainscotMat: THREE.MeshStandardMaterial;
+  dispose: () => void;
+} {
+  const texs: THREE.Texture[] = [];
+  const makeTex = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (ctx) draw(ctx, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    texs.push(t);
+    return t;
+  };
+
+  // Intricate `三交六椀菱花` interlocking diamond-flower lattice tracery over dark interior depth
+  const latTex = makeTex(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#180c09";
+    ctx.fillRect(0, 0, w, h);
+    const cells = 4;
+    const step = w / cells;
+    const drawStrut = (x1: number, y1: number, x2: number, y2: number, width: number, col: string) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    // Subtle dark-shadow outer halo then weathered vermilion strut then warm sunlit bevel highlight
+    const drawLayer = (width: number, col: string) => {
+      for (let r = -1; r <= cells + 1; r++) {
+        for (let c = -1; c <= cells + 1; c++) {
+          const cx = c * step;
+          const cy = r * step;
+          const hs = step * 0.5;
+          // Diagonal cross-bars (diamonds)
+          drawStrut(cx - hs, cy, cx, cy - hs, width, col);
+          drawStrut(cx, cy - hs, cx + hs, cy, width, col);
+          drawStrut(cx + hs, cy, cx, cy + hs, width, col);
+          drawStrut(cx, cy + hs, cx - hs, cy, width, col);
+          // Horizontal & vertical intersections creating authentic 6-petal flower stars
+          drawStrut(cx - hs, cy, cx + hs, cy, width * 0.85, col);
+          drawStrut(cx, cy - hs, cx, cy + hs, width * 0.85, col);
+          // Inner rosette circle at each lattice node
+          ctx.strokeStyle = col;
+          ctx.lineWidth = width * 0.62;
+          ctx.beginPath();
+          ctx.arc(cx, cy, step * 0.16, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    };
+    drawLayer(17, "#641e19");
+    drawLayer(11, "#b4453d");
+    drawLayer(4.2, "#de7e72");
+  });
+  if (latTex) {
+    latTex.wrapS = THREE.RepeatWrapping;
+    latTex.wrapT = THREE.RepeatWrapping;
+    latTex.repeat.set(1.2, 2.2);
+    latTex.anisotropy = 4;
+  }
+
+  // Weathered vermilion wainscot (`裙板`) w/ double carved molding & gilded circular `团寿` medallion
+  const wainTex = makeTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#a63b34";
+    ctx.fillRect(0, 0, w, h);
+    // Subtle vertical antique wood grain
+    for (let x = 0; x < w; x += 3) {
+      ctx.fillStyle = x % 6 === 0 ? "rgba(220,130,115,0.06)" : "rgba(48,12,10,0.08)";
+      ctx.fillRect(x, 0, 2, h);
+    }
+    // Recessed double molding frame
+    ctx.strokeStyle = "#6c1f1a";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.strokeStyle = "#d96f62";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+    ctx.strokeStyle = "#7c261f";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(32, 32, w - 64, h - 64);
+
+    // Gilded carved circular longevity medallion (`鎏金团寿纹`)
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    ctx.strokeStyle = "#5c1b16";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#e0b355";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#f2d37b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+    ctx.stroke();
+    // Decorative gold cloud scrolls radiating from the medallion
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66, 9, a - 1.2, a + 1.2);
+      ctx.stroke();
+    }
+    // Stylized calligraphic gold longevity emblem inside ring
+    ctx.fillStyle = "#e5b856";
+    ctx.font = "bold 56px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("壽", cx, cy + 4);
+  });
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xa43b34, roughness: 0.62, metalness: 0.04 });
+  const latticeMat = new THREE.MeshStandardMaterial({
+    ...(latTex ? { map: latTex } : { color: 0x3b1511 }),
+    roughness: 0.68, metalness: 0.05,
+  });
+  const wainscotMat = new THREE.MeshStandardMaterial({
+    ...(wainTex ? { map: wainTex } : { color: 0xa63b34 }),
+    roughness: 0.58, metalness: 0.14,
+  });
+  return {
+    frameMat,
+    latticeMat,
+    wainscotMat,
+    dispose: () => {
+      texs.forEach((t) => t.dispose());
+      frameMat.dispose();
+      latticeMat.dispose();
+      wainscotMat.dispose();
+    },
+  };
+}
+
+/**
+ * Shared procedural materials for photo-faithful Tianwang Hall continuous `隔扇门`:
+ * deep crimson frames, mineral-blue hexagonal snowflake lattice (`石青六角菱花格心`),
+ * gilded cloud-scroll waist frieze (`鎏金如意云纹绦环板`), and circular gold-rimmed
+ * blue-and-red cloud-scroll wainscot medallion (`金边蓝底红云团纹裙板`).
+ */
+export function createImperialBlueLatticeDoorMaterials(): {
+  frameMat: THREE.MeshStandardMaterial;
+  latticeMat: THREE.MeshStandardMaterial;
+  waistMat: THREE.MeshStandardMaterial;
+  wainscotMat: THREE.MeshStandardMaterial;
+  apronMat: THREE.MeshStandardMaterial;
+  dispose: () => void;
+} {
+  const texs: THREE.Texture[] = [];
+  const makeTex = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (ctx) draw(ctx, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    texs.push(t);
+    return t;
+  };
+
+  // Mineral-blue hexagonal snowflake/star lattice (`石青六角三交六椀菱花`) w/ warm vermilion star centers
+  const latTex = makeTex(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#16202e";
+    ctx.fillRect(0, 0, w, h);
+    const stepX = w / 4;
+    const stepY = stepX * 0.866;
+    const rows = Math.ceil(h / stepY) + 2;
+    const cols = 6;
+    const drawStrut = (x1: number, y1: number, x2: number, y2: number, lw: number, col: string) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    // Warm crimson/terracotta tiny rosette core visible inside each blue hex star
+    for (let r = -1; r <= rows; r++) {
+      for (let c = -1; c <= cols; c++) {
+        const cx = c * stepX + (r % 2 === 0 ? 0 : stepX * 0.5);
+        const cy = r * stepY;
+        ctx.fillStyle = "#9d3a2f";
+        ctx.beginPath();
+        ctx.arc(cx, cy, stepX * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const drawWeb = (lw: number, col: string) => {
+      for (let r = -1; r <= rows; r++) {
+        for (let c = -1; c <= cols; c++) {
+          const cx = c * stepX + (r % 2 === 0 ? 0 : stepX * 0.5);
+          const cy = r * stepY;
+          const R = stepX * 0.58;
+          for (let k = 0; k < 6; k++) {
+            const a1 = (k / 6) * Math.PI * 2;
+            const a2 = ((k + 1) / 6) * Math.PI * 2;
+            const x1 = cx + Math.cos(a1) * R;
+            const y1 = cy + Math.sin(a1) * R;
+            const x2 = cx + Math.cos(a2) * R;
+            const y2 = cy + Math.sin(a2) * R;
+            drawStrut(cx, cy, x1, y1, lw * 0.85, col);
+            drawStrut(x1, y1, x2, y2, lw, col);
+          }
+          // Inner hex ring petal framing
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw * 0.65;
+          ctx.beginPath();
+          ctx.arc(cx, cy, stepX * 0.25, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    };
+    drawWeb(14, "#1e456e");
+    drawWeb(9.5, "#4c88bc");
+    drawWeb(3.4, "#8fc0e6");
+  });
+  if (latTex) {
+    latTex.wrapS = THREE.RepeatWrapping;
+    latTex.wrapT = THREE.RepeatWrapping;
+    latTex.repeat.set(1.2, 2.8);
+    latTex.anisotropy = 4;
+  }
+
+  // Gilded carved `如意云纹` horizontal cloud-scroll waist frieze (`绦环板`)
+  const waistTex = makeTex(256, 96, (ctx, w, h) => {
+    ctx.fillStyle = "#6c1f1a";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#481410";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = "#2b4f78";
+    ctx.fillRect(16, 16, w - 32, h - 32);
+    // Gold cloud-scroll relief carving across the indigo band
+    ctx.strokeStyle = "#e8bc52";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(26, h * 0.56);
+    ctx.bezierCurveTo(64, 20, 96, h - 18, 128, h * 0.48);
+    ctx.bezierCurveTo(160, 18, 192, h - 20, w - 26, h * 0.46);
+    ctx.stroke();
+    ctx.strokeStyle = "#f9e399";
+    ctx.lineWidth = 2.6;
+    for (const cx of [58, 102, 154, 198]) {
+      ctx.beginPath();
+      ctx.arc(cx, h * 0.5, 13, 0.2, Math.PI * 1.65);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#d9a944";
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+  });
+
+  // Circular gold-rimmed medallion filled with mineral-blue & cinnabar-red cloud scrolls (`裙板`)
+  const wainTex = makeTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#7e221d";
+    ctx.fillRect(0, 0, w, h);
+    // Subtle aged wood grain
+    for (let x = 0; x < w; x += 3) {
+      ctx.fillStyle = x % 6 === 0 ? "rgba(210,115,100,0.05)" : "rgba(38,8,6,0.08)";
+      ctx.fillRect(x, 0, 2, h);
+    }
+    // Deep recessed crimson square frame with beveled highlights
+    ctx.strokeStyle = "#4d120f";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.strokeStyle = "#b8453a";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const R = 78;
+    // Mineral-blue circular medallion interior
+    ctx.fillStyle = "#3a6e9e";
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle inner darker azure swirl depth
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 2, 0, Math.PI * 2);
+    ctx.clip();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const sx = cx + Math.cos(a) * 34;
+      const sy = cy + Math.sin(a) * 34;
+      ctx.strokeStyle = i % 2 === 0 ? "#c23d30" : "#8a221c";
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 26, a, a + Math.PI * 1.45);
+      ctx.stroke();
+      ctx.strokeStyle = "#7cb5e2";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18, a + 0.4, a + Math.PI * 1.3);
+      ctx.stroke();
+    }
+    // Central swirling red & gold pearl motif
+    ctx.fillStyle = "#b5362a";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e8c05a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // Crisp golden outer circular medallion rim
+    ctx.strokeStyle = "#521611";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#e6bc55";
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#9dc4e4";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 8, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // Bottom horizontal apron panel (`障水板`) w/ muted slate-blue carved rectangular border
+  const apronTex = makeTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#7a201b";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#4d1310";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.strokeStyle = "#4e7aa2";
+    ctx.lineWidth = 7;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+    ctx.strokeStyle = "#90bcd9";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(32, 32, w - 64, h - 64);
+    ctx.strokeStyle = "#c99b46";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(42, 42, w - 84, h - 84);
+  });
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x82241f, roughness: 0.56, metalness: 0.06 });
+  const latticeMat = new THREE.MeshStandardMaterial({
+    ...(latTex ? { map: latTex } : { color: 0x35648f }),
+    roughness: 0.62, metalness: 0.08,
+  });
+  const waistMat = new THREE.MeshStandardMaterial({
+    ...(waistTex ? { map: waistTex } : { color: 0xd4a442 }),
+    roughness: 0.48, metalness: 0.25,
+  });
+  const wainscotMat = new THREE.MeshStandardMaterial({
+    ...(wainTex ? { map: wainTex } : { color: 0x7e221d }),
+    roughness: 0.54, metalness: 0.14,
+  });
+  const apronMat = new THREE.MeshStandardMaterial({
+    ...(apronTex ? { map: apronTex } : { color: 0x7a201b }),
+    roughness: 0.58, metalness: 0.1,
+  });
+  return {
+    frameMat,
+    latticeMat,
+    waistMat,
+    wainscotMat,
+    apronMat,
+    dispose: () => {
+      texs.forEach((t) => t.dispose());
+      frameMat.dispose();
+      latticeMat.dispose();
+      waistMat.dispose();
+      wainscotMat.dispose();
+      apronMat.dispose();
+    },
+  };
+}
+
 export function createV92DoorSystem(
   specs: V92DoorSpec[],
   mats: V92MaterialLibrary,
@@ -207,6 +608,16 @@ export function createV92DoorSystem(
   const geometries: THREE.BufferGeometry[] = [];
   const doors: V92DoorState[] = [];
   const colliders: V92CollisionBox[] = [];
+  let carvedMats: ReturnType<typeof createCarvedLatticeDoorMaterials> | null = null;
+  const getCarvedMats = () => {
+    if (!carvedMats) carvedMats = createCarvedLatticeDoorMaterials();
+    return carvedMats;
+  };
+  let imperialBlueMats: ReturnType<typeof createImperialBlueLatticeDoorMaterials> | null = null;
+  const getImperialBlueMats = () => {
+    if (!imperialBlueMats) imperialBlueMats = createImperialBlueLatticeDoorMaterials();
+    return imperialBlueMats;
+  };
 
   const studGeo = new THREE.SphereGeometry(0.042, 6, 4);
   const ringGeo = new THREE.TorusGeometry(0.095, 0.016, 5, 10);
@@ -241,30 +652,36 @@ export function createV92DoorSystem(
     doorRoot.position.set(...spec.worldCenter);
     doorRoot.rotation.y = rad;
 
-    const style: "grand" | "lattice" | "palace-lattice" | "panel" =
+    const style: "grand" | "carved-lattice" | "imperial-blue-lattice" | "lattice" | "palace-lattice" | "panel" =
       spec.style ?? (spec.widthM >= 4.2 ? "grand" : spec.widthM >= 2.3 ? "lattice" : "panel");
     const fullLeafW = Math.max(0.45, spec.widthM * 0.5 - 0.015);
     const leafW = spec.bifold ? fullLeafW * 0.5 : fullLeafW;
     const leafH = Math.max(1.8, spec.heightM - 0.04);
-    const thick = spec.thicknessM ?? (style === "grand" ? 0.16 : style === "palace-lattice" ? 0.1 : style === "lattice" ? 0.08 : 0.065);
+    const thick = spec.thicknessM ?? (style === "grand" ? 0.16 : style === "palace-lattice" || style === "carved-lattice" || style === "imperial-blue-lattice" ? 0.1 : style === "lattice" ? 0.08 : 0.065);
 
     // Distinct door silhouette & craftsmanship per architectural rank:
     // - "grand": monumental thick cinnabar doors with heavy dark trim, brass ring knockers & gilt stud rows
+    // - "carved-lattice": weathered vermilion `三交六椀菱花隔扇门` w/ gilded circular `团寿` wainscot medallion matching user photo
+    // - "imperial-blue-lattice": photo-matched deep crimson `隔扇门` w/ mineral-blue hexagonal lattice, gilded cloud frieze & blue-red cloud medallions
     // - "palace-lattice": tall crimson-lacquered temple `隔扇门` matching #03 reference photo (crimson stiles/rails/grid + dark recess + recessed lower wainscot)
     // - "lattice": refined traditional Han-Buddhist `隔扇门` (lower solid carved wainscot + upper warm translucent lattice mullion grid)
     // - "panel": lighter domestic timber framed paneled door for meditation cottages & utility halls
     const panelParts: THREE.BufferGeometry[] = [];
     const trimParts: THREE.BufferGeometry[] = [];
     const latticeParts: THREE.BufferGeometry[] = [];
+    const waistParts: THREE.BufferGeometry[] = [];
+    const wainscotParts: THREE.BufferGeometry[] = [];
+    const apronParts: THREE.BufferGeometry[] = [];
     const goldParts: THREE.BufferGeometry[] = [];
 
-    const trimGeoH = new THREE.BoxGeometry(leafW, style === "grand" ? 0.14 : style === "palace-lattice" ? 0.11 : 0.08, thick + 0.04);
+    const isRedFrame = style === "palace-lattice" || style === "carved-lattice" || style === "imperial-blue-lattice";
+    const trimGeoH = new THREE.BoxGeometry(leafW, style === "grand" ? 0.14 : isRedFrame ? 0.11 : 0.08, thick + 0.04);
     trimGeoH.translate(leafW * 0.5, 0, 0);
-    const trimGeoV = new THREE.BoxGeometry(style === "grand" ? 0.11 : style === "palace-lattice" ? 0.095 : 0.07, leafH, thick + 0.04);
+    const trimGeoV = new THREE.BoxGeometry(style === "grand" ? 0.11 : isRedFrame ? 0.095 : 0.07, leafH, thick + 0.04);
     trimGeoV.translate(0, leafH * 0.5, 0);
 
-    pushBakedGeo(trimParts, trimGeoH, 0, style === "palace-lattice" ? 0.055 : 0.07, 0);
-    pushBakedGeo(trimParts, trimGeoH, 0, leafH - (style === "palace-lattice" ? 0.055 : 0.07), 0);
+    pushBakedGeo(trimParts, trimGeoH, 0, isRedFrame ? 0.055 : 0.07, 0);
+    pushBakedGeo(trimParts, trimGeoH, 0, leafH - (isRedFrame ? 0.055 : 0.07), 0);
     pushBakedGeo(trimParts, trimGeoV, leafW - 0.05, 0, 0);
     pushBakedGeo(trimParts, trimGeoV, 0.05, 0, 0);
 
@@ -296,6 +713,106 @@ export function createV92DoorSystem(
           pushBakedGeo(goldParts, studGeo, sx, sy, thick * 0.5 + 0.02);
           pushBakedGeo(goldParts, studGeo, sx, sy, -(thick * 0.5 + 0.02));
         }
+      }
+    } else if (style === "carved-lattice") {
+      // Photo-faithful weathered vermilion `三交六椀菱花隔扇门` w/ gilded circular `团寿` medallion wainscot
+      const wainH = leafH * 0.34;
+      const wPanelGeo = new THREE.BoxGeometry(Math.max(0.24, leafW - 0.14), Math.max(0.4, wainH - 0.08), thick * 0.88);
+      wPanelGeo.translate(leafW * 0.5, wainH * 0.5 + 0.04, 0);
+      pushBakedGeo(wainscotParts, wPanelGeo, 0, 0, 0);
+      wPanelGeo.dispose();
+
+      // Waist band (`绦环板`) framed by dual horizontal vermilion rails + slim gilded bead strip
+      pushBakedGeo(trimParts, trimGeoH, 0, wainH + 0.05, 0);
+      pushBakedGeo(trimParts, trimGeoH, 0, wainH + 0.31, 0);
+      const waistFill = new THREE.BoxGeometry(Math.max(0.2, leafW - 0.14), 0.24, thick * 0.82);
+      waistFill.translate(leafW * 0.5, wainH + 0.18, 0);
+      pushBakedGeo(panelParts, waistFill, 0, 0, 0);
+      waistFill.dispose();
+      const goldBead = new THREE.BoxGeometry(Math.max(0.2, leafW - 0.22), 0.025, thick + 0.048);
+      pushBakedGeo(goldParts, goldBead, leafW * 0.5, wainH + 0.18, 0);
+      goldBead.dispose();
+
+      // Upper openwork diamond-flower lattice (`三交六椀菱花隔心`) backed by shadowy interior depth
+      const winBottom = wainH + 0.36;
+      const winH = Math.max(0.85, leafH - winBottom - 0.11);
+      const winW = Math.max(0.28, leafW - 0.16);
+      const latFaceGeo = new THREE.BoxGeometry(winW, winH, thick * 0.62);
+      latFaceGeo.translate(leafW * 0.5, winBottom + winH * 0.5, 0);
+      pushBakedGeo(latticeParts, latFaceGeo, 0, 0, 0);
+      latFaceGeo.dispose();
+
+      // Slender 3D center frame rail for crisp depth across tall leaves
+      if (winH > 1.8) {
+        const midRail = new THREE.BoxGeometry(winW + 0.04, 0.05, thick + 0.02);
+        pushBakedGeo(trimParts, midRail, leafW * 0.5, winBottom + winH * 0.5, 0);
+        midRail.dispose();
+      }
+
+      // Antique-brass ring pull handle on inner stile
+      const pullX = Math.max(0.14, leafW - 0.14);
+      const pullY = wainH + 0.18;
+      for (const side of [-1, 1] as const) {
+        pushBakedGeo(goldParts, plateGeo, pullX, pullY, side * (thick * 0.5 + 0.014));
+        pushBakedGeo(goldParts, ringGeo, pullX, pullY - 0.045, side * (thick * 0.5 + 0.026));
+      }
+    } else if (style === "imperial-blue-lattice") {
+      // Photo-matched multi-leaf `隔扇门` (3 slender leaves for grand center bays >=1.8m panel width, 2 for side bays!)
+      const subLeafCount = leafW >= 1.8 ? 2 : leafW >= 1.1 ? 1 : 1;
+      const actualSubs = leafW >= 2.1 ? 2 : leafW >= 1.2 ? 1 : 1;
+      const subW = leafW / actualSubs;
+      const apronH = leafH * 0.15;
+      const wainH = leafH * 0.24;
+      const waistH = leafH * 0.08;
+      const winBottom = apronH + wainH + waistH + 0.12;
+      const winH = Math.max(1.0, leafH - winBottom - 0.12);
+      void subLeafCount;
+
+      for (let i = 0; i < actualSubs; i++) {
+        const cx = (i + 0.5) * subW;
+        const innerW = Math.max(0.28, subW - 0.14);
+        // Divider stile between slender vertical leaves inside each hinged panel
+        if (i > 0) {
+          pushBakedGeo(trimParts, trimGeoV, i * subW, 0, 0);
+        }
+        // Bottom apron (`障水板`)
+        const aGeo = new THREE.BoxGeometry(innerW, Math.max(0.24, apronH - 0.06), thick * 0.88);
+        aGeo.translate(cx, apronH * 0.5 + 0.04, 0);
+        pushBakedGeo(apronParts, aGeo, 0, 0, 0);
+        aGeo.dispose();
+        // Lower circular gold-rimmed blue-and-red cloud medallion (`裙板`)
+        const wGeo = new THREE.BoxGeometry(innerW, Math.max(0.45, wainH - 0.06), thick * 0.88);
+        wGeo.translate(cx, apronH + wainH * 0.5 + 0.04, 0);
+        pushBakedGeo(wainscotParts, wGeo, 0, 0, 0);
+        wGeo.dispose();
+        // Gilded horizontal `如意云纹` waist band (`绦环板`)
+        const wsGeo = new THREE.BoxGeometry(innerW, Math.max(0.2, waistH - 0.04), thick * 0.9);
+        wsGeo.translate(cx, apronH + wainH + waistH * 0.5 + 0.06, 0);
+        pushBakedGeo(waistParts, wsGeo, 0, 0, 0);
+        wsGeo.dispose();
+        // Upper mineral-blue hexagonal lattice (`石青六角菱花格心`)
+        const lGeo = new THREE.BoxGeometry(innerW, winH, thick * 0.68);
+        lGeo.translate(cx, winBottom + winH * 0.5, 0);
+        pushBakedGeo(latticeParts, lGeo, 0, 0, 0);
+        lGeo.dispose();
+      }
+      // Horizontal crimson dividing rails spanning across the full panel
+      pushBakedGeo(trimParts, trimGeoH, 0, apronH + 0.04, 0);
+      pushBakedGeo(trimParts, trimGeoH, 0, apronH + wainH + 0.05, 0);
+      pushBakedGeo(trimParts, trimGeoH, 0, apronH + wainH + waistH + 0.08, 0);
+
+      // Slim gold horizontal accent bead on top & bottom of waist frieze
+      const goldBead = new THREE.BoxGeometry(Math.max(0.24, leafW - 0.16), 0.025, thick + 0.05);
+      pushBakedGeo(goldParts, goldBead, leafW * 0.5, apronH + wainH + waistH + 0.08, 0);
+      pushBakedGeo(goldParts, goldBead, leafW * 0.5, apronH + wainH + 0.05, 0);
+      goldBead.dispose();
+
+      // Antique-brass ring pull handle
+      const pullX = Math.max(0.14, leafW - 0.14);
+      const pullY = apronH + wainH + waistH * 0.5 + 0.06;
+      for (const side of [-1, 1] as const) {
+        pushBakedGeo(goldParts, plateGeo, pullX, pullY, side * (thick * 0.5 + 0.015));
+        pushBakedGeo(goldParts, ringGeo, pullX, pullY - 0.045, side * (thick * 0.5 + 0.028));
       }
     } else if (style === "palace-lattice") {
       // Authentic crimson `红漆格扇门` matching #03 大雄宝殿 reference photo:
@@ -417,32 +934,65 @@ export function createV92DoorSystem(
     trimGeoH.dispose();
     trimGeoV.dispose();
 
-    const mergedPanelGeo = mergeGeometries(panelParts, false)!;
+    const mergedPanelGeo = panelParts.length > 0 ? mergeGeometries(panelParts, false)! : null;
     const mergedTrimGeo = mergeGeometries(trimParts, false)!;
     const mergedGoldGeo = mergeGeometries(goldParts, false)!;
     const mergedLatticeGeo = latticeParts.length > 0 ? mergeGeometries(latticeParts, false)! : null;
+    const mergedWaistGeo = waistParts.length > 0 ? mergeGeometries(waistParts, false)! : null;
+    const mergedWainscotGeo = wainscotParts.length > 0 ? mergeGeometries(wainscotParts, false)! : null;
+    const mergedApronGeo = apronParts.length > 0 ? mergeGeometries(apronParts, false)! : null;
     panelParts.forEach((g) => g.dispose());
     trimParts.forEach((g) => g.dispose());
     goldParts.forEach((g) => g.dispose());
     latticeParts.forEach((g) => g.dispose());
-    geometries.push(mergedPanelGeo, mergedTrimGeo, mergedGoldGeo);
+    waistParts.forEach((g) => g.dispose());
+    wainscotParts.forEach((g) => g.dispose());
+    apronParts.forEach((g) => g.dispose());
+    if (mergedPanelGeo) geometries.push(mergedPanelGeo);
+    geometries.push(mergedTrimGeo, mergedGoldGeo);
     if (mergedLatticeGeo) geometries.push(mergedLatticeGeo);
+    if (mergedWaistGeo) geometries.push(mergedWaistGeo);
+    if (mergedWainscotGeo) geometries.push(mergedWainscotGeo);
+    if (mergedApronGeo) geometries.push(mergedApronGeo);
 
-    const panelMat = style === "panel" ? mats.plasterWarm : mats.cinnabarWood;
-    const trimMat = style === "palace-lattice" ? mats.cinnabarWood : mats.darkTimber;
-    const latticeMat = style === "palace-lattice" ? mats.darkRecess : mats.latticeWindow;
+    const cm = style === "carved-lattice" ? getCarvedMats() : null;
+    const ibm = style === "imperial-blue-lattice" ? getImperialBlueMats() : null;
+    const panelMat = ibm ? ibm.frameMat : cm ? cm.frameMat : style === "panel" ? mats.plasterWarm : mats.cinnabarWood;
+    const trimMat = ibm ? ibm.frameMat : cm ? cm.frameMat : style === "palace-lattice" ? mats.cinnabarWood : mats.darkTimber;
+    const latticeMat = ibm ? ibm.latticeMat : cm ? cm.latticeMat : style === "palace-lattice" ? mats.darkRecess : mats.latticeWindow;
+
+    const leafSubGeos: THREE.BufferGeometry[] = [];
+    const leafSubMats: THREE.Material[] = [];
+    if (mergedPanelGeo) {
+      leafSubGeos.push(mergedPanelGeo);
+      leafSubMats.push(panelMat);
+    }
+    leafSubGeos.push(mergedTrimGeo, mergedGoldGeo);
+    leafSubMats.push(trimMat, mats.gildedBronze);
+    if (mergedLatticeGeo) {
+      leafSubGeos.push(mergedLatticeGeo);
+      leafSubMats.push(latticeMat);
+    }
+    if (mergedWaistGeo && ibm) {
+      leafSubGeos.push(mergedWaistGeo);
+      leafSubMats.push(ibm.waistMat);
+    }
+    if (mergedWainscotGeo && (cm || ibm)) {
+      leafSubGeos.push(mergedWainscotGeo);
+      leafSubMats.push(ibm ? ibm.wainscotMat : cm!.wainscotMat);
+    }
+    if (mergedApronGeo && ibm) {
+      leafSubGeos.push(mergedApronGeo);
+      leafSubMats.push(ibm.apronMat);
+    }
+    const mergedLeafGeo = mergeGeometries(leafSubGeos, true)!;
+    geometries.push(mergedLeafGeo);
+
     const populateLeaf = (pivot: THREE.Group) => {
-      const panel = new THREE.Mesh(mergedPanelGeo, panelMat);
-      panel.castShadow = true;
-      panel.receiveShadow = true;
-      const trim = new THREE.Mesh(mergedTrimGeo, trimMat);
-      trim.receiveShadow = true;
-      const hardware = new THREE.Mesh(mergedGoldGeo, mats.gildedBronze);
-      pivot.add(panel, trim, hardware);
-      if (mergedLatticeGeo) {
-        const lattice = new THREE.Mesh(mergedLatticeGeo, latticeMat);
-        pivot.add(lattice);
-      }
+      const leafMesh = new THREE.Mesh(mergedLeafGeo, leafSubMats);
+      leafMesh.castShadow = true;
+      leafMesh.receiveShadow = true;
+      pivot.add(leafMesh);
     };
 
     const leftPivot = new THREE.Group();
@@ -610,6 +1160,8 @@ export function createV92DoorSystem(
     isAnimating: () => animating,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
+      if (carvedMats) carvedMats.dispose();
+      if (imperialBlueMats) imperialBlueMats.dispose();
     },
   };
 }

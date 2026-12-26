@@ -81,7 +81,7 @@ const LANDMARKS: Landmark[] = [
   { id: "guanyin", label: "观音殿", x: 64, z: -16, yawDeg: -90 },
   { id: "wishes", label: "祈愿亭", x: 84, z: -36.5, yawDeg: 0 },
   { id: "wenshu", label: "文殊殿", x: -64, z: -16, yawDeg: 90 },
-  { id: "dizang", label: "地藏殿", x: -64, z: -119.5, yawDeg: 90 },
+  { id: "dizang", label: "地藏殿", x: -64, z: -76.0, yawDeg: 90 },
   { id: "fangzhang", label: "方丈禅院", x: -198, z: -76, yawDeg: 90 },
   { id: "jietang", label: "戒堂", x: -198, z: -112, yawDeg: 90 },
   { id: "bell", label: "钟楼", x: 76, z: 134, yawDeg: -90 },
@@ -498,7 +498,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       ritualDuration: 0,
     };
 
-    const EYE_H = Math.max(V74_WALKER_SPEC.eyeHeight, 1.88); // Comfortable monumental-temple standing eye height (1.88m)
+    const EYE_H = Math.max(V74_WALKER_SPEC.eyeHeight, 2.02); // Dignified monumental-temple standing eye height (2.02m)
     const RADIUS = 0.42; // Exceeds camera.near (0.25m) to prevent near-plane wall clipping
 
     let activeNearby: V92NearbyStation | null = null;
@@ -863,7 +863,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           const nextX = fp.x + mx * speed * dt;
           const nextZ = fp.z + mz * speed * dt;
           const resolved = walkSystem.resolveCollision(nextX, nextZ, fp.y, RADIUS, fp.x, fp.z);
-          const nextG = walkSystem.sampleGround(resolved.x, resolved.z);
+          const nextG = walkSystem.sampleGround(resolved.x, resolved.z, fp.y);
 
           // Step climb guard: allows up to 0.55m single step height cleanly while blocking sheer walls
           if (nextG.y - fp.y <= 0.55 && fp.y - nextG.y <= 1.8) {

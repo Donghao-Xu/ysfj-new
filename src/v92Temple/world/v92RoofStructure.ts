@@ -633,35 +633,49 @@ export function createSolidCurvedXieshanRoof(options: {
 
     for (const xSign of [-1, 1] as const) {
       if (isYing) {
-        // 硬山顶 stepped masonry fire-gable parapet (`马头墙 / 封火硬山墙`) rising boldly above the roof slope!
-        const wallHAt = (gv: number) => evalY(gv, 0.98, gv) + 0.55;
+        // True watertight stepped fire-gable parapet (`真·阶梯马头墙`) seated flush under flat slate coping caps!
+        // Every tier stays strictly flat and rises cleanly above the roof slope at its outer corner so zero tiles poke through.
+        const t1Z = rz + 0.08;
+        const t2Z = rz * 0.62;
+        const t3Z = rz * 0.28;
+        const h1 = (evalY(t2Z / rz, 0.98, t2Z / rz) - eaveY) + 0.48;
+        const h2 = (evalY(t3Z / rz, 0.98, t3Z / rz) - eaveY) + 0.52;
+        const h3 = (evalY(0, 0.98, 0) - eaveY) + 0.58;
+        const botY = -thicknessM - 0.18;
         const gShape = new THREE.Shape();
-        gShape.moveTo(-rz - 0.12, -0.45);
-        gShape.lineTo(-rz - 0.12, (wallHAt(1) - eaveY) + 0.15);
-        gShape.lineTo(-rz * 0.62, (wallHAt(0.62) - eaveY) + 0.42);
-        gShape.lineTo(-rz * 0.28, (wallHAt(0.28) - eaveY) + 0.48);
-        gShape.lineTo(0, (wallHAt(0) - eaveY) + 0.55);
-        gShape.lineTo(rz * 0.28, (wallHAt(0.28) - eaveY) + 0.48);
-        gShape.lineTo(rz * 0.62, (wallHAt(0.62) - eaveY) + 0.42);
-        gShape.lineTo(rz + 0.12, (wallHAt(1) - eaveY) + 0.15);
-        gShape.lineTo(rz + 0.12, -0.45);
+        gShape.moveTo(-t1Z, botY);
+        gShape.lineTo(-t1Z, h1);
+        gShape.lineTo(-t2Z, h1);
+        gShape.lineTo(-t2Z, h2);
+        gShape.lineTo(-t3Z, h2);
+        gShape.lineTo(-t3Z, h3);
+        gShape.lineTo(t3Z, h3);
+        gShape.lineTo(t3Z, h2);
+        gShape.lineTo(t2Z, h2);
+        gShape.lineTo(t2Z, h1);
+        gShape.lineTo(t1Z, h1);
+        gShape.lineTo(t1Z, botY);
         gShape.closePath();
         const gExt = new THREE.ExtrudeGeometry(gShape, { depth: 0.48, bevelEnabled: false });
         const gRaw = gExt.index ? gExt.toNonIndexed() : gExt;
         gRaw.translate(0, 0, -0.24);
         gRaw.rotateY(Math.PI * 0.5);
-        gRaw.translate(xSign * (rx - 0.2), eaveY, 0);
+        gRaw.translate(xSign * (rx - 0.22), eaveY, 0);
         gableGeos.push(gRaw);
-        // Dark slate coping caps along the stepped horse-head fire-gable crest
-        for (const [z0, z1, capY] of [
-          [-rz - 0.22, -rz * 0.58, wallHAt(1) + 0.22],
-          [-rz * 0.66, -rz * 0.24, wallHAt(0.62) + 0.49],
-          [-rz * 0.32, rz * 0.32, wallHAt(0) + 0.62],
-          [rz * 0.24, rz * 0.66, wallHAt(0.62) + 0.49],
-          [rz * 0.58, rz + 0.22, wallHAt(1) + 0.22],
+        // Continuous flush dark-slate coping tiles crowning each flat horizontal horse-head tier (zero floating gaps!)
+        for (const [z0, z1, localCapBase] of [
+          [-t1Z - 0.16, -t2Z + 0.08, h1],
+          [-t2Z - 0.1, -t3Z + 0.08, h2],
+          [-t3Z - 0.14, t3Z + 0.14, h3],
+          [t3Z - 0.08, t2Z + 0.1, h2],
+          [t2Z - 0.08, t1Z + 0.16, h1],
         ] as Array<[number, number, number]>) {
           ridgeGeos.push(
-            new THREE.BoxGeometry(0.76, 0.22, z1 - z0).toNonIndexed().translate(xSign * (rx - 0.2), capY, (z0 + z1) * 0.5),
+            new THREE.BoxGeometry(0.76, 0.2, z1 - z0).toNonIndexed().translate(xSign * (rx - 0.22), eaveY + localCapBase + 0.09, (z0 + z1) * 0.5),
+          );
+          // Slim overhanging cornice collar right under coping cap
+          ridgeGeos.push(
+            new THREE.BoxGeometry(0.62, 0.1, z1 - z0 - 0.06).toNonIndexed().translate(xSign * (rx - 0.22), eaveY + localCapBase - 0.04, (z0 + z1) * 0.5),
           );
         }
       } else {
