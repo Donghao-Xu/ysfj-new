@@ -1099,6 +1099,18 @@ export function buildV92Roads(
     ["SPUR_#35", "莲苑茶寮西阶连道", 253.0, 257.2, -73.8, -70.2, 0],
     ["SPUR_#28M", "静修院主禅堂正门大道", 170.75, 185.95, 41.7, 46.3, 0],
     ["SPUR_#28S01", "静修精舍一号南门连道", 190.5, 193.5, -7.1, -1.9, 0],
+    ["SPUR_#28S03", "静修精舍三号南门连道", 244.4, 247.6, -4.1, -0.8, 0],
+    ["SPUR_#28S04", "静修精舍四号南门连道", 244.4, 247.6, 25.9, 29.3, 0],
+    ["SPUR_#28S05", "静修精舍五号南门连道", 244.4, 247.6, 59.9, 63.2, 0],
+    ["SPUR_#28S06", "静修精舍六号南门连道", 244.4, 247.6, 95.9, 99.2, 0],
+    ["SPUR_#28S07", "静修精舍七号南门连道", 282.4, 285.6, -4.1, -0.8, 0],
+    ["SPUR_#28S08", "静修精舍八号南门连道", 282.4, 285.6, 25.9, 29.3, 0],
+    ["SPUR_#28S09", "静修精舍九号南门连道", 282.4, 285.6, 59.9, 63.2, 0],
+    ["SPUR_#28S10", "静修精舍十号南门连道", 282.4, 285.6, 95.9, 99.2, 0],
+    ["SPUR_#01_S_APRON", "山门殿南阶广坪", -13.2, 13.2, 181.4, 185.4, 0],
+    ["SPUR_#01_N_APRON", "山门殿北阶广坪", -13.2, 13.2, 154.6, 158.6, 0],
+    ["SPUR_#02_S_APRON", "天王殿南阶广坪", -12.6, 12.6, 106.8, 110.2, 0],
+    ["SPUR_#02_N_APRON", "天王殿北阶广坪", -12.6, 12.6, 79.8, 83.2, 0],
     ["SPUR_EAST_COTTAGE_MID", "静修精舍中庭连廊", 262.9, 265.1, 1.2, 101.2, 0],
     // Western Courtyard (`西苑禅居·五观院` shifted boldly west!)
     ["WEST_SPINE", "西苑纵轴石板长街", -198.3, -193.7, -27.0, 81.0, 0],
@@ -1144,9 +1156,24 @@ export function buildV92Roads(
     SPUR_VR12_W: 0.036,
     SPUR_VR12_E: 0.036,
     SPUR_EAST_COTTAGE_MID: 0.036,
+    "SPUR_#28S03": 0.034,
+    "SPUR_#28S04": 0.034,
+    "SPUR_#28S05": 0.034,
+    "SPUR_#28S06": 0.034,
+    "SPUR_#28S07": 0.034,
+    "SPUR_#28S08": 0.034,
+    "SPUR_#28S09": 0.034,
+    "SPUR_#28S10": 0.034,
+    "SPUR_#01_S_APRON": 0.029,
+    "SPUR_#01_N_APRON": 0.029,
+    "SPUR_#02_S_APRON": 0.029,
+    "SPUR_#02_N_APRON": 0.029,
   };
   const unifiedRoadMat = mats.roadPathStone ?? mats.bluestone;
-  const broadApronSpurs = new Set(["SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS", "SPUR_#05W_COURT", "SPUR_#05_COURT", "SPUR_OUTER_ENTRANCE_PLAZA"]);
+  const broadApronSpurs = new Set([
+    "SPUR_#18", "SPUR_#19", "SPUR_#38_AXIS", "SPUR_#05W_COURT", "SPUR_#05_COURT", "SPUR_OUTER_ENTRANCE_PLAZA",
+    "SPUR_#01_S_APRON", "SPUR_#01_N_APRON", "SPUR_#02_S_APRON", "SPUR_#02_N_APRON",
+  ]);
   const addUnifiedRoadSpur = (
     id: string,
     label: string,

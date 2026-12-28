@@ -905,20 +905,38 @@ function drawGreyTempleBrick(ctx: CanvasRenderingContext2D, s: number) {
  * Eliminates harsh chalk-white glowing boxes on exterior walls while keeping warm interior depth.
  */
 function drawWindowPaperBacking(ctx: CanvasRenderingContext2D, s: number) {
-  const g = ctx.createLinearGradient(0, 0, 0, s);
-  g.addColorStop(0.0, "#4e3924");
-  g.addColorStop(0.45, "#6b4f32");
-  g.addColorStop(1.0, "#493521");
-  ctx.fillStyle = g;
+  // Warm translucent oiled mulberry paper (`透光宣纸窗棂`): sunlit honey-cream center glowing softly through delicate perimeter shade
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, s);
+  baseGrad.addColorStop(0.0, "#b99156");
+  baseGrad.addColorStop(0.28, "#e2c48a");
+  baseGrad.addColorStop(0.62, "#f0d8a6");
+  baseGrad.addColorStop(1.0, "#b48a4f");
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, s, s);
+
+  // Soft interior candle/skylight halo suggesting real sanctuary depth behind translucent paper
+  const glow = ctx.createRadialGradient(s * 0.5, s * 0.46, s * 0.06, s * 0.5, s * 0.48, s * 0.56);
+  glow.addColorStop(0.0, "rgba(255, 246, 214, 0.52)");
+  glow.addColorStop(0.45, "rgba(248, 214, 146, 0.24)");
+  glow.addColorStop(1.0, "rgba(96, 62, 28, 0.30)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, s, s);
+
+  // Faint silhouetted interior horizontal transom bars for authentic layered depth from outside
+  ctx.fillStyle = "rgba(88, 56, 28, 0.14)";
+  ctx.fillRect(0, s * 0.32, s, s * 0.025);
+  ctx.fillRect(0, s * 0.68, s, s * 0.025);
+  ctx.fillRect(s * 0.49, 0, s * 0.02, s);
+
+  // Subtle handmade mulberry paper fibers & oiled sheen variation
   let seed = 6611;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 240; i++) {
-    ctx.fillStyle = rand() > 0.5 ? "rgba(218,176,108,0.08)" : "rgba(26,18,10,0.12)";
-    ctx.fillRect(rand() * s, rand() * s, 8 + rand() * 20, 2 + rand() * 5);
+  for (let i = 0; i < 320; i++) {
+    ctx.fillStyle = rand() > 0.46 ? "rgba(255,248,228,0.14)" : "rgba(130,88,42,0.09)";
+    ctx.fillRect(rand() * s, rand() * s, 6 + rand() * 24, 1 + rand() * 3.5);
   }
 }
 
@@ -1457,16 +1475,19 @@ export function createV92MaterialLibrary(
   );
   wallInteriorWarm.envMapIntensity = 0.42;
 
-  // Dim warm amber aged window backing (replaces glaring white unframed windowPaper slab!)
+  // Translucent warm backlit rice-paper window backing (opaque FrontSide w/ soft glowing emissiveMap + sky gleam)
   const windowBacking = trackMat(
     new THREE.MeshStandardMaterial({
       map: windowBackTex,
+      emissive: 0xffd28c,
+      emissiveMap: windowBackTex,
+      emissiveIntensity: 0.48,
       color: 0xffffff,
-      roughness: 0.88,
-      metalness: 0.0,
+      roughness: 0.36,
+      metalness: 0.04,
     }),
   );
-  windowBacking.envMapIntensity = 0.25;
+  windowBacking.envMapIntensity = 0.65;
 
   // Deep shadowy temple interior backing for crimson `隔扇门` lattice grilles & circular stone medallions
   const darkRecess = trackMat(

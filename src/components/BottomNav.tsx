@@ -19,7 +19,7 @@ export function BottomNav({
 
   const isTabActive = (tabPath: string) => {
     if (forceActivePath) return tabPath === forceActivePath;
-    if (tabPath === "/") return location.pathname === "/";
+    if (tabPath === "/") return location.pathname === "/" || location.pathname === "/v92-temple";
     if (tabPath === "/worlds") {
       return (
         location.pathname.startsWith("/worlds") ||

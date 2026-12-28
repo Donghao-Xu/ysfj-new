@@ -99,17 +99,39 @@ function buildPrototypeTerrainSampler(bundle: V92LoadedBundle) {
   return sampler;
 }
 
-export function V92TempleTestPage() {
-  const [viewMode, setViewMode] = useState<"scene" | "diagnostics">("scene");
-  const bundle = useMemo(() => loadFrozenBundleIsomorphic(), []);
-  const validation = useMemo(() => validateFrozenBundle(bundle), [bundle]);
-  const sampler = useMemo(() => buildPrototypeTerrainSampler(bundle), [bundle]);
+export interface V92TempleTestPageProps {
+  initialViewMode?: "scene" | "diagnostics";
+  onExitDiagnostics?: () => void;
+}
+
+export function V92TempleTestPage({
+  initialViewMode = "scene",
+  onExitDiagnostics,
+}: V92TempleTestPageProps = {}) {
+  const [viewMode, setViewMode] = useState<"scene" | "diagnostics">(initialViewMode);
+  const isDiagnostics = viewMode === "diagnostics";
+  const bundle = useMemo(
+    () => (isDiagnostics ? loadFrozenBundleIsomorphic() : null),
+    [isDiagnostics],
+  );
+  const validation = useMemo(
+    () => (bundle ? validateFrozenBundle(bundle) : null),
+    [bundle],
+  );
+  const sampler = useMemo(
+    () => (bundle ? buildPrototypeTerrainSampler(bundle) : null),
+    [bundle],
+  );
 
   const [probeX, setProbeX] = useState<string>("0");
   const [probeZ, setProbeZ] = useState<string>("-218");
-  const [probeResult, setProbeResult] = useState<GroundSampleResult>(() =>
-    sampler.sampleAt(0, -218),
-  );
+  const [probeResult, setProbeResult] = useState<GroundSampleResult | null>(null);
+
+  useEffect(() => {
+    if (sampler && !probeResult) {
+      setProbeResult(sampler.sampleAt(0, -218));
+    }
+  }, [sampler, probeResult]);
 
   const govRef = useRef<CapacityGovernanceService | null>(null);
   const [snapshots, setSnapshots] = useState<SpaceOccupancySnapshot[]>([]);
@@ -128,6 +150,7 @@ export function V92TempleTestPage() {
   );
 
   useEffect(() => {
+    if (!bundle) return;
     let cancelled = false;
     void CapacityGovernanceService.createFromFrozenBundle(bundle).then(
       async (svc) => {
@@ -143,6 +166,7 @@ export function V92TempleTestPage() {
 
   const runProbe = useCallback(
     (xNum: number, zNum: number) => {
+      if (!sampler) return;
       setProbeX(Number.isNaN(xNum) ? "NaN" : String(xNum));
       setProbeZ(Number.isNaN(zNum) ? "NaN" : String(zNum));
       setProbeResult(sampler.sampleAt(xNum, zNum));
@@ -239,6 +263,11 @@ export function V92TempleTestPage() {
     );
   }
 
+  if (!bundle || !validation || !sampler) {
+    return null;
+  }
+  const activeProbe = probeResult ?? sampler.sampleAt(0, -218);
+
   return (
     <div className="min-h-screen bg-[#f6f1e7] text-[#241c17]">
       <header className="border-b border-[#d8cbb7] bg-[#efe7d8]/90 px-6 py-4">
@@ -265,7 +294,7 @@ export function V92TempleTestPage() {
           <div className="flex items-center gap-3 text-sm">
             <button
               type="button"
-              onClick={() => setViewMode("scene")}
+              onClick={() => (onExitDiagnostics ? onExitDiagnostics() : setViewMode("scene"))}
               className="inline-flex cursor-pointer items-center gap-1.5 border border-[#b5842f]/60 bg-[#1f2922] px-3 py-1.5 text-[#f6e8c8] transition hover:bg-[#2a382e]"
             >
               <Compass className="h-4 w-4 text-[#e0b25c]" />
@@ -493,32 +522,32 @@ export function V92TempleTestPage() {
             </div>
 
             <div className="mt-4 border border-[#e3d7c3] bg-[#faf7f0] p-3 font-mono text-xs">
-              {probeResult.valid ? (
+              {activeProbe.valid ? (
                 <div className="space-y-1 text-emerald-950">
                   <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
                     <CheckCircle2 className="h-4 w-4" />
-                    采样命中：chunkId={probeResult.chunkId}
+                    采样命中：chunkId={activeProbe.chunkId}
                   </div>
                   <div>
-                    elevationY = {probeResult.elevationY.toFixed(4)} m ·
-                    slopeDeg = {probeResult.slopeDeg.toFixed(2)}° (
-                    {probeResult.slopePct.toFixed(2)}%)
+                    elevationY = {activeProbe.elevationY.toFixed(4)} m ·
+                    slopeDeg = {activeProbe.slopeDeg.toFixed(2)}° (
+                    {activeProbe.slopePct.toFixed(2)}%)
                   </div>
                   <div>
-                    normal = [{probeResult.normal.map((n) => n.toFixed(4)).join(", ")}]
+                    normal = [{activeProbe.normal.map((n) => n.toFixed(4)).join(", ")}]
                   </div>
                   <div>
-                    matchedChunks = [{probeResult.matchedChunkIds.join(", ")}] ·
-                    seamDelta = {probeResult.seamDeltaM.toFixed(6)} m
+                    matchedChunks = [{activeProbe.matchedChunkIds.join(", ")}] ·
+                    seamDelta = {activeProbe.seamDeltaM.toFixed(6)} m
                   </div>
                 </div>
               ) : (
                 <div className="space-y-1 text-red-900">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-4 w-4" />
-                    采样拒绝（未伪造 y=0）：{probeResult.reason}
+                    采样拒绝（未伪造 y=0）：{activeProbe.reason}
                   </div>
-                  <div>{probeResult.detail}</div>
+                  <div>{activeProbe.detail}</div>
                 </div>
               )}
             </div>

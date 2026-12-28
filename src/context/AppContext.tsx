@@ -61,6 +61,7 @@ import {
   OperationType,
   testConnection,
 } from "@/lib/firebase";
+import { updateMyMeritDisplayName } from "@/v92Temple/merit/v92MeritStore";
 
 export type UserProfile = {
   uid: string;
@@ -288,7 +289,7 @@ type AppContextValue = {
   getBuilding: (id: string) => ParkBuilding | undefined;
   getBuildingsForPark: (slug: ParkSlug) => ParkBuilding[];
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (
     email: string,
     password: string,
@@ -339,6 +340,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [emailVerifiedState, setEmailVerifiedState] = useState(false);
+  const [authVersion, setAuthVersion] = useState(0);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [localState, setLocalState] = useState<LocalState>(loadLocalState);
   const [content, setContent] = useState<ContentBundle>(loadCachedContent);
@@ -486,7 +489,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const userRef = doc(db, "users", user.uid);
       try {
         const snap = await getDoc(userRef);
-        const isOwnerAdmin = user.email === ADMIN_EMAIL;
+        const isOwnerAdmin = Boolean(
+          user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
+        );
 
         if (!snap.exists()) {
           const initialName = (
@@ -536,6 +541,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 email: (user.email || ADMIN_EMAIL).slice(0, 160),
                 createdAt: serverTimestamp(),
               });
+            }
+            if (data.role !== "admin") {
+              await updateDoc(userRef, {
+                role: "admin",
+                updatedAt: serverTimestamp(),
+              }).catch(() => {});
             }
           }
           setProfile({
@@ -604,6 +615,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
+      setEmailVerifiedState(Boolean(user?.emailVerified));
+      setAuthVersion((v) => v + 1);
       setAuthReady(true);
       if (user) {
         void loadUserProfile(user);
@@ -614,9 +627,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [loadUserProfile]);
 
-  const isEmailVerified = Boolean(authUser?.emailVerified);
+  const isEmailVerified = Boolean(authUser && emailVerifiedState);
   const isAdmin = Boolean(
-    authUser && authUser.emailVerified && authUser.email === ADMIN_EMAIL,
+    authUser &&
+      emailVerifiedState &&
+      authUser.email &&
+      authUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
   );
 
   // Derived active user state (cloud profile when verified & loaded, else localState)
@@ -636,18 +652,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ? profile.chantingSessionsCount
     : localState.chantingSessionsCount;
 
-  // Auth Methods
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+  const sendVerificationWithContinue = async (user: User) => {
+    const continueUrl =
+      typeof window !== "undefined" ? `${window.location.origin}/?verified=1` : undefined;
+    if (continueUrl) {
+      try {
+        await sendEmailVerification(user, { url: continueUrl, handleCodeInApp: false });
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          !msg.includes("auth/unauthorized-continue-uri") &&
+          !msg.includes("auth/invalid-continue-uri")
+        ) {
+          throw err;
+        }
+      }
+    }
+    await sendEmailVerification(user);
   };
 
-  const signInWithEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    await cred.user.reload();
-    setAuthUser(auth.currentUser);
+  // Auth Methods
+  const signInWithGoogle = async () => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    setAuthUser(cred.user);
+    setEmailVerifiedState(Boolean(cred.user.emailVerified));
+    setAuthVersion((v) => v + 1);
     if (cred.user.emailVerified) {
       await loadUserProfile(cred.user);
     }
+  };
+
+  const signInWithEmail = async (email: string, password: string): Promise<boolean> => {
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    try {
+      await cred.user.reload();
+    } catch {
+      // keep existing user object if reload briefly fails
+    }
+    const updated = auth.currentUser || cred.user;
+    const verified = Boolean(updated.emailVerified);
+    if (verified) {
+      try {
+        await updated.getIdToken(true);
+      } catch {
+        // ignore transient token refresh failure
+      }
+    }
+    setAuthUser(updated);
+    setEmailVerifiedState(verified);
+    setAuthVersion((v) => v + 1);
+    if (verified) {
+      await loadUserProfile(updated);
+    }
+    return verified;
   };
 
   const signUpWithEmail = async (
@@ -662,27 +720,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       80,
     );
     await updateProfile(cred.user, { displayName: name });
-    await sendEmailVerification(cred.user);
-    setAuthUser(auth.currentUser);
+    await sendVerificationWithContinue(cred.user);
+    const updated = auth.currentUser || cred.user;
+    setAuthUser(updated);
+    setEmailVerifiedState(Boolean(updated.emailVerified));
+    setAuthVersion((v) => v + 1);
   };
 
   const resendVerificationEmail = async () => {
     if (auth.currentUser) {
-      await sendEmailVerification(auth.currentUser);
+      await sendVerificationWithContinue(auth.currentUser);
     }
   };
 
-  const refreshAuthUser = async () => {
+  const refreshAuthUser = useCallback(async () => {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
     const updated = auth.currentUser;
+    const verified = Boolean(updated?.emailVerified);
+    if (updated && verified) {
+      try {
+        await updated.getIdToken(true);
+      } catch {
+        // ignore transient token refresh error
+      }
+    }
     setAuthUser(updated);
-    if (updated?.emailVerified) {
+    setEmailVerifiedState(verified);
+    setAuthVersion((v) => v + 1);
+    if (updated && verified) {
       await loadUserProfile(updated);
       return true;
     }
     return false;
-  };
+  }, [loadUserProfile]);
+
+  // Automatically re-check verification when returning from email link tab or periodically while pending
+  useEffect(() => {
+    if (!authUser || emailVerifiedState) return;
+    let cancelled = false;
+    const check = () => {
+      if (cancelled) return;
+      void refreshAuthUser().catch(() => {
+        // silent background check
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = window.setInterval(check, 5000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [authUser, emailVerifiedState, refreshAuthUser]);
 
   const sendPasswordReset = async (email: string) => {
     await sendPasswordResetEmail(auth, email.trim());
@@ -690,6 +785,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     await firebaseSignOut(auth);
+    setEmailVerifiedState(false);
+    setAuthVersion((v) => v + 1);
     setProfile(null);
   };
 
@@ -759,18 +856,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateDisplayName = async (name: string) => {
     const cleanName = name.trim().slice(0, 80);
-    if (!cleanName || !profile || !authUser?.emailVerified) return;
+    const currentUser = auth.currentUser;
+    if (!cleanName || !currentUser || !currentUser.emailVerified) return;
 
-    setProfile((prev) => (prev ? { ...prev, displayName: cleanName } : prev));
-    const path = `users/${authUser.uid}`;
     try {
-      await updateDoc(doc(db, "users", authUser.uid), {
-        displayName: cleanName,
-        updatedAt: serverTimestamp(),
-      });
+      await updateProfile(currentUser, { displayName: cleanName });
+    } catch {
+      // Continue syncing Firestore/local profile even if Auth profile update is temporarily unavailable
+    }
+
+    const isOwnerAdmin = Boolean(
+      currentUser.email && currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
+    );
+
+    setProfile((prev) =>
+      prev
+        ? { ...prev, displayName: cleanName }
+        : {
+            uid: currentUser.uid,
+            displayName: cleanName,
+            email: currentUser.email || "",
+            role: isOwnerAdmin ? "admin" : "member",
+            totalChantingMinutes: localState.totalChantingMinutes,
+            chantingSessionsCount: localState.chantingSessionsCount,
+            joinedGatherings: localState.joinedGatherings.slice(0, 20),
+            favoriteScriptures: localState.favoriteScriptures.slice(0, 50),
+            visitedBuildings: localState.visitedBuildings.slice(0, 100),
+          },
+    );
+
+    const path = `users/${currentUser.uid}`;
+    try {
+      const userRef = doc(db, "users", currentUser.uid);
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        await updateDoc(userRef, {
+          displayName: cleanName,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(userRef, {
+          uid: currentUser.uid,
+          displayName: cleanName,
+          email: (currentUser.email || "user@example.com").slice(0, 160),
+          role: isOwnerAdmin ? "admin" : "member",
+          totalChantingMinutes: localState.totalChantingMinutes,
+          chantingSessionsCount: localState.chantingSessionsCount,
+          joinedGatherings: localState.joinedGatherings.slice(0, 20),
+          favoriteScriptures: localState.favoriteScriptures.slice(0, 50),
+          visitedBuildings: localState.visitedBuildings.slice(0, 100),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (error) {
       handleCloudError(error, OperationType.UPDATE, path, false);
     }
+
+    updateMyMeritDisplayName(cleanName);
   };
 
   const recordChantingSession = async (
@@ -1261,6 +1404,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       authUser,
+      authVersion,
+      emailVerifiedState,
       authReady,
       isEmailVerified,
       isAdmin,

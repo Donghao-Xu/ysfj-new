@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { V92MaterialLibrary } from "./v92Materials";
 import type { V92CollisionBox } from "./v92WorldTypes";
 import { V92_FORTUNE_LOTS, type V92FortuneLot } from "./v92FortuneData";
+import { createV92FortuneMonkNpc } from "./v92FortuneMonkNpc";
 
 /**
  * Unobstructed east outer aisle bay inside `#03 大雄宝殿` (floor Y=1.8m):
@@ -164,7 +165,7 @@ export function createV92FortuneSystem(mats: V92MaterialLibrary): V92FortuneSyst
   // Carved timber backdrop screen framing the fortune sanctuary from the north (clear of east wall & columns)
   const screenZ = -1.25;
   const screenW = 3.2;
-  const screenH = 2.65;
+  const screenH = 3.1;
   const screenBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(screenW + 0.24, 0.16, 0.24)), mats.darkTimber);
   screenBase.position.set(0, 0.08, screenZ);
   const screenBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(screenW, screenH - 0.34, 0.1)), mats.cinnabarWood);
@@ -376,6 +377,11 @@ export function createV92FortuneSystem(mats: V92MaterialLibrary): V92FortuneSyst
   drawnStickMesh.position.set(0, drawnBaseY, 0.015);
   cylinderPivot.add(drawnStickMesh);
 
+  // Translucent frosted Fresnel monk NPC standing calmly behind the fortune stand facing visitors (+Z)
+  const monkNpc = createV92FortuneMonkNpc();
+  monkNpc.group.position.set(0, 0.021, -0.84);
+  group.add(monkNpc.group);
+
   // Tight colliders for the expanded fortune stand & backdrop screen
   const colliders: V92CollisionBox[] = [
     {
@@ -444,6 +450,7 @@ export function createV92FortuneSystem(mats: V92MaterialLibrary): V92FortuneSyst
   };
 
   const update = (dt: number) => {
+    monkNpc.update(dt, animPhase === "shaking" || animPhase === "rising");
     if (animPhase === "idle") return;
     animTimer += Math.max(0, dt);
 
@@ -504,6 +511,7 @@ export function createV92FortuneSystem(mats: V92MaterialLibrary): V92FortuneSyst
     isRevealed: () => animPhase === "revealed",
     getActiveAnimationPhase: () => animPhase,
     dispose: () => {
+      monkNpc.dispose();
       ownedGeos.forEach((g) => g.dispose());
       ownedMats.forEach((m) => m.dispose());
       ownedTex.forEach((t) => t.dispose());

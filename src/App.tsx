@@ -16,6 +16,8 @@ import { ParkHomePage } from "@/pages/ParkHomePage";
 import { PilgrimagePage } from "@/pages/PilgrimagePage";
 import { PlaceDetailPage } from "@/pages/PlaceDetailPage";
 import { WorldsPage } from "@/pages/WorldsPage";
+import { OfficialTemplePage } from "@/official";
+import { LegacyArchivePage } from "@/legacy";
 
 const SpatialWalkLabPage = lazy(() =>
   import("@/pages/SpatialWalkLabPage").then((m) => ({
@@ -59,7 +61,9 @@ export function App() {
       <AppProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<OfficialTemplePage />} />
+            <Route path="/legacy" element={<LegacyArchivePage />} />
+            <Route path="/legacy/home" element={<HomePage />} />
             <Route path="/worlds" element={<WorldsPage />} />
             <Route path="/worlds/buddhist" element={<BuddhistRealmPage />} />
             <Route path="/worlds/daoist" element={<DaoistRealmPage />} />
@@ -174,8 +178,10 @@ export function App() {
                 </Suspense>
               }
             />
-            <Route path="/sign-in" element={<AuthPage mode="sign-in" />} />
-            <Route path="/sign-up" element={<AuthPage mode="sign-up" />} />
+            <Route path="/sign-in" element={<Navigate to="/?auth=login" replace />} />
+            <Route path="/sign-up" element={<Navigate to="/?auth=register" replace />} />
+            <Route path="/legacy/sign-in" element={<AuthPage mode="sign-in" />} />
+            <Route path="/legacy/sign-up" element={<AuthPage mode="sign-up" />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

@@ -105,19 +105,31 @@ export function MinePage() {
                 {!authReady
                   ? "请稍候"
                   : authUser
-                    ? `${authUser.email}${isAdmin ? " · 管理员" : ""}`
+                    ? `${authUser.email}${isAdmin ? " · 永久系统管理员（最高权限）" : ""}`
                     : "本地数据直接可用，无需强制注册；登录后可多设备同步"}
               </p>
             </div>
             {authReady &&
               (isSignedIn ? (
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="min-h-[38px] shrink-0 rounded-xl bg-[#b88b44] px-3.5 py-1.5 text-xs font-bold text-[#1f1612] hover:opacity-90 cursor-pointer"
-                >
-                  退出
-                </button>
+                <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      navigate("/sign-in");
+                    }}
+                    className="min-h-[34px] rounded-xl border border-[#fff8eb]/40 bg-[#fff8eb]/10 px-3 py-1.5 text-xs font-semibold text-[#fff8eb] hover:bg-[#fff8eb]/20 cursor-pointer"
+                  >
+                    切换账号
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    className="min-h-[34px] rounded-xl bg-[#b88b44] px-3.5 py-1.5 text-xs font-bold text-[#1f1612] hover:opacity-90 cursor-pointer"
+                  >
+                    退出
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"

@@ -32,7 +32,9 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == '9362056x@gmail.com';
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == '9362056x@gmail.com';
     }
 
     function isAdmin() {
@@ -40,6 +42,21 @@ service cloud.firestore {
         isVerifiedUser() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function isActiveSubAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/subAdmins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/subAdmins/$(request.auth.uid)).data.disabled == false;
+    }
+
+    function subAdminHasPerm(perm) {
+      return isActiveSubAdmin()
+        && perm in get(/databases/$(database)/documents/subAdmins/$(request.auth.uid)).data.permissions;
+    }
+
+    function isAnyVerifiedAdmin() {
+      return isAdmin() || isActiveSubAdmin();
     }
 
     // --- Validation Blueprints ---
@@ -161,6 +178,156 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidRetreatRoom(data) {
+      return data.keys().hasAll(['roomId', 'mode', 'status', 'occupantUid', 'durationMinutes', 'startedAt', 'endsAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'mode', 'status', 'occupantUid', 'durationMinutes', 'startedAt', 'endsAt', 'updatedAt'])
+        && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 64 && data.roomId.matches('^retreat_28s(0[1-9]|10)$')
+        && data.mode == 'solo'
+        && data.status in ['available', 'occupied']
+        && data.occupantUid is string && data.occupantUid.size() <= 128
+        && data.durationMinutes is int && data.durationMinutes in [0, 10, 30, 60]
+        && data.startedAt is timestamp
+        && data.endsAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubAdmin(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role',
+          'permissions', 'disabled', 'note',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role',
+          'permissions', 'disabled', 'note',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email.lower() != '9362056x@gmail.com'
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in [
+          'content_admin', 'audio_admin', 'operations_admin',
+          'service_admin', 'analytics_viewer', 'custom_admin'
+        ]
+        && data.permissions is list && data.permissions.size() <= 20
+        && data.permissions.hasOnly([
+          'sutra.upload', 'sutra.edit', 'sutra.publish', 'sutra.delete', 'sutra.ocr',
+          'audio.upload', 'audio.edit', 'audio.publish', 'audio.delete', 'audio.rules',
+          'space_qa.view', 'space_qa.edit',
+          'users.manage', 'service.handle', 'operations.manage', 'analytics.view', 'audit.view'
+        ])
+        && data.disabled is bool
+        && data.note is string && data.note.size() <= 200
+        && data.createdBy is string && data.createdBy.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorEmail', 'actorRole', 'action',
+          'target', 'summary', 'result', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'actorRole', 'action',
+          'target', 'summary', 'result', 'timestamp'
+        ])
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() <= 160
+        && data.actorRole in [
+          'super_admin', 'content_admin', 'audio_admin', 'operations_admin',
+          'service_admin', 'analytics_viewer', 'custom_admin', 'guest'
+        ]
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.target is string && data.target.size() <= 160
+        && data.summary is string && data.summary.size() <= 400
+        && data.result in ['success', 'denied', 'error']
+        && data.timestamp is timestamp;
+    }
+
+    function isValidMeritConfig(data) {
+      return data.keys().hasAll(['version', 'dailyCap', 'roomFeeUsd', 'charityEnabled', 'updatedAt'])
+        && data.version is int && data.version >= 1
+        && data.dailyCap is int && data.dailyCap >= 10 && data.dailyCap <= 200
+        && (data.roomFeeUsd is int || data.roomFeeUsd is float) && data.roomFeeUsd >= 0 && data.roomFeeUsd <= 999
+        && data.charityEnabled == false
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeritProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'registeredAtMs', 'totalMerit', 'tierLevel', 'layTitle', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.registeredAtMs is int && data.registeredAtMs > 0
+        && data.totalMerit is int && data.totalMerit >= 0 && data.totalMerit <= 500000
+        && data.tierLevel is int && data.tierLevel >= 1 && data.tierLevel <= 21
+        && data.layTitle is string && data.layTitle.size() >= 1 && data.layTitle.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeritLedgerEntry(data) {
+      return data.keys().hasAll(['id', 'uid', 'action', 'delta', 'label', 'localDate', 'countsTowardDailyCap', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.action in ['meditation', 'chanting', 'offering', 'morning', 'dedication', 'share_like', 'streak_bonus', 'good_deed', 'fraud_penalty']
+        && data.delta is int && data.delta >= -200 && data.delta <= 60
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.localDate is string && data.localDate.size() >= 8 && data.localDate.size() <= 20
+        && data.countsTowardDailyCap is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCliffRoom(data) {
+      return data.keys().hasAll(['doorId', 'doorNumber', 'floor', 'slot', 'ownerUid', 'ownerName', 'material', 'feePaidUsd', 'createdAt', 'updatedAt'])
+        && data.doorId is string && data.doorId.matches('^cliff_[0-9]{3,}$')
+        && data.doorNumber is int && data.doorNumber >= 1 && data.doorNumber <= 100000
+        && data.floor is int && data.floor >= 1 && data.floor <= 500
+        && data.slot is int && data.slot >= 0 && data.slot <= 100
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 24
+        && data.material in ['wood', 'bronze']
+        && (data.feePaidUsd is int || data.feePaidUsd is float) && data.feePaidUsd >= 0 && data.feePaidUsd <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeritTree(data) {
+      return data.keys().hasAll(['treeId', 'uid', 'ownerName', 'treeIndex', 'plantedDate', 'meritAtPlanting', 'slotIndex', 'createdAt'])
+        && isValidId(data.treeId)
+        && isValidId(data.uid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 32
+        && data.treeIndex is int && data.treeIndex >= 1 && data.treeIndex <= 1000
+        && data.plantedDate is string && data.plantedDate.size() >= 8 && data.plantedDate.size() <= 20
+        && data.meritAtPlanting is int && data.meritAtPlanting >= 7200
+        && data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 10000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDedicationPost(data) {
+      return data.keys().hasAll(['id', 'uid', 'authorName', 'anonymous', 'wishText', 'localDate', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 24
+        && data.anonymous is bool
+        && data.wishText is string && data.wishText.size() >= 4 && data.wishText.size() <= 160
+        && data.localDate is string && data.localDate.size() >= 8 && data.localDate.size() <= 20
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGoodDeed(data) {
+      return data.keys().hasAll(['id', 'uid', 'authorName', 'description', 'weekKey', 'status', 'pointsAwarded', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 24
+        && data.description is string && data.description.size() >= 8 && data.description.size() <= 300
+        && data.weekKey is string && data.weekKey.size() >= 6 && data.weekKey.size() <= 16
+        && data.status in ['pending', 'approved', 'rejected', 'fraud']
+        && data.pointsAwarded is int && data.pointsAwarded >= -100 && data.pointsAwarded <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -192,7 +359,7 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isValidId(userId) && isAdmin();
+      allow delete: if isValidId(userId) && isAdmin() && existing().email.lower() != '9362056x@gmail.com';
 
       match /chantingLogs/{logId} {
         allow get: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin())
@@ -233,12 +400,12 @@ service cloud.firestore {
     match /buildings/{buildingId} {
       allow get: if isValidId(buildingId);
       allow list: if true;
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || subAdminHasPerm('operations.manage'))
         && isValidId(buildingId)
         && isValidBuilding(incoming())
         && incoming().id == buildingId
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || subAdminHasPerm('operations.manage'))
         && isValidId(buildingId)
         && isValidBuilding(incoming())
         && incoming().id == existing().id
@@ -252,12 +419,12 @@ service cloud.firestore {
     match /scriptures/{scriptureId} {
       allow get: if isValidId(scriptureId);
       allow list: if true;
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || subAdminHasPerm('sutra.upload'))
         && isValidId(scriptureId)
         && isValidScripture(incoming())
         && incoming().id == scriptureId
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || subAdminHasPerm('sutra.edit'))
         && isValidId(scriptureId)
         && isValidScripture(incoming())
         && incoming().id == existing().id
@@ -265,18 +432,18 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'tradition', 'parkSlug', 'description', 'excerpt', 'fullText', 'icon', 'updatedAt'
         ]);
-      allow delete: if isAdmin() && isValidId(scriptureId);
+      allow delete: if (isAdmin() || subAdminHasPerm('sutra.delete')) && isValidId(scriptureId);
     }
 
     match /gatherings/{gatheringId} {
       allow get: if isValidId(gatheringId);
       allow list: if true;
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || subAdminHasPerm('operations.manage'))
         && isValidId(gatheringId)
         && isValidGathering(incoming())
         && incoming().id == gatheringId
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || subAdminHasPerm('operations.manage'))
         && isValidId(gatheringId)
         && isValidGathering(incoming())
         && incoming().id == existing().id
@@ -284,7 +451,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'day', 'time', 'title', 'description', 'icon', 'updatedAt'
         ]);
-      allow delete: if isAdmin() && isValidId(gatheringId);
+      allow delete: if (isAdmin() || subAdminHasPerm('operations.manage')) && isValidId(gatheringId);
     }
 
     match /admins/{userId} {
@@ -302,12 +469,12 @@ service cloud.firestore {
     match /chantingTracks/{trackId} {
       allow get: if isValidId(trackId);
       allow list: if true;
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || subAdminHasPerm('audio.upload'))
         && isValidId(trackId)
         && isValidChantingTrack(incoming())
         && incoming().id == trackId
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || subAdminHasPerm('audio.edit'))
         && isValidId(trackId)
         && isValidChantingTrack(incoming())
         && incoming().id == existing().id
@@ -315,7 +482,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'parkSlug', 'scriptureId', 'durationLabel', 'audioUrl', 'updatedAt'
         ]);
-      allow delete: if isAdmin() && isValidId(trackId);
+      allow delete: if (isAdmin() || subAdminHasPerm('audio.delete')) && isValidId(trackId);
     }
 
     match /scenePresence/{userId} {
@@ -337,6 +504,227 @@ service cloud.firestore {
           'alias', 'sceneId', 'religionType', 'action', 'slotIndex', 'updatedAt'
         ]);
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /retreatRooms/{roomId} {
+      allow get: if isValidId(roomId);
+      allow list: if resource.data.mode == 'solo';
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidRetreatRoom(incoming())
+        && incoming().roomId == roomId
+        && incoming().status == 'occupied'
+        && incoming().occupantUid == request.auth.uid
+        && incoming().durationMinutes in [10, 30, 60]
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().endsAt > request.time
+        && incoming().endsAt <= request.time + duration.value(61, 'm');
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidRetreatRoom(incoming())
+        && incoming().roomId == existing().roomId
+        && incoming().mode == existing().mode
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'occupantUid', 'durationMinutes', 'startedAt', 'endsAt', 'updatedAt'
+        ])
+        && (
+          // Action 1: Claim available or expired solo room
+          (
+            (existing().status == 'available' || existing().endsAt <= request.time)
+            && incoming().status == 'occupied'
+            && incoming().occupantUid == request.auth.uid
+            && incoming().durationMinutes in [10, 30, 60]
+            && incoming().startedAt == request.time
+            && incoming().endsAt > request.time
+            && incoming().endsAt <= request.time + duration.value(61, 'm')
+          ) ||
+          // Action 2: Current occupant updates meditation duration (10/30/60 min)
+          (
+            existing().status == 'occupied'
+            && existing().occupantUid == request.auth.uid
+            && incoming().status == 'occupied'
+            && incoming().occupantUid == request.auth.uid
+            && incoming().durationMinutes in [10, 30, 60]
+            && incoming().startedAt == request.time
+            && incoming().endsAt > request.time
+            && incoming().endsAt <= request.time + duration.value(61, 'm')
+          ) ||
+          // Action 3: Release room (occupant stops, timer expired, or admin reset)
+          (
+            (existing().occupantUid == request.auth.uid || existing().endsAt <= request.time || isAdmin())
+            && incoming().status == 'available'
+            && incoming().occupantUid == ''
+            && incoming().durationMinutes == 0
+            && incoming().endsAt == request.time
+          )
+        );
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    // RBAC Sub-Admins: strictly managed ONLY by the system super admin (immutable super-admin account!)
+    match /subAdmins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidSubAdmin(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidSubAdmin(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'role', 'permissions', 'disabled', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]);
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // Immutable Append-Only Audit Logs: critical actions & denied attempts
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isBootstrappedAdmin() || subAdminHasPerm('audit.view'));
+      allow list: if isBootstrappedAdmin() || subAdminHasPerm('audit.view');
+      allow create: if isAnyVerifiedAdmin()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    // --- Merit, Title, Growth, Cliffside Rooms & Good Deeds ---
+    match /meritConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isBootstrappedAdmin()
+        && isValidId(configId)
+        && isValidMeritConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /meritProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidMeritProfile(incoming())
+        && incoming().uid == userId
+        && incoming().totalMerit == 0
+        && incoming().tierLevel == 1
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidMeritProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().registeredAtMs == existing().registeredAtMs
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().tierLevel >= existing().tierLevel
+            && incoming().totalMerit >= existing().totalMerit
+            && incoming().totalMerit - existing().totalMerit <= 60
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /meritLedger/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidMeritLedgerEntry(incoming())
+        && incoming().id == entryId
+        && incoming().createdAt == request.time
+        && (
+          (incoming().action in ['good_deed', 'fraud_penalty'] && (isAdmin() || subAdminHasPerm('service.handle') || subAdminHasPerm('operations.manage'))) ||
+          (incoming().action in ['meditation', 'chanting', 'offering', 'morning', 'dedication', 'share_like', 'streak_bonus']
+            && incoming().uid == request.auth.uid
+            && incoming().delta >= 0
+            && incoming().delta <= 60)
+        );
+      allow update, delete: if false;
+    }
+
+    match /cliffRooms/{doorId} {
+      allow get: if isValidId(doorId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(doorId)
+        && isValidCliffRoom(incoming())
+        && incoming().doorId == doorId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/meritProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/meritProfiles/$(request.auth.uid)).data.tierLevel >= 9;
+      allow update: if isVerifiedUser()
+        && isValidId(doorId)
+        && isValidCliffRoom(incoming())
+        && incoming().doorId == existing().doorId
+        && incoming().doorNumber == existing().doorNumber
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerUid) || isAdmin());
+      allow delete: if false;
+    }
+
+    match /meritForest/{treeId} {
+      allow get: if isValidId(treeId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(treeId)
+        && isValidMeritTree(incoming())
+        && incoming().treeId == treeId
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().uid == request.auth.uid);
+      allow update: if isAdmin() && isValidId(treeId) && isValidMeritTree(incoming());
+      allow delete: if false;
+    }
+
+    match /dedicationWall/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidDedicationPost(incoming())
+        && incoming().id == postId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(postId) && (isOwner(resource.data.uid) || isAdmin());
+    }
+
+    match /goodDeeds/{deedId} {
+      allow get: if isValidId(deedId) && (isAdmin() || subAdminHasPerm('service.handle') || subAdminHasPerm('operations.manage') || (isSignedIn() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || subAdminHasPerm('service.handle') || subAdminHasPerm('operations.manage') || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(deedId)
+        && isValidGoodDeed(incoming())
+        && incoming().id == deedId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().pointsAwarded == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(deedId)
+        && isValidGoodDeed(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && (isAdmin() || subAdminHasPerm('service.handle') || subAdminHasPerm('operations.manage'));
+      allow delete: if false;
     }
   }
 }

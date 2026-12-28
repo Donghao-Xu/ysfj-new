@@ -191,36 +191,6 @@ function buildChunkMesh(
 }
 
 /**
- * Checks minimum distance from (x, z) to any active road centerline segment.
- */
-function distToActiveRoads(
-  x: number,
-  z: number,
-  bundle: V92ConstructionBundle,
-): number {
-  let minD = Infinity;
-  for (const r of bundle.activeRoads) {
-    const hw = r.widthM * 0.5;
-    for (let i = 0; i < r.waypoints.length - 1; i++) {
-      const ax = r.waypoints[i][0];
-      const az = r.waypoints[i][2];
-      const bx = r.waypoints[i + 1][0];
-      const bz = r.waypoints[i + 1][2];
-      const dx = bx - ax;
-      const dz = bz - az;
-      const lenSq = dx * dx + dz * dz;
-      const t =
-        lenSq > 1e-6
-          ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq))
-          : 0;
-      const d = Math.hypot(x - (ax + t * dx), z - (az + t * dz)) - hw;
-      if (d < minD) minD = d;
-    }
-  }
-  return minD;
-}
-
-/**
  * Exact minimum Euclidean distance from (x, z) to any edge of the perimeter wall polygon.
  * Used to guarantee every tree TRUNK (not just center point) clears wall thickness + pilasters.
  */
@@ -267,6 +237,14 @@ export function buildV92Terrain(
   const heightFn = bundle.getTerrainY;
   let activeChunks = 0;
   let skirtChunks = 0;
+  const roadMargin = 4.5;
+  const eligibleRoadWalkables = (roadWalkables ?? []).filter((surf) => {
+    const isVr13 = surf.id.startsWith("WALK_VR13_") || surf.id.startsWith("WALK_CAP_VR13_");
+    const isCap = surf.id.startsWith("WALK_CAP_") && !surf.id.startsWith("WALK_CAP_VR21");
+    if (surf.kind !== "road" && surf.kind !== "apron" && !isVr13 && !isCap) return false;
+    if (surf.id.startsWith("WALK_VR21")) return false;
+    return true;
+  });
 
   for (let row = 0; row < GRID_ROWS; row++) {
     const minZ = WORLD_MIN_Z + row * CHUNK_D;
@@ -296,42 +274,56 @@ export function buildV92Terrain(
         mats.terrain,
       );
       mesh.name = chunkId;
-      if (isActive && roadWalkables && roadWalkables.length > 0) {
-        const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
-        const margin = 4.5;
-        let touched = false;
-        for (let vi = 0; vi < pos.count; vi++) {
-          const vx = pos.getX(vi);
-          const vy = pos.getY(vi);
-          const vz = pos.getZ(vi);
-          if (vy < -0.15) continue; // Keep pond bed untouched
-          let minDepress = vy;
-          for (const surf of roadWalkables) {
-            const isVr13 = surf.id.startsWith("WALK_VR13_") || surf.id.startsWith("WALK_CAP_VR13_");
-            const isCap = surf.id.startsWith("WALK_CAP_") && !surf.id.startsWith("WALK_CAP_VR21");
-            if (surf.kind !== "road" && surf.kind !== "apron" && !isVr13 && !isCap) continue;
-            if (surf.id.startsWith("WALK_VR21")) continue;
-            const b = surf.bounds;
-            if (vx < b.minX - margin || vx > b.maxX + margin || vz < b.minZ - margin || vz > b.maxZ + margin) continue;
-            const padX = Math.min(0.45, (b.maxX - b.minX) * 0.45);
-            const padZ = Math.min(0.45, (b.maxZ - b.minZ) * 0.45);
-            const cx = Math.max(b.minX + padX, Math.min(b.maxX - padX, vx));
-            const cz = Math.max(b.minZ + padZ, Math.min(b.maxZ - padZ, vz));
-            const sy = surf.sampleY(cx, cz);
-            if (sy === null) continue;
-            if (vy >= sy - 0.45 && vy <= sy + 2.2) {
-              const target = sy - 0.34;
-              if (target < minDepress) minDepress = target;
+      if (isActive && eligibleRoadWalkables.length > 0) {
+        const chunkSurfs = eligibleRoadWalkables.filter((surf) => {
+          const b = surf.bounds;
+          return (
+            b.maxX + roadMargin >= minX &&
+            b.minX - roadMargin <= maxX &&
+            b.maxZ + roadMargin >= minZ &&
+            b.minZ - roadMargin <= maxZ
+          );
+        });
+        if (chunkSurfs.length > 0) {
+          const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+          let touched = false;
+          for (let vi = 0; vi < pos.count; vi++) {
+            const vx = pos.getX(vi);
+            const vy = pos.getY(vi);
+            const vz = pos.getZ(vi);
+            if (vy < -0.15) continue; // Keep pond bed untouched
+            let minDepress = vy;
+            for (let si = 0; si < chunkSurfs.length; si++) {
+              const surf = chunkSurfs[si];
+              const b = surf.bounds;
+              if (
+                vx < b.minX - roadMargin ||
+                vx > b.maxX + roadMargin ||
+                vz < b.minZ - roadMargin ||
+                vz > b.maxZ + roadMargin
+              ) {
+                continue;
+              }
+              const padX = Math.min(0.45, (b.maxX - b.minX) * 0.45);
+              const padZ = Math.min(0.45, (b.maxZ - b.minZ) * 0.45);
+              const cx = Math.max(b.minX + padX, Math.min(b.maxX - padX, vx));
+              const cz = Math.max(b.minZ + padZ, Math.min(b.maxZ - padZ, vz));
+              const sy = surf.sampleY(cx, cz);
+              if (sy === null) continue;
+              if (vy >= sy - 0.45 && vy <= sy + 2.2) {
+                const target = sy - 0.34;
+                if (target < minDepress) minDepress = target;
+              }
+            }
+            if (minDepress < vy) {
+              pos.setY(vi, minDepress);
+              touched = true;
             }
           }
-          if (minDepress < vy) {
-            pos.setY(vi, minDepress);
-            touched = true;
+          if (touched) {
+            pos.needsUpdate = true;
+            mesh.geometry.computeVertexNormals();
           }
-        }
-        if (touched) {
-          pos.needsUpdate = true;
-          mesh.geometry.computeVertexNormals();
         }
       }
       group.add(mesh);
@@ -896,29 +888,103 @@ export function buildV92Terrain(
     .map((w) => [w.bounds.minX, w.bounds.maxX, w.bounds.minZ, w.bounds.maxZ]);
 
   const vr21CenterPts = getSmoothedVr21Points();
+  const vr21SegCount = Math.max(0, vr21CenterPts.length - 1);
+  const vr21Segs = new Float64Array(vr21SegCount * 7);
+  for (let j = 0; j < vr21SegCount; j++) {
+    const p0 = vr21CenterPts[j];
+    const p1 = vr21CenterPts[j + 1];
+    const ddx = p1.x - p0.x;
+    const ddz = p1.z - p0.z;
+    const lsq = ddx * ddx + ddz * ddz;
+    const o = j * 7;
+    vr21Segs[o] = p0.x;
+    vr21Segs[o + 1] = p0.z;
+    vr21Segs[o + 2] = ddx;
+    vr21Segs[o + 3] = ddz;
+    vr21Segs[o + 4] = lsq > 1e-4 ? 1 / lsq : 0;
+    vr21Segs[o + 5] = (p0.widthM + p1.widthM) * 0.25;
+    vr21Segs[o + 6] = Math.min(p0.x, p1.x) - 10;
+  }
   const distToVr21Centerline = (x: number, z: number): number => {
     let minD = Infinity;
-    for (let j = 0; j < vr21CenterPts.length - 1; j++) {
-      const p0 = vr21CenterPts[j];
-      const p1 = vr21CenterPts[j + 1];
-      const ddx = p1.x - p0.x;
-      const ddz = p1.z - p0.z;
-      const lsq = ddx * ddx + ddz * ddz;
-      const tt = lsq > 1e-4 ? Math.max(0, Math.min(1, ((x - p0.x) * ddx + (z - p0.z) * ddz) / lsq)) : 0;
-      const d = Math.hypot(x - (p0.x + tt * ddx), z - (p0.z + tt * ddz)) - (p0.widthM + p1.widthM) * 0.25;
+    for (let o = 0; o < vr21Segs.length; o += 7) {
+      const ax = vr21Segs[o];
+      const az = vr21Segs[o + 1];
+      const dx = vr21Segs[o + 2];
+      const dz = vr21Segs[o + 3];
+      const invLsq = vr21Segs[o + 4];
+      const t = invLsq > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) * invLsq)) : 0;
+      const ex = x - (ax + t * dx);
+      const ez = z - (az + t * dz);
+      const d = Math.sqrt(ex * ex + ez * ez) - vr21Segs[o + 5];
       if (d < minD) minD = d;
     }
     return minD;
   };
 
+  // Pre-flattened active road segments for fast O(N) early-exit distance check (zero Math.hypot/object walks)
+  const flatRoadSegsList: number[] = [];
+  for (const r of bundle.activeRoads) {
+    const hw = r.widthM * 0.5;
+    const wps = r.waypoints;
+    for (let i = 0; i < wps.length - 1; i++) {
+      const ax = wps[i][0];
+      const az = wps[i][2];
+      const bx = wps[i + 1][0];
+      const bz = wps[i + 1][2];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const lenSq = dx * dx + dz * dz;
+      flatRoadSegsList.push(
+        ax,
+        az,
+        dx,
+        dz,
+        lenSq > 1e-6 ? 1 / lenSq : 0,
+        hw,
+        Math.min(ax, bx) - hw,
+        Math.max(ax, bx) + hw,
+        Math.min(az, bz) - hw,
+        Math.max(az, bz) + hw,
+      );
+    }
+  }
+  const flatRoadSegs = new Float64Array(flatRoadSegsList);
+  const isTooCloseToActiveRoads = (x: number, z: number, pad: number): boolean => {
+    for (let o = 0; o < flatRoadSegs.length; o += 10) {
+      if (
+        x < flatRoadSegs[o + 6] - pad ||
+        x > flatRoadSegs[o + 7] + pad ||
+        z < flatRoadSegs[o + 8] - pad ||
+        z > flatRoadSegs[o + 9] + pad
+      ) {
+        continue;
+      }
+      const ax = flatRoadSegs[o];
+      const az = flatRoadSegs[o + 1];
+      const dx = flatRoadSegs[o + 2];
+      const dz = flatRoadSegs[o + 3];
+      const invLsq = flatRoadSegs[o + 4];
+      const hw = flatRoadSegs[o + 5];
+      const t = invLsq > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) * invLsq)) : 0;
+      const ex = x - (ax + t * dx);
+      const ez = z - (az + t * dz);
+      const limit = hw + pad;
+      if (ex * ex + ez * ez < limit * limit) return true;
+    }
+    return false;
+  };
+
   const hitsAnyWalkSurface = (x: number, z: number, pad: number): boolean => {
-    for (const [minX, maxX, minZ, maxZ] of plazaAndCorridorExclusions) {
-      if (x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad) {
+    for (let i = 0; i < plazaAndCorridorExclusions.length; i++) {
+      const box = plazaAndCorridorExclusions[i];
+      if (x >= box[0] - pad && x <= box[1] + pad && z >= box[2] - pad && z <= box[3] + pad) {
         return true;
       }
     }
-    for (const [minX, maxX, minZ, maxZ] of activeRoadWalkBoxes) {
-      if (x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad) {
+    for (let i = 0; i < activeRoadWalkBoxes.length; i++) {
+      const box = activeRoadWalkBoxes[i];
+      if (x >= box[0] - pad && x <= box[1] + pad && z >= box[2] - pad && z <= box[3] + pad) {
         return true;
       }
     }
@@ -932,11 +998,10 @@ export function buildV92Terrain(
     roadPad = 2.6,
     trunkRadius = 0.45,
   ): boolean => {
-    if (!isClearOfPerimeterWall(x, z, trunkRadius)) return false;
-    if (!isBelowSummitTreeline(x, z)) return false;
     if (!isClearOfExtraPagodas(x, z, Math.max(2.0, bldgPad * 0.85))) return false;
     if (hitsAnyWalkSurface(x, z, Math.max(trunkRadius + 0.85, roadPad * 0.72))) return false;
-    for (const fp of footprints) {
+    for (let i = 0; i < footprints.length; i++) {
+      const fp = footprints[i];
       if (
         x >= fp.stMinX - bldgPad &&
         x <= fp.stMaxX + bldgPad &&
@@ -946,7 +1011,9 @@ export function buildV92Terrain(
         return false;
       }
     }
-    if (distToActiveRoads(x, z, bundle) < roadPad) return false;
+    if (!isClearOfPerimeterWall(x, z, trunkRadius)) return false;
+    if (!isBelowSummitTreeline(x, z)) return false;
+    if (isTooCloseToActiveRoads(x, z, roadPad)) return false;
     if (distToVr21Centerline(x, z) < Math.max(trunkRadius + 0.9, roadPad * 0.8)) return false;
     return true;
   };
@@ -1292,7 +1359,7 @@ export function buildV92Terrain(
         return false;
       }
     }
-    if (distToActiveRoads(x, z, bundle) < roadClearM) return false;
+    if (isTooCloseToActiveRoads(x, z, roadClearM)) return false;
     // Keep #28M main front approach apron clear
     if (x >= 63.0 + ex - 1.5 && x <= 74.0 + ex + 1.5 && z >= 40.0 && z <= 48.0) return false;
     // Keep SPUR_#28S01 and SPUR_#28S02 door spurs clear
@@ -1399,7 +1466,7 @@ export function buildV92Terrain(
       const sx = x + Math.cos(sa) * (0.95 + rand() * 1.25);
       const sz = z + Math.sin(sa) * (0.95 + rand() * 1.25);
       if (
-        distToActiveRoads(sx, sz, bundle) >= 0.92 &&
+        !isTooCloseToActiveRoads(sx, sz, 0.92) &&
         isRetreatSpotClear(sx, sz, 0.75, 0.92, 0.0, [])
       ) {
         understoryShrubs.push(makeSpec(sx, heightFn(sx, sz), sz, 0.72 + rand() * 0.52, 0.045));
@@ -1464,11 +1531,11 @@ export function buildV92Terrain(
   }
 
   // Layer 3: Ultra-dense slender retreat garden infill (`静修院林` walled interior x=177..304, z=-22..112)
-  for (let gx = 177; gx <= 304; gx += 3.4) {
-    for (let gz = -22; gz <= 112; gz += 3.4) {
-      const rx = gx + (rand() - 0.5) * 2.4;
-      const rz = gz + (rand() - 0.5) * 2.4;
-      plantRetreatFlora(rx, rz, false, 1.62, 1.35, 1.85, rand() > 0.88, true);
+  for (let gx = 177.2; gx <= 303.8; gx += 2.6) {
+    for (let gz = -21.8; gz <= 111.8; gz += 2.6) {
+      const rx = gx + (rand() - 0.5) * 1.9;
+      const rz = gz + (rand() - 0.5) * 1.9;
+      plantRetreatFlora(rx, rz, false, 1.48, 0.95, 1.52, rand() > 0.91, true);
     }
   }
   // Outer wooded east slope backing behind the retreat wall (`x=309..356`)
@@ -1509,7 +1576,7 @@ export function buildV92Terrain(
     if (len < 1.2) continue;
     const nx = -dz / len;
     const nz = dx / len;
-    const stepCount = Math.max(1, Math.floor(len / 1.7));
+    const stepCount = Math.max(1, Math.floor(len / 1.35));
     for (let s = 0; s <= stepCount; s++) {
       const t = (s + (rand() - 0.5) * 0.35) / Math.max(1, stepCount);
       if (t < 0 || t > 1) continue;
@@ -1518,16 +1585,16 @@ export function buildV92Terrain(
       if (cx < 177.2 || cx > 303.8 || cz < -21.8 || cz > 111.8) continue;
       for (const side of [-1, 1] as const) {
         // Immediate lush border along winding path edge: bamboo clumps & low ferns/shrubs (safely past sweepClear!)
-        const innerLat = seg.hw + 1.28 + rand() * 0.42;
+        const innerLat = seg.hw + 1.18 + rand() * 0.38;
         const ix = cx + nx * side * innerLat;
         const iz = cz + nz * side * innerLat;
         if (
-          isRetreatSpotClear(ix, iz, 0.95, 1.22, 1.35, allRetreatPlaced)
+          isRetreatSpotClear(ix, iz, 0.85, 1.14, 1.15, allRetreatPlaced)
         ) {
           const iy = heightFn(ix, iz);
           if (iy >= -0.1) {
-            if (rand() < 0.54) {
-              const bSpec = makeSpec(ix, iy, iz, 0.60 + rand() * 0.38, 0.055);
+            if (rand() < 0.58) {
+              const bSpec = makeSpec(ix, iy, iz, 0.58 + rand() * 0.36, 0.055);
               bambooClumps.push(bSpec);
               allRetreatPlaced.push(bSpec);
             } else {
@@ -1535,18 +1602,16 @@ export function buildV92Terrain(
             }
           }
         }
-        // Dense main pathside band of slender pines, cypresses, ginkgos & firs right beside the path (`hw + 1.72..2.95m`)
-        const midLat = seg.hw + 1.72 + rand() * 1.15;
+        // Dense main pathside band of slender pines, cypresses, ginkgos & firs right beside the path (`hw + 1.56..2.68m`)
+        const midLat = seg.hw + 1.56 + rand() * 1.1;
         const mx = cx + nx * side * midLat;
         const mz = cz + nz * side * midLat;
-        plantRetreatFlora(mx, mz, false, 1.62, 1.05, 1.62, s % 5 === 0 && side === 1, true);
-        // Staggered second backing row closing every visual gap along the curved corridor (`hw + 3.0..4.85m`)
-        if (s % 2 === 0 || rand() > 0.35) {
-          const outLat = seg.hw + 3.05 + rand() * 1.75;
-          const ox = cx + nx * side * outLat;
-          const oz = cz + nz * side * outLat;
-          plantRetreatFlora(ox, oz, false, 1.65, 1.2, 1.75, false, true);
-        }
+        plantRetreatFlora(mx, mz, false, 1.48, 0.9, 1.38, s % 6 === 0 && side === 1, true);
+        // Staggered second backing row closing every visual gap along the curved corridor (`hw + 2.75..4.45m`)
+        const outLat = seg.hw + 2.75 + rand() * 1.7;
+        const ox = cx + nx * side * outLat;
+        const oz = cz + nz * side * outLat;
+        plantRetreatFlora(ox, oz, false, 1.55, 1.05, 1.48, false, true);
       }
     }
   }
@@ -1576,7 +1641,7 @@ export function buildV92Terrain(
       const sp = list[i];
       if (
         hitsAnyWalkSurface(sp.x, sp.z, minWalkBoxPadM) ||
-        distToActiveRoads(sp.x, sp.z, bundle) < minRoadClearM ||
+        isTooCloseToActiveRoads(sp.x, sp.z, minRoadClearM) ||
         distToVr21Centerline(sp.x, sp.z) < minWalkBoxPadM
       ) {
         list.splice(i, 1);

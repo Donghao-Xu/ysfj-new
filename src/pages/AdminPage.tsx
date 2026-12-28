@@ -1,17 +1,24 @@
 import {
   ArrowLeft,
+  Award,
   BookOpen,
   Building2,
+  ClipboardCheck,
   CloudUpload,
   Compass,
   FileUp,
+  LogOut,
   Music,
   Plus,
+  RefreshCw,
+  Shield,
   ShieldCheck,
   Trash2,
   Users,
+  Volume2,
 } from "lucide-react";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { doc, getDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { useAppState } from "@/context/AppContext";
 import type {
@@ -21,15 +28,45 @@ import type {
   ParkSlug,
   Scripture,
 } from "@/data/parks";
-import { ADMIN_EMAIL } from "@/lib/firebase";
+import { ADMIN_EMAIL, auth, db } from "@/lib/firebase";
+import { V92AudioAdminPanel } from "@/v92Temple/ui/V92AudioAdminPanel";
+import { V92SutraAdminPanel } from "@/v92Temple/ui/V92SutraAdminPanel";
+import { V92SpaceQaAdminPanel } from "@/v92Temple/ui/V92SpaceQaAdminPanel";
+import { V92RbacAdminPanel } from "@/v92Temple/ui/V92RbacAdminPanel";
+import { V92MeritAdminPanel } from "@/v92Temple/ui/V92MeritAdminPanel";
+import {
+  hasPermission,
+  recordAuditLog,
+  resolveCurrentActor,
+  syncAuditLogsFromCloud,
+  syncSubAdminsFromCloud,
+} from "@/v92Temple/rbac/v92RbacStore";
+import {
+  ALL_PERMISSIONS,
+  ROLE_PRESETS,
+  SUPER_ADMIN_ONLY_PERMISSIONS,
+  type AdminPermission,
+  type RbacActorContext,
+} from "@/v92Temple/rbac/v92RbacTypes";
 
-type AdminTab = "buildings" | "scriptures" | "audios" | "gatherings" | "parks";
+type AdminTab =
+  | "space-qa"
+  | "bg-audio"
+  | "digital-sutra"
+  | "rbac"
+  | "merit"
+  | "buildings"
+  | "scriptures"
+  | "audios"
+  | "gatherings"
+  | "parks";
 
 export function AdminPage() {
   const navigate = useNavigate();
   const {
     authReady,
     isAdmin,
+    signOut,
     parks,
     buildings,
     scriptures,
@@ -48,9 +85,11 @@ export function AdminPage() {
     deleteChantingTrack,
   } = useAppState();
 
-  const [tab, setTab] = useState<AdminTab>("buildings");
+  const [tab, setTab] = useState<AdminTab>("space-qa");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [cloudActor, setCloudActor] = useState<RbacActorContext | null>(null);
+  const [rbacLoading, setRbacLoading] = useState(true);
 
   // Building form state
   const [bPark, setBPark] = useState<ParkSlug>("buddhist");
@@ -86,7 +125,96 @@ export function AdminPage() {
   const [aDuration, setADuration] = useState("05:00");
   const [aUrl, setAUrl] = useState("");
 
-  if (!authReady) {
+  // Load verified RBAC actor (super_admin or active cloud subAdmin record)
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+    const loadActor = async () => {
+      setRbacLoading(true);
+      try {
+        const user = auth.currentUser;
+        if (!user) {
+          if (!cancelled) setCloudActor(null);
+          return;
+        }
+        const localActor = resolveCurrentActor(user);
+        if (localActor.isSuperAdmin || isAdmin) {
+          if (!cancelled) setCloudActor(localActor);
+          void syncSubAdminsFromCloud();
+          void syncAuditLogsFromCloud();
+          return;
+        }
+        // Check own /subAdmins/{uid} document in Firestore for cross-device sub-admin sign-in
+        try {
+          const snap = await getDoc(doc(db, "subAdmins", user.uid));
+          if (snap.exists() && user.emailVerified) {
+            const data = snap.data();
+            if (!data.disabled && Array.isArray(data.permissions)) {
+              const safePerms = (data.permissions as string[]).filter(
+                (p): p is AdminPermission =>
+                  ALL_PERMISSIONS.some((ap) => ap.key === p) &&
+                  !SUPER_ADMIN_ONLY_PERMISSIONS.has(p as AdminPermission),
+              );
+              const resolved: RbacActorContext = {
+                uid: user.uid,
+                email: user.email || String(data.email || ""),
+                emailVerified: true,
+                role: (data.role || "custom_admin") as RbacActorContext["role"],
+                isSuperAdmin: false,
+                permissions: new Set(safePerms),
+                disabled: false,
+              };
+              if (!cancelled) setCloudActor(resolved);
+              if (safePerms.includes("audit.view")) {
+                void syncAuditLogsFromCloud();
+              }
+              return;
+            }
+          }
+        } catch {
+          // fall back to localActor
+        }
+        if (!cancelled) setCloudActor(localActor);
+      } finally {
+        if (!cancelled) setRbacLoading(false);
+      }
+    };
+    void loadActor();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAdmin]);
+
+  const effectiveActor: RbacActorContext = cloudActor ?? resolveCurrentActor(auth.currentUser);
+  const canAccessConsole =
+    isAdmin ||
+    effectiveActor.isSuperAdmin ||
+    (!effectiveActor.disabled && effectiveActor.role !== "guest" && effectiveActor.permissions.size > 0);
+  const canManageOps = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "operations.manage");
+  const canManageSutra =
+    effectiveActor.isSuperAdmin ||
+    hasPermission(effectiveActor, "sutra.upload") ||
+    hasPermission(effectiveActor, "sutra.edit") ||
+    hasPermission(effectiveActor, "sutra.publish") ||
+    hasPermission(effectiveActor, "sutra.delete") ||
+    hasPermission(effectiveActor, "sutra.ocr");
+  const canManageAudio =
+    effectiveActor.isSuperAdmin ||
+    hasPermission(effectiveActor, "audio.upload") ||
+    hasPermission(effectiveActor, "audio.edit") ||
+    hasPermission(effectiveActor, "audio.publish") ||
+    hasPermission(effectiveActor, "audio.rules") ||
+    hasPermission(effectiveActor, "audio.delete");
+  const canViewQa =
+    effectiveActor.isSuperAdmin ||
+    hasPermission(effectiveActor, "space_qa.view") ||
+    hasPermission(effectiveActor, "space_qa.edit");
+  const canManageMerit =
+    effectiveActor.isSuperAdmin ||
+    hasPermission(effectiveActor, "operations.manage") ||
+    hasPermission(effectiveActor, "service.handle");
+
+  if (!authReady || rbacLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f6f0e5] text-[13px] text-[#857362]">
         正在核验管理员权限…
@@ -94,7 +222,7 @@ export function AdminPage() {
     );
   }
 
-  if (!isAdmin) {
+  if (!canAccessConsole) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#f6f0e5] px-6 text-center">
         <div className="max-w-sm rounded-[20px] border border-[#e4d8c3] bg-[#fffaf1] p-6">
@@ -103,22 +231,22 @@ export function AdminPage() {
             仅限管理员访问
           </h1>
           <p className="mt-2 text-[12px] leading-5 text-[#563b2c]">
-            此管理后台仅供产品所有者账号（{ADMIN_EMAIL}）登录并完成邮箱验证后使用。
+            此管理后台仅供系统管理员（{ADMIN_EMAIL}）及已获授权的启用中分管理员登录后使用。
           </p>
           <div className="mt-5 flex gap-2">
             <button
               type="button"
-              onClick={() => navigate("/sign-in")}
+              onClick={() => navigate("/?auth=login")}
               className="flex-1 rounded-[20px] bg-[#922e25] py-2.5 text-[12px] font-bold text-[#fff8eb] cursor-pointer"
             >
               前往登录
             </button>
             <button
               type="button"
-              onClick={() => navigate("/mine")}
+              onClick={() => navigate("/")}
               className="flex-1 rounded-[20px] bg-[#eadfc9] py-2.5 text-[12px] font-semibold text-[#563b2c] cursor-pointer"
             >
-              返回我的
+              返回正式版首页
             </button>
           </div>
         </div>
@@ -126,12 +254,34 @@ export function AdminPage() {
     );
   }
 
+  const activeRoleLabel = effectiveActor.isSuperAdmin
+    ? "永久系统管理员（最高权限）"
+    : ROLE_PRESETS.find((r) => r.id === effectiveActor.role)?.label ?? effectiveActor.role;
+
   const handleSeed = async () => {
+    if (!effectiveActor.isSuperAdmin) {
+      setNotice("仅系统管理员可执行默认数据初始化同步。");
+      void recordAuditLog({
+        actor: effectiveActor,
+        action: "system.settings",
+        target: "默认内容库",
+        summary: "尝试初始化云端默认数据（已阻止）",
+        result: "denied",
+      });
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
       await seedDefaultContentToCloud();
       setNotice("默认园区、建筑、经典与共修资料已成功写入云端数据库！");
+      void recordAuditLog({
+        actor: effectiveActor,
+        action: "system.settings",
+        target: "默认内容库",
+        summary: "同步默认园区、建筑、经典与共修资料到云端",
+        result: "success",
+      });
     } catch {
       setNotice("写入云端失败，请检查网络连接或每日免费额度。");
     } finally {
@@ -397,48 +547,90 @@ export function AdminPage() {
   return (
     <div className="min-h-screen bg-[#f6f0e5] pb-16 text-[#39251d]">
       <header className="sticky top-0 z-20 border-b border-[#e4d8c3] bg-[#f6f0e5]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[580px] items-center justify-between px-4">
-          <button
-            type="button"
-            onClick={() => navigate("/mine")}
-            className="flex items-center gap-1 text-[13px] font-medium text-[#39251d] cursor-pointer"
-          >
-            <ArrowLeft size={18} />
-            <span>返回</span>
-          </button>
+        <div className="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="flex items-center gap-1 text-[13px] font-medium text-[#39251d] hover:text-[#922e25] cursor-pointer"
+            >
+              <ArrowLeft size={18} />
+              <span>返回正式版</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/mine")}
+              className="text-[12px] font-medium text-[#7b6552] hover:text-[#39251d] cursor-pointer"
+            >
+              我的
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/legacy")}
+              className="text-[12px] font-medium text-[#7b6552] hover:text-[#39251d] cursor-pointer"
+            >
+              旧版目录
+            </button>
+          </div>
           <div className="flex items-center gap-1.5">
             <ShieldCheck size={16} className="text-[#922e25]" />
             <h1 className="text-[15px] font-bold text-[#39251d]">
-              管理员内容后台
+              云上梵境 · 统一管理后台
             </h1>
           </div>
-          <span className="rounded-[10px] bg-[#eadfc9] px-2 py-0.5 text-[10px] font-semibold text-[#563b2c]">
-            本人专用
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-[10px] bg-[#eadfc9] px-2.5 py-0.5 text-[11px] font-semibold text-[#563b2c]">
+              {activeRoleLabel}
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut();
+                navigate("/?auth=login");
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[10px] border border-[#c59a53]/50 bg-[#fffaf1] px-2.5 py-1 text-[11px] font-medium text-[#563b2c] hover:bg-[#f2e8d4]"
+            >
+              <RefreshCw size={12} />
+              <span>切换账号</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut();
+                navigate("/");
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[10px] border border-[#922e25]/35 bg-[#fff2ef] px-2.5 py-1 text-[11px] font-medium text-[#922e25] hover:bg-[#fae2dc]"
+            >
+              <LogOut size={12} />
+              <span>退出登录</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[580px] px-4 pt-5">
+      <main className="mx-auto max-w-5xl px-4 pt-5">
         {/* Cloud Sync / Seed Card */}
         <section className="rounded-[16px] border border-[#c59a53]/60 bg-[#fffaf1] p-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[13px] font-bold text-[#39251d]">
                 云端内容库状态：{cloudSynced ? "已接入云端" : "尚未初始化默认内容"}
               </p>
               <p className="mt-0.5 text-[11px] text-[#857362]">
-                管理员账号：{ADMIN_EMAIL}
+                当前账号：{effectiveActor.email || ADMIN_EMAIL} · 角色：{activeRoleLabel}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleSeed}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-[18px] bg-[#922e25] px-3.5 py-2 text-[11px] font-bold text-[#fff8eb] cursor-pointer disabled:opacity-50"
-            >
-              <CloudUpload size={14} />
-              <span>{busy ? "同步中…" : "同步默认数据到云端"}</span>
-            </button>
+            {effectiveActor.isSuperAdmin && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleSeed}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-[18px] bg-[#922e25] px-3.5 py-2 text-[11px] font-bold text-[#fff8eb] cursor-pointer disabled:opacity-50"
+              >
+                <CloudUpload size={14} />
+                <span>{busy ? "同步中…" : "同步默认数据到云端"}</span>
+              </button>
+            )}
           </div>
         </section>
 
@@ -448,34 +640,103 @@ export function AdminPage() {
           </div>
         )}
 
-        {/* Section Tabs */}
-        <div className="mt-4 grid grid-cols-5 gap-1 rounded-[14px] bg-[#eadfc9] p-1">
+        {/* 5 Independent Core Management Modules */}
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
           {[
-            { id: "buildings" as const, label: "建筑", icon: Building2 },
-            { id: "scriptures" as const, label: "经典", icon: BookOpen },
-            { id: "audios" as const, label: "音频", icon: Music },
-            { id: "gatherings" as const, label: "共修", icon: Users },
-            { id: "parks" as const, label: "园区", icon: Compass },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
+            {
+              id: "space-qa" as const,
+              title: "室内空间质量管理",
+              subtitle: "全寺巡检与验收",
+              icon: ClipboardCheck,
+              allowed: canViewQa,
+            },
+            {
+              id: "bg-audio" as const,
+              title: "背景音效管理",
+              subtitle: "上传、试听与播放规则",
+              icon: Volume2,
+              allowed: canManageAudio,
+            },
+            {
+              id: "digital-sutra" as const,
+              title: "数字藏经阁管理",
+              subtitle: "经书上传、版本与 OCR",
+              icon: BookOpen,
+              allowed: canManageSutra,
+            },
+            {
+              id: "rbac" as const,
+              title: "系统权限管理",
+              subtitle: "管理员授权与审计日志",
+              icon: Shield,
+              allowed: effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audit.view"),
+            },
+            {
+              id: "merit" as const,
+              title: "功德与崖壁房管理",
+              subtitle: "收费、善行审核与门牌",
+              icon: Award,
+              allowed: canManageMerit,
+            },
+          ].map((mod) => {
+            const Icon = mod.icon;
+            const active = tab === mod.id;
             return (
               <button
-                key={item.id}
+                key={mod.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`flex items-center justify-center gap-1 rounded-[11px] py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                disabled={!mod.allowed}
+                onClick={() => setTab(mod.id)}
+                className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                   active
-                    ? "bg-[#922e25] text-[#fff8eb]"
-                    : "text-[#563b2c]"
+                    ? "border-[#922e25] bg-[#922e25] text-[#fff8eb] shadow-sm"
+                    : mod.allowed
+                      ? "cursor-pointer border-[#e4d8c3] bg-[#fffaf1] text-[#39251d] hover:border-[#c59a53]"
+                      : "cursor-not-allowed border-[#e4d8c3] bg-[#f3ecde] text-[#9b8a78] opacity-60"
                 }`}
               >
-                <Icon size={13} />
-                <span>{item.label}</span>
+                <Icon className="mt-0.5 h-5 w-5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold">{mod.title}</div>
+                  <div className={`mt-0.5 text-[11px] ${active ? "text-[#f8e7c5]" : "text-[#857362]"}`}>
+                    {mod.allowed ? mod.subtitle : "未获授权"}
+                  </div>
+                </div>
               </button>
             );
           })}
         </div>
+
+        {/* Secondary Legacy Cloud Content Tabs */}
+        {(effectiveActor.isSuperAdmin || canManageOps || canManageSutra || canManageAudio) && (
+          <div className="mt-3 flex flex-wrap gap-1.5 rounded-[12px] bg-[#eadfc9] p-1">
+            {[
+              { id: "buildings" as const, label: "建筑介绍", icon: Building2, allowed: effectiveActor.isSuperAdmin || canManageOps },
+              { id: "scriptures" as const, label: "经典文本库", icon: BookOpen, allowed: effectiveActor.isSuperAdmin || canManageSutra },
+              { id: "audios" as const, label: "云端诵经链", icon: Music, allowed: effectiveActor.isSuperAdmin || canManageAudio },
+              { id: "gatherings" as const, label: "共修活动", icon: Users, allowed: effectiveActor.isSuperAdmin || canManageOps },
+              { id: "parks" as const, label: "园区简介", icon: Compass, allowed: effectiveActor.isSuperAdmin },
+            ]
+              .filter((item) => item.allowed)
+              .map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`flex items-center gap-1 rounded-[9px] px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                      active ? "bg-[#922e25] text-[#fff8eb]" : "text-[#563b2c] hover:bg-[#dfd1b5]"
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
 
         {/* Buildings Tab */}
         {tab === "buildings" && (
@@ -951,6 +1212,32 @@ export function AdminPage() {
             >
               保存园区介绍
             </button>
+          </div>
+        )}
+        {/* 4 Independent Modules Content */}
+        {tab === "space-qa" && (
+          <div className="mt-4">
+            <V92SpaceQaAdminPanel theme="light" actor={effectiveActor} />
+          </div>
+        )}
+        {tab === "bg-audio" && (
+          <div className="mt-4">
+            <V92AudioAdminPanel theme="light" actor={effectiveActor} />
+          </div>
+        )}
+        {tab === "digital-sutra" && (
+          <div className="mt-4">
+            <V92SutraAdminPanel theme="light" actor={effectiveActor} />
+          </div>
+        )}
+        {tab === "rbac" && (
+          <div className="mt-4">
+            <V92RbacAdminPanel theme="light" actor={effectiveActor} />
+          </div>
+        )}
+        {tab === "merit" && (
+          <div className="mt-4">
+            <V92MeritAdminPanel actor={effectiveActor} />
           </div>
         )}
       </main>

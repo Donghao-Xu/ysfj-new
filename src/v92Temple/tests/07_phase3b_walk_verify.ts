@@ -455,8 +455,8 @@ test("V9.2 Phase 3B upgraded: doors, walls, anti-tunneling, stairs, statue colli
   assert.equal(V93_MAIN_HALL_03_SPEC.roofH, 10.6, `#03 roof height must be 10.6m`);
   assert.equal(V93_MAIN_HALL_03_SPEC.stairW, 18.4, `#03 grand entrance stair width must be 18.4m`);
   const door03 = doorSystem.doors.find((d) => d.spec.id === "DOOR_#03_SC")!;
-  assert.ok(Math.abs(door03.spec.widthM - (V93_MAIN_HALL_03_SPEC.mainDoorW - 0.04)) < 0.01, `#03 main door width mismatch: ${door03.spec.widthM}`);
-  assert.ok(Math.abs(door03.spec.heightM - (V93_MAIN_HALL_03_SPEC.mainDoorH - 0.04)) < 0.01, `#03 main door height mismatch: ${door03.spec.heightM}`);
+  assert.ok(Math.abs(door03.spec.widthM - V93_MAIN_HALL_03_SPEC.mainDoorW) < 0.01, `#03 main door width mismatch: ${door03.spec.widthM}`);
+  assert.ok(Math.abs(door03.spec.heightM - V93_MAIN_HALL_03_SPEC.mainDoorH) < 0.01, `#03 main door height mismatch: ${door03.spec.heightM}`);
   const door03Side = doorSystem.doors.find((d) => d.spec.id === "DOOR_#03_SE")!;
   assert.ok(
     door03.spec.widthM / door03Side.spec.widthM < 1.65,

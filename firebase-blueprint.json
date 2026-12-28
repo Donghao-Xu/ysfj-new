@@ -431,6 +431,257 @@
         "slotIndex",
         "updatedAt"
       ]
+    },
+    "RetreatRoom": {
+      "title": "RetreatRoom",
+      "description": "Live occupancy lock and meditation timer state for a solo retreat cottage (#28S01-#28S10).",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^retreat_28s(0[1-9]|10)$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["solo"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "occupied"]
+        },
+        "occupantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "durationMinutes": {
+          "type": "integer"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "mode",
+        "status",
+        "occupantUid",
+        "durationMinutes",
+        "startedAt",
+        "endsAt",
+        "updatedAt"
+      ]
+    },
+    "SubAdmin": {
+      "title": "SubAdmin",
+      "description": "Delegated sub-administrator account record managed exclusively by the system super admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "content_admin",
+            "audio_admin",
+            "operations_admin",
+            "service_admin",
+            "analytics_viewer",
+            "custom_admin"
+          ]
+        },
+        "permissions": { "type": "array" },
+        "disabled": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "permissions",
+        "disabled",
+        "note",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit log entry for privileged operations and denied access attempts.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": {
+          "type": "string",
+          "enum": [
+            "super_admin",
+            "content_admin",
+            "audio_admin",
+            "operations_admin",
+            "service_admin",
+            "analytics_viewer",
+            "custom_admin",
+            "guest"
+          ]
+        },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "result": { "type": "string", "enum": ["success", "denied", "error"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorUid",
+        "actorEmail",
+        "actorRole",
+        "action",
+        "target",
+        "summary",
+        "result",
+        "timestamp"
+      ]
+    },
+    "MeritConfig": {
+      "title": "MeritConfig",
+      "description": "Global merit rules and admin-adjustable cliffside room fee configuration.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "dailyCap": { "type": "integer" },
+        "roomFeeUsd": { "type": "number" },
+        "charityEnabled": { "type": "boolean" },
+        "firstTreeMerit": { "type": "integer" },
+        "nextTreeIntervalMerit": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "dailyCap", "roomFeeUsd", "charityEnabled", "updatedAt"]
+    },
+    "MeritProfile": {
+      "title": "MeritProfile",
+      "description": "Per-user cumulative merit, 21-tier ladder state, lay/special/festival titles, and daily cap bucket.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "registeredAtMs": { "type": "integer" },
+        "totalMerit": { "type": "integer" },
+        "sitDaysCount": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "tierLevel": { "type": "integer" },
+        "layTitle": { "type": "string", "maxLength": 40 },
+        "activeTitleMode": { "type": "string", "enum": ["lay", "tier", "special", "hidden"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "registeredAtMs", "totalMerit", "tierLevel", "layTitle", "updatedAt"]
+    },
+    "MeritLedgerEntry": {
+      "title": "MeritLedgerEntry",
+      "description": "Immutable append-only ledger entry for merit gains and admin anti-fraud negative penalties.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 40 },
+        "delta": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 240 },
+        "localDate": { "type": "string", "maxLength": 20 },
+        "countsTowardDailyCap": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "action", "delta", "label", "localDate", "countsTowardDailyCap", "createdAt"]
+    },
+    "CliffRoom": {
+      "title": "CliffRoom",
+      "description": "Permanent sequential 3D cliffside monastic retreat room gated at Tier 9.",
+      "type": "object",
+      "properties": {
+        "doorId": { "type": "string", "maxLength": 64, "pattern": "^cliff_[0-9]{3,}$" },
+        "doorNumber": { "type": "integer" },
+        "floor": { "type": "integer" },
+        "slot": { "type": "integer" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "titleDisplay": { "type": "string", "maxLength": 40 },
+        "titleMode": { "type": "string", "enum": ["lay", "tier", "special", "hidden"] },
+        "material": { "type": "string", "enum": ["wood", "bronze"] },
+        "feePaidUsd": { "type": "number" },
+        "paymentOrderId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["doorId", "doorNumber", "floor", "slot", "ownerUid", "ownerName", "material", "feePaidUsd", "createdAt", "updatedAt"]
+    },
+    "MeritTree": {
+      "title": "MeritTree",
+      "description": "Permanent tree record inside the Merit Forest (first tree at 7,200 / Tier 12).",
+      "type": "object",
+      "properties": {
+        "treeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 32 },
+        "treeIndex": { "type": "integer" },
+        "titleAtPlanting": { "type": "string", "maxLength": 40 },
+        "plantedDate": { "type": "string", "maxLength": 20 },
+        "meritAtPlanting": { "type": "integer" },
+        "annualRings": { "type": "integer" },
+        "slotIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["treeId", "uid", "ownerName", "treeIndex", "plantedDate", "meritAtPlanting", "slotIndex", "createdAt"]
+    },
+    "DedicationPost": {
+      "title": "DedicationPost",
+      "description": "Public dedication wall entry bound to completed practice with zero efficacy promises.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 24 },
+        "anonymous": { "type": "boolean" },
+        "wishText": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "meritSnapshot": { "type": "integer" },
+        "localDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "authorName", "anonymous", "wishText", "localDate", "createdAt"]
+    },
+    "GoodDeed": {
+      "title": "GoodDeed",
+      "description": "Offline good deed submission reviewed by admin/service_admin (+10 approve, -50 fraud penalty).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 24 },
+        "description": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "evidenceNote": { "type": "string", "maxLength": 200 },
+        "weekKey": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "fraud"] },
+        "pointsAwarded": { "type": "integer" },
+        "reviewNote": { "type": "string", "maxLength": 160 },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "authorName", "description", "weekKey", "status", "pointsAwarded", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -469,6 +720,46 @@
     "/scenePresence/{userId}": {
       "schema": { "$ref": "#/entities/ScenePresence" },
       "description": "Live silent co-presence of verified users inside Buddhist/Daoist scenes (no chat fields allowed)."
+    },
+    "/retreatRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RetreatRoom" },
+      "description": "Solo meditation cottage occupancy locks with server-checked 10/30/60 minute expiry timers."
+    },
+    "/subAdmins/{adminUid}": {
+      "schema": { "$ref": "#/entities/SubAdmin" },
+      "description": "Granular RBAC sub-admin assignments (strictly super_admin write; self or super_admin read)."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit log for admin actions and permission denials."
+    },
+    "/meritConfig/{configId}": {
+      "schema": { "$ref": "#/entities/MeritConfig" },
+      "description": "Global merit & cliffside room fee configuration (public read, super_admin write)."
+    },
+    "/meritProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/MeritProfile" },
+      "description": "Per-user merit profile, 21-tier ladder state, and daily cap bucket."
+    },
+    "/meritLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/MeritLedgerEntry" },
+      "description": "Immutable append-only merit ledger (no update/delete allowed)."
+    },
+    "/cliffRooms/{doorId}": {
+      "schema": { "$ref": "#/entities/CliffRoom" },
+      "description": "Permanent sequential 3D cliffside rooms (Tier 9 gate enforced in rules, never deletable)."
+    },
+    "/meritForest/{treeId}": {
+      "schema": { "$ref": "#/entities/MeritTree" },
+      "description": "Permanent Merit Forest tree records (never deletable)."
+    },
+    "/dedicationWall/{postId}": {
+      "schema": { "$ref": "#/entities/DedicationPost" },
+      "description": "Public dedication wall entries linked to daily practice."
+    },
+    "/goodDeeds/{deedId}": {
+      "schema": { "$ref": "#/entities/GoodDeed" },
+      "description": "Offline good deed review queue (admin/service_admin approval only)."
     }
   }
 }

@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  Armchair,
   ArrowUpFromLine,
+  Award,
   Bell,
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
   Compass,
+  Crown,
   Disc,
   DoorClosed,
   DoorOpen,
@@ -17,6 +25,7 @@ import {
   Flame,
   Flower2,
   Hand,
+  Lock,
   MapPin,
   Mountain,
   MousePointerClick,
@@ -27,12 +36,41 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  User,
+  Users,
+  Volume2,
+  VolumeX,
+  Wind,
   X,
 } from "lucide-react";
 import { V74_WALKER_SPEC } from "@/v74Temple/v74BaselineData";
 import { V74_WIND_UNIFORMS } from "@/v74Temple/v74TreePrototypes";
-import { V80SutraReaderModal } from "@/v80Sutra/V80SutraReaderModal";
-import { V80PrayerPlaqueModal } from "@/v80Wishes/V80PrayerPlaqueModal";
+const V80PrayerPlaqueModal = lazy(() =>
+  import("@/v80Wishes/V80PrayerPlaqueModal").then((m) => ({
+    default: m.V80PrayerPlaqueModal,
+  })),
+);
+const V80EnvironmentPanel = lazy(() =>
+  import("@/v80Environment/V80EnvironmentPanel").then((m) => ({
+    default: m.V80EnvironmentPanel,
+  })),
+);
+import {
+  V80_ALL_SEASONS,
+  V80_ALL_WEATHERS,
+  V80_WEATHER_LABELS,
+  createDefaultV80EnvironmentState,
+  getWeatherWindStrength,
+  type V80EnvironmentState,
+  type V80SeasonKind,
+  type V80WeatherKind,
+} from "@/v80Environment/v80EnvironmentTypes";
+import {
+  computeAtmosphereVisualParams,
+  computeV80SolarSnapshot,
+  type V80SolarSnapshot,
+} from "@/v80Environment/v80SolarAstronomy";
+import { V92WeatherFXManager, type ShelterRect } from "../world/v92WeatherFX";
 import { loadV92ConstructionBundle } from "../data/errataDataLoader";
 import { createV92MaterialLibrary } from "../world/v92Materials";
 import { buildV92Terrain } from "../world/v92TerrainBuilder";
@@ -62,7 +100,87 @@ import {
   createV92GhostPresence,
   type V92GhostPosture,
 } from "../presence/v92GhostPresence";
+import { auth } from "@/lib/firebase";
+import {
+  claimSoloRetreatRoom,
+  formatCountdownMMSS,
+  getMeditationModeLabel,
+  getSoloRoomByBuilding,
+  getSoloRoomByDoor,
+  getSoloRoomById,
+  isRoomEffectivelyOccupied,
+  releaseSoloRetreatRoom,
+  RETREAT_DURATION_OPTIONS,
+  subscribeRetreatRooms,
+  type RetreatDurationMinutes,
+  type RetreatRoomLiveState,
+} from "../presence/v92RetreatRooms";
 import type { V92SeatSpot, V92ZoneNameBounds } from "../world/v92WorldTypes";
+import { V92TempleAudioEngine } from "../audio/v92AudioEngine";
+import {
+  inferBuildingIdFromPlace,
+  inferSceneRuleFromPlace,
+  loadAudioPrefs,
+  loadAudioTracks,
+  resetAudioPrefs,
+  resolveTrackForScene,
+  saveAudioPrefs,
+  subscribeAudioStore,
+} from "../audio/v92AudioStore";
+import type { BackgroundAudioPrefs, BackgroundAudioTrack } from "../audio/v92AudioTypes";
+const V92AudioControlPanel = lazy(() =>
+  import("./V92AudioControlPanel").then((m) => ({
+    default: m.V92AudioControlPanel,
+  })),
+);
+const V92AudioAdminPanel = lazy(() =>
+  import("./V92AudioAdminPanel").then((m) => ({
+    default: m.V92AudioAdminPanel,
+  })),
+);
+const V92DigitalSutraModal = lazy(() =>
+  import("./V92DigitalSutraModal").then((m) => ({
+    default: m.V92DigitalSutraModal,
+  })),
+);
+const V92SutraAdminPanel = lazy(() =>
+  import("./V92SutraAdminPanel").then((m) => ({
+    default: m.V92SutraAdminPanel,
+  })),
+);
+const V92AuthEntryModal = lazy(() =>
+  import("./V92AuthEntryModal").then((m) => ({
+    default: m.V92AuthEntryModal,
+  })),
+);
+const V92MeritCenterModal = lazy(() =>
+  import("./V92MeritCenterModal").then((m) => ({
+    default: m.V92MeritCenterModal,
+  })),
+);
+import { loadSutras, subscribeSutraStore } from "../sutra/v92SutraStore";
+import { SUTRA_SHELVES, type DigitalSutraRecord, type SutraShelfId } from "../sutra/v92SutraTypes";
+import { hasPermission, resolveCurrentActor } from "../rbac/v92RbacStore";
+import { V93_HALL19_Z } from "../data/v93ExpandedMasterplan";
+import { useAppState } from "@/context/AppContext";
+import {
+  isVerifiedMember,
+  loadLocalCliffRooms,
+  loadLocalMeritForest,
+  recordPracticeEvent,
+  subscribeMeritStore,
+  syncCliffRoomsFromCloud,
+  syncMeritConfigFromCloud,
+  syncMeritForestFromCloud,
+  syncMyMeritProfileFromCloud,
+} from "../merit/v92MeritStore";
+import {
+  buildV92MeritWorld,
+  MERIT_FOREST_CENTER_X,
+  MERIT_FOREST_CENTER_Z,
+  type NearbyCliffDoor,
+  type V92MeritWorldHandle,
+} from "../world/v92MeritWorldBuilder";
 
 type TimePreset = "dawn" | "noon" | "dusk";
 
@@ -104,6 +222,8 @@ const LANDMARKS: Landmark[] = [
   { id: "rest", label: "东净房阶", x: 72, z: 202, yawDeg: -90 },
   { id: "vr21", label: "通天云径", x: 0, z: -191.6, yawDeg: 36 },
   { id: "summit", label: "云海观景台", x: 0, z: -277, yawDeg: 0 },
+  { id: "cliffRooms", label: "崖壁僧房", x: 172, z: -214, yawDeg: 0 },
+  { id: "meritForest", label: "功德林", x: MERIT_FOREST_CENTER_X, z: MERIT_FOREST_CENTER_Z + 14, yawDeg: 0 },
 ];
 
 const SKY_PRESETS: Record<
@@ -171,16 +291,26 @@ const SKY_PRESETS: Record<
   },
 };
 
-function createSkyDomeTexture(zenith: string, horizon: string): THREE.CanvasTexture {
+function hexNumToCss(hex: number): string {
+  return `#${(hex & 0xffffff).toString(16).padStart(6, "0")}`;
+}
+
+function createSkyDomeTexture(
+  zenith: string,
+  horizon: string,
+  midSky?: string,
+  ground?: string,
+): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, zenith);
+  if (midSky) grad.addColorStop(0.28, midSky);
   grad.addColorStop(0.48, horizon);
   grad.addColorStop(0.55, horizon);
-  grad.addColorStop(1.0, "#3b463d");
+  grad.addColorStop(1.0, ground || "#3b463d");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 256);
   const tex = new THREE.CanvasTexture(canvas);
@@ -188,6 +318,37 @@ function createSkyDomeTexture(zenith: string, horizon: string): THREE.CanvasText
   tex.needsUpdate = true;
   return tex;
 }
+
+function getWeatherIcon(weather: V80WeatherKind) {
+  switch (weather) {
+    case "thunderstorm":
+      return CloudLightning;
+    case "light-rain":
+    case "moderate-rain":
+    case "heavy-rain":
+      return CloudRain;
+    case "light-snow":
+    case "moderate-snow":
+    case "heavy-snow":
+      return CloudSnow;
+    case "windy":
+      return Wind;
+    case "fog":
+      return CloudFog;
+    case "cloudy":
+    case "overcast":
+    case "post-rain-clear":
+      return Cloud;
+    default:
+      return Sun;
+  }
+}
+
+const TIME_PRESET_MINUTES: Record<TimePreset, number> = {
+  dawn: 6 * 60 + 15,
+  noon: 12 * 60 + 15,
+  dusk: 18 * 60 + 5,
+};
 
 function detectSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
@@ -240,9 +401,57 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const [fortuneResult, setFortuneResult] = useState<V92FortuneDrawRecord | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sutraOpen, setSutraOpen] = useState(false);
+  const [sutraInitialShelf, setSutraInitialShelf] = useState<SutraShelfId | "all">("all");
+  const [sutraAdminOpen, setSutraAdminOpen] = useState(false);
+  const [nearbyShelfId, setNearbyShelfId] = useState<SutraShelfId | null>(null);
+  const [sutraList, setSutraList] = useState<DigitalSutraRecord[]>(() => loadSutras());
+  const [audioPanelOpen, setAudioPanelOpen] = useState(false);
+  const [audioAdminOpen, setAudioAdminOpen] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [audioTracks, setAudioTracks] = useState<BackgroundAudioTrack[]>(() => loadAudioTracks());
+  const [audioPrefs, setAudioPrefs] = useState<BackgroundAudioPrefs>(() => loadAudioPrefs());
+  const audioEngineRef = useRef<V92TempleAudioEngine | null>(null);
+  const [envState, setEnvState] = useState<V80EnvironmentState>(() =>
+    createDefaultV80EnvironmentState(),
+  );
+  const [envPanelOpen, setEnvPanelOpen] = useState(false);
+  const [solarSnap, setSolarSnap] = useState<V80SolarSnapshot>(() =>
+    computeV80SolarSnapshot(createDefaultV80EnvironmentState(), Date.now()),
+  );
+  const envStateRef = useRef<V80EnvironmentState>(envState);
+  const envDirtyRef = useRef(true);
+  const envPanelOpenRef = useRef(false);
+  const envClockOffsetRef = useRef(0);
+  envPanelOpenRef.current = envPanelOpen;
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
   const [stats, setStats] = useState({ chunks: 48, roads: 60, entities: 54, doors: 0, trees: 0 });
+  const [retreatRooms, setRetreatRooms] = useState<Record<string, RetreatRoomLiveState>>({});
+  const [activeSoloRoomId, setActiveSoloRoomId] = useState<string | null>(null);
+  const [soloDurationMin, setSoloDurationMin] = useState<RetreatDurationMinutes>(30);
+  const [soloEndsAtMs, setSoloEndsAtMs] = useState<number>(0);
+  const [soloDoorOpen, setSoloDoorOpen] = useState<boolean>(false);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
+  const retreatRoomsRef = useRef<Record<string, RetreatRoomLiveState>>({});
+  const activeSoloRoomIdRef = useRef<string | null>(null);
+  const soloEndsAtMsRef = useRef<number>(0);
+  const prevRemoteOccupiedRef = useRef<Record<string, boolean>>({});
   const prayerPlaquesRefreshRef = useRef<((wishes: import("@/v80Wishes/v80WishTypes").V80PrayerWishItem[]) => void) | null>(null);
+  const navigate = useNavigate();
+  const { authReady, authUser, profile, isEmailVerified, isAdmin, refreshAuthUser } = useAppState();
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<"login" | "register">("login");
+  const [guestAcknowledged, setGuestAcknowledged] = useState(false);
+  const [meritModalOpen, setMeritModalOpen] = useState(false);
+  const [nearbyCliffDoor, setNearbyCliffDoor] = useState<NearbyCliffDoor | null>(null);
+  const meritWorldRef = useRef<V92MeritWorldHandle | null>(null);
+  const seatStartedAtMsRef = useRef<number>(0);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [loadingProgress, setLoadingProgress] = useState(6);
+  const [loadingStage, setLoadingStage] = useState("正在进入云上梵境…");
+  const [loadingDismissed, setLoadingDismissed] = useState(false);
+  const [myCliffRoom, setMyCliffRoom] = useState<{ doorNumber: number; ownerName: string } | null>(null);
+  const authUidRef = useRef<string | null>(null);
+  authUidRef.current = authUser?.uid ?? null;
 
   // Isolated per-tab session identifier so fortune-stick results never bleed across sessions
   const sessionIdRef = useRef<string>("");
@@ -264,11 +473,295 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     }
   }
 
+  const getCurrentActorUid = () => auth.currentUser?.uid || sessionIdRef.current;
+
   const toastTimerRef = useRef<number | null>(null);
   const showToast = (msg: string) => {
     setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  };
+
+  const refreshMyCliffRoom = () => {
+    const uid = authUidRef.current;
+    if (!uid) {
+      setMyCliffRoom(null);
+      return;
+    }
+    const own = loadLocalCliffRooms().find((r) => r.ownerUid === uid);
+    setMyCliffRoom(own ? { doorNumber: own.doorNumber, ownerName: own.ownerName } : null);
+  };
+
+  // Lifecycle & reactive sync for the background audio engine
+  useEffect(() => {
+    const engine = new V92TempleAudioEngine();
+    audioEngineRef.current = engine;
+    const unsub = subscribeAudioStore(() => {
+      setAudioTracks(loadAudioTracks());
+      setAudioPrefs(loadAudioPrefs());
+    });
+    const unsubSutra = subscribeSutraStore(() => {
+      setSutraList(loadSutras());
+    });
+    const unsubMerit = subscribeMeritStore(() => {
+      meritWorldRef.current?.syncCliffRooms(loadLocalCliffRooms());
+      meritWorldRef.current?.syncForestTrees(loadLocalMeritForest());
+      refreshMyCliffRoom();
+    });
+    return () => {
+      unsub();
+      unsubSutra();
+      unsubMerit();
+      engine.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
+  // Handle homepage URL actions (?verified=1 after clicking email link, ?auth=login|register)
+  useEffect(() => {
+    if (!authReady) return;
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get("auth");
+    const verifiedParam = params.get("verified");
+    if (!authParam && !verifiedParam) return;
+
+    if (authParam === "login" || authParam === "register") {
+      setAuthInitialMode(authParam);
+      setAuthModalOpen(true);
+    }
+    if (verifiedParam === "1") {
+      void refreshAuthUser()
+        .then((ok) => {
+          if (ok) {
+            setGuestAcknowledged(false);
+            setAuthModalOpen(false);
+            void syncMyMeritProfileFromCloud();
+            showToast("邮箱验证成功！欢迎归山，已开启功德与静修记录。");
+          } else if (auth.currentUser) {
+            setAuthModalOpen(true);
+            showToast("正在同步邮箱验证状态，如未刷新请稍候片刻再点「我已完成验证」。");
+          }
+        })
+        .catch(() => {});
+    }
+
+    params.delete("auth");
+    params.delete("verified");
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", cleanUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady]);
+
+  // Show gentle entry auth / guest dialog & sync cloud merit state AFTER the first 3D frame renders
+  useEffect(() => {
+    refreshMyCliffRoom();
+    if (!sceneReady || !authReady) return;
+    if (!authUser && !guestAcknowledged) {
+      setAuthModalOpen(true);
+    } else if (authUser && isEmailVerified) {
+      void syncMyMeritProfileFromCloud();
+    }
+    void syncMeritConfigFromCloud();
+    void syncCliffRoomsFromCloud().then((rooms) => {
+      meritWorldRef.current?.syncCliffRooms(rooms);
+      refreshMyCliffRoom();
+    });
+    void syncMeritForestFromCloud().then((trees) => meritWorldRef.current?.syncForestTrees(trees));
+  }, [sceneReady, authReady, authUser, isEmailVerified, guestAcknowledged]);
+
+  const currentSceneRule = inferSceneRuleFromPlace(currentPlace);
+  const currentBuildingId = inferBuildingIdFromPlace(currentPlace);
+  const resolvedAudioTrack =
+    audioPrefs.selectedTrackId === "mute"
+      ? null
+      : audioPrefs.selectedTrackId
+        ? audioTracks.find((t) => t.id === audioPrefs.selectedTrackId && t.enabled) ?? null
+        : audioPrefs.autoSwitch
+          ? resolveTrackForScene(audioTracks, currentSceneRule, currentBuildingId)
+          : resolveTrackForScene(audioTracks, "temple-daily", null);
+
+  useEffect(() => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    engine.setSettings({
+      enabled: audioPrefs.enabled,
+      muted: audioPrefs.muted || audioPrefs.selectedTrackId === "mute",
+      masterVolume: audioPrefs.masterVolume,
+      fadeEnabled: audioPrefs.fadeEnabled,
+    });
+    if (!audioPrefs.enabled || audioPrefs.muted || audioPrefs.selectedTrackId === "mute") {
+      engine.stopMain(audioPrefs.fadeEnabled ? 0.8 : 0.05);
+      return;
+    }
+    if (audioUnlocked) {
+      void engine.switchToTrack(resolvedAudioTrack);
+    }
+  }, [audioPrefs, resolvedAudioTrack, audioUnlocked]);
+
+  const handleUnlockAndEnableAudio = async () => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    const ok = await engine.unlock();
+    setAudioUnlocked(ok);
+    const next = saveAudioPrefs({
+      consentGranted: true,
+      promptDismissed: true,
+      enabled: true,
+      muted: false,
+      selectedTrackId: audioPrefs.selectedTrackId === "mute" ? null : audioPrefs.selectedTrackId,
+    });
+    setAudioPrefs(next);
+    if (ok) {
+      const target =
+        next.selectedTrackId
+          ? audioTracks.find((t) => t.id === next.selectedTrackId && t.enabled) ?? null
+          : resolveTrackForScene(audioTracks, currentSceneRule, currentBuildingId);
+      await engine.switchToTrack(target);
+      showToast(target ? `已开启背景音：${target.name}` : "已开启寺院背景音");
+    }
+  };
+
+  const handleDismissAudioPrompt = () => {
+    setAudioPrefs(saveAudioPrefs({ promptDismissed: true }));
+  };
+
+  const handleUpdateAudioPrefs = (patch: Partial<BackgroundAudioPrefs>) => {
+    setAudioPrefs(saveAudioPrefs(patch));
+  };
+
+  const handleResetAudioPrefs = () => {
+    setAudioPrefs(resetAudioPrefs());
+    showToast("已恢复默认声音偏好");
+  };
+
+  useEffect(() => {
+    envStateRef.current = envState;
+    envDirtyRef.current = true;
+  }, [envState]);
+
+  useEffect(() => {
+    if (!sceneReady) return;
+    let cancelled = false;
+    void fetch("/api/v80/environment")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.ok || !data.environment) return;
+        const next = data.environment as V80EnvironmentState;
+        if (typeof next.serverNowMs === "number") {
+          envClockOffsetRef.current = next.serverNowMs - Date.now();
+        }
+        envStateRef.current = next;
+        envDirtyRef.current = true;
+        setEnvState(next);
+        setSolarSnap(computeV80SolarSnapshot(next, Date.now() + envClockOffsetRef.current));
+      })
+      .catch(() => {
+        // Keep local real-time solar calculation if backend endpoint is unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sceneReady]);
+
+  const handleUpdateEnvironment = async (payload: Record<string, unknown>) => {
+    const prev = envStateRef.current;
+    let optimistic: V80EnvironmentState = { ...prev };
+    if (payload.resetRealtime === true) {
+      optimistic = {
+        ...optimistic,
+        timeMode: "realtime",
+        seasonMode: "auto",
+        weatherMode: "clear",
+        weatherSyncStatus: optimistic.location.configured ? "cached" : "unconfigured",
+        weatherError: null,
+        updatedAt: Date.now(),
+      };
+    } else {
+      if (payload.timeMode === "realtime" || payload.timeMode === "manual") {
+        optimistic.timeMode = payload.timeMode;
+      }
+      if (typeof payload.manualMinutesOfDay === "number" && Number.isFinite(payload.manualMinutesOfDay)) {
+        optimistic.manualMinutesOfDay = Math.max(0, Math.min(1439, Math.round(payload.manualMinutesOfDay)));
+      }
+      if (
+        payload.seasonMode === "auto" ||
+        (typeof payload.seasonMode === "string" &&
+          (V80_ALL_SEASONS as readonly string[]).includes(payload.seasonMode))
+      ) {
+        optimistic.seasonMode = payload.seasonMode as "auto" | V80SeasonKind;
+      }
+      if (
+        typeof payload.weatherMode === "string" &&
+        (V80_ALL_WEATHERS as readonly string[]).includes(payload.weatherMode)
+      ) {
+        optimistic.weatherMode = payload.weatherMode as V80WeatherKind;
+        optimistic.weatherSyncStatus = "manual-preview";
+      }
+      if (payload.location && typeof payload.location === "object") {
+        const locRaw = payload.location as Partial<V80EnvironmentState["location"]>;
+        optimistic.location = {
+          configured: Boolean(locRaw.configured),
+          locationName:
+            typeof locRaw.locationName === "string" && locRaw.locationName.trim()
+              ? locRaw.locationName.trim()
+              : optimistic.location.locationName,
+          latitude:
+            typeof locRaw.latitude === "number" && Number.isFinite(locRaw.latitude)
+              ? Math.max(-66, Math.min(66, locRaw.latitude))
+              : optimistic.location.latitude,
+          longitude:
+            typeof locRaw.longitude === "number" && Number.isFinite(locRaw.longitude)
+              ? Math.max(-180, Math.min(180, locRaw.longitude))
+              : optimistic.location.longitude,
+          timezone:
+            typeof locRaw.timezone === "string" && locRaw.timezone.trim()
+              ? locRaw.timezone.trim()
+              : optimistic.location.timezone,
+          weatherProvider:
+            locRaw.configured && locRaw.weatherProvider === "open-meteo"
+              ? "open-meteo"
+              : "unconfigured",
+        };
+      }
+    }
+
+    envStateRef.current = optimistic;
+    envDirtyRef.current = true;
+    setEnvState(optimistic);
+    setSolarSnap(computeV80SolarSnapshot(optimistic, Date.now() + envClockOffsetRef.current));
+
+    if (payload.resetRealtime === true) {
+      showToast("已恢复现实时间与天气同步");
+    } else if (
+      typeof payload.weatherMode === "string" &&
+      (V80_ALL_WEATHERS as readonly string[]).includes(payload.weatherMode)
+    ) {
+      showToast(`已切换天气：${V80_WEATHER_LABELS[payload.weatherMode as V80WeatherKind]}`);
+    }
+
+    try {
+      const res = await fetch("/api/v80/environment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data.environment) {
+        if (data?.error) showToast(String(data.error));
+        return;
+      }
+      const next = data.environment as V80EnvironmentState;
+      if (typeof next.serverNowMs === "number") {
+        envClockOffsetRef.current = next.serverNowMs - Date.now();
+      }
+      envStateRef.current = next;
+      envDirtyRef.current = true;
+      setEnvState(next);
+      setSolarSnap(computeV80SolarSnapshot(next, Date.now() + envClockOffsetRef.current));
+    } catch {
+      // Offline / unreachable server: keep optimistic local climate preview active
+    }
   };
 
   const apiRef = useRef<{
@@ -286,107 +779,274 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     triggerFortune: () => void;
     triggerWish: () => void;
     triggerSeatToggle: () => void;
+    selectSoloDuration: (minutes: RetreatDurationMinutes) => void;
+    toggleSoloDoor: () => void;
+    finishSoloSession: (expired: boolean) => void;
+    setDoorOpen: (doorId: string, open: boolean) => void;
+    toggleCliffDoor: (doorId: string) => void;
+    jumpToCliffDoor: (doorNumber: number) => void;
   } | null>(null);
+
+  useEffect(() => {
+    retreatRoomsRef.current = retreatRooms;
+  }, [retreatRooms]);
+
+  useEffect(() => {
+    activeSoloRoomIdRef.current = activeSoloRoomId;
+  }, [activeSoloRoomId]);
+
+  useEffect(() => {
+    soloEndsAtMsRef.current = soloEndsAtMs;
+  }, [soloEndsAtMs]);
+
+  useEffect(() => {
+    if (!sceneReady) return;
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = subscribeRetreatRooms(
+        (rooms) => {
+          const myUid = getCurrentActorUid();
+          const now = Date.now();
+          const merged: Record<string, RetreatRoomLiveState> = { ...rooms };
+          // Keep our own local lock overlay visible if signed out or write is in flight
+          const ownRoomId = activeSoloRoomIdRef.current;
+          if (ownRoomId && soloEndsAtMsRef.current > now) {
+            const remote = rooms[ownRoomId];
+            if (!remote || remote.status !== "occupied" || remote.occupantUid === myUid) {
+              merged[ownRoomId] = {
+                roomId: ownRoomId,
+                status: "occupied",
+                occupantUid: myUid,
+                durationMinutes: remote?.durationMinutes || 30,
+                endsAtMs: soloEndsAtMsRef.current,
+              };
+            }
+          }
+          retreatRoomsRef.current = merged;
+          setRetreatRooms(merged);
+
+          const prevOcc = prevRemoteOccupiedRef.current;
+          for (const [roomId, st] of Object.entries(merged)) {
+            const def = getSoloRoomById(roomId);
+            if (!def) continue;
+            const occ = isRoomEffectivelyOccupied(st, now);
+            const isMine = st.occupantUid === myUid && ownRoomId === roomId;
+            if (!isMine && occ && !prevOcc[roomId]) {
+              apiRef.current?.setDoorOpen(def.doorId, false);
+            } else if (!isMine && !occ && prevOcc[roomId]) {
+              apiRef.current?.setDoorOpen(def.doorId, true);
+            }
+            prevOcc[roomId] = occ && !isMine;
+          }
+        },
+        (msg) => showToast(msg),
+      );
+    } catch (err) {
+      console.warn("retreatRooms listener init skipped:", err);
+    }
+    return () => {
+      unsub?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneReady]);
+
+  const nearbyDoorSoloRoom = nearbyDoor ? getSoloRoomByDoor(nearbyDoor.door.spec.id) : null;
+  const nearbySeatSoloRoom = nearbySeat && nearbySeat.kind === "sit" ? getSoloRoomByBuilding(nearbySeat.hallId) : null;
+  const needsLiveTick = Boolean(
+    activeSoloRoomId ||
+      (nearbyDoorSoloRoom && isRoomEffectivelyOccupied(retreatRooms[nearbyDoorSoloRoom.roomId], nowTickMs)) ||
+      (nearbySeatSoloRoom && isRoomEffectivelyOccupied(retreatRooms[nearbySeatSoloRoom.roomId], nowTickMs)),
+  );
+
+  useEffect(() => {
+    if (!needsLiveTick) return;
+    setNowTickMs(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowTickMs(now);
+      if (activeSoloRoomIdRef.current && soloEndsAtMsRef.current > 0 && now >= soloEndsAtMsRef.current) {
+        apiRef.current?.finishSoloSession(true);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [needsLiveTick]);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const bundle = loadV92ConstructionBundle();
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
-      preserveDrawingBuffer: false,
-    });
-    const isSoftwareGl = detectSoftwareGl(renderer.getContext());
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = SKY_PRESETS.dawn.exposure;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    // Static sun shadows: only re-render shadow map on init, time-of-day change, or while doors animate
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = !isSoftwareGl;
-    container.appendChild(renderer.domElement);
-
-    const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(SKY_PRESETS.dawn.bg);
-    const fog = new THREE.FogExp2(SKY_PRESETS.dawn.fog, SKY_PRESETS.dawn.fogDensity);
-    scene.fog = fog;
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.56;
-
-    let skyTex = createSkyDomeTexture(SKY_PRESETS.dawn.zenith, SKY_PRESETS.dawn.horizon);
-    const skyGeo = new THREE.SphereGeometry(860, 24, 16);
-    const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
-    const skyDome = new THREE.Mesh(skyGeo, skyMat);
-    scene.add(skyDome);
-
-    const hemiLight = new THREE.HemisphereLight(
-      SKY_PRESETS.dawn.hemiSky,
-      SKY_PRESETS.dawn.hemiGround,
-      SKY_PRESETS.dawn.hemiInt,
-    );
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(SKY_PRESETS.dawn.sunColor, SKY_PRESETS.dawn.sunInt);
-    sunLight.position.set(...SKY_PRESETS.dawn.sunPos);
-    sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 480;
-    const sc = 175;
-    sunLight.shadow.camera.left = -sc;
-    sunLight.shadow.camera.right = sc;
-    sunLight.shadow.camera.top = sc;
-    sunLight.shadow.camera.bottom = -sc;
-    sunLight.shadow.bias = -0.0005;
-    scene.add(sunLight);
-
-    const rimLight = new THREE.DirectionalLight(0xa4c0d8, 0.5);
-    rimLight.position.set(-140, 70, -180);
-    scene.add(rimLight);
-
-    // Single pooled dynamic interior PointLight following the player so every hall feels warm at 1/25th the shader cost!
-    const visitorHallLight = new THREE.PointLight(0xffd28c, 2.8, 28, 1.35);
-    visitorHallLight.castShadow = false;
-    visitorHallLight.position.set(0, 4.2, 188);
-    scene.add(visitorHallLight);
-
-    // Build V9.2 World (inheriting mature V7.4 PBR mats, curved roofs, dougong, botanical LOD trees, statues & plaques)
-    const mats = createV92MaterialLibrary(maxAniso);
-    const roads = buildV92Roads(bundle, mats);
-    const terrain = buildV92Terrain(bundle, mats, roads.walkables);
-    const buildings = buildV92Buildings(bundle, mats);
-    const doorSystem = createV92DoorSystem(buildings.doorSpecs, mats);
-    const interactions = createV92InteractionSystem(
-      buildings.offeringStations,
-      mats,
-      buildings.bellAssembly,
-    );
-    const fortuneSystem = createV92FortuneSystem(mats);
-    const prayerPlaques = buildV92PrayerPlaques(mats);
-    const incenseRig = createV92IncenseRig(mats);
-    const ghostPresence = createV92GhostPresence(scene);
-    prayerPlaquesRefreshRef.current = prayerPlaques.refreshPlaques;
-
-    // Load persisted wishes from local Express disk JSON API (graceful offline fallback if unavailable)
+    let disposed = false;
     let wishLoadAborted = false;
-    void fetch("/api/v80/wishes")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!wishLoadAborted && data && Array.isArray(data.wishes)) {
-          prayerPlaques.refreshPlaques(data.wishes);
-        }
-      })
-      .catch(() => {
-        // Keep curated default wooden plaques when backend endpoint is unreachable
+    let fadeTimer: number | null = null;
+    let teardownRuntime: (() => void) | null = null;
+    const disposers: Array<() => void> = [];
+    const nextFrame = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    const reportProgress = async (pct: number, stage: string) => {
+      if (disposed) return;
+      setLoadingProgress(pct);
+      setLoadingStage(stage);
+      await nextFrame();
+    };
+
+    const boot = async () => {
+      await reportProgress(12, "初始化渲染器与山间光影…");
+      if (disposed) return;
+
+      const bundle = loadV92ConstructionBundle();
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+        preserveDrawingBuffer: false,
+      });
+      const isSoftwareGl = detectSoftwareGl(renderer.getContext());
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = SKY_PRESETS.dawn.exposure;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      // Static sun shadows: only re-render shadow map on init, time-of-day change, or while doors animate
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = !isSoftwareGl;
+      container.appendChild(renderer.domElement);
+      disposers.push(() => {
+        renderer.dispose();
+        if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
+      });
+
+      const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(SKY_PRESETS.dawn.bg);
+      const fog = new THREE.FogExp2(SKY_PRESETS.dawn.fog, SKY_PRESETS.dawn.fogDensity);
+      scene.fog = fog;
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envTarget.texture;
+      scene.environmentIntensity = 0.56;
+      disposers.push(() => {
+        envTarget.dispose();
+        pmrem.dispose();
+      });
+
+      let skyTex = createSkyDomeTexture(SKY_PRESETS.dawn.zenith, SKY_PRESETS.dawn.horizon);
+      const skyGeo = new THREE.SphereGeometry(860, 24, 16);
+      const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
+      const skyDome = new THREE.Mesh(skyGeo, skyMat);
+      scene.add(skyDome);
+      disposers.push(() => {
+        skyGeo.dispose();
+        skyMat.dispose();
+        skyTex.dispose();
+      });
+
+      const hemiLight = new THREE.HemisphereLight(
+        SKY_PRESETS.dawn.hemiSky,
+        SKY_PRESETS.dawn.hemiGround,
+        SKY_PRESETS.dawn.hemiInt,
+      );
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(SKY_PRESETS.dawn.sunColor, SKY_PRESETS.dawn.sunInt);
+      sunLight.position.set(...SKY_PRESETS.dawn.sunPos);
+      sunLight.castShadow = !isSoftwareGl;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 480;
+      const sc = 175;
+      sunLight.shadow.camera.left = -sc;
+      sunLight.shadow.camera.right = sc;
+      sunLight.shadow.camera.top = sc;
+      sunLight.shadow.camera.bottom = -sc;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0xa4c0d8, 0.5);
+      rimLight.position.set(-140, 70, -180);
+      scene.add(rimLight);
+
+      // Single pooled dynamic interior PointLight following the player so every hall feels warm at 1/25th the shader cost!
+      const visitorHallLight = new THREE.PointLight(0xffd28c, 2.8, 28, 1.35);
+      visitorHallLight.castShadow = false;
+      visitorHallLight.position.set(0, 4.2, 188);
+      scene.add(visitorHallLight);
+
+      await reportProgress(26, "生成古建木石材质…");
+      if (disposed) return;
+      const mats = createV92MaterialLibrary(maxAniso);
+      disposers.push(() => mats.dispose());
+
+      await reportProgress(40, "铺设山道与云径水景…");
+      if (disposed) return;
+      const roads = buildV92Roads(bundle, mats);
+      disposers.push(() => roads.dispose());
+
+      await reportProgress(56, "塑形峰峦地形与古树…");
+      if (disposed) return;
+      const terrain = buildV92Terrain(bundle, mats, roads.walkables);
+      disposers.push(() => terrain.dispose());
+
+      await reportProgress(78, "营造全寺殿堂与飞檐…");
+      if (disposed) return;
+      const buildings = buildV92Buildings(bundle, mats);
+      disposers.push(() => buildings.dispose());
+
+      await reportProgress(90, "装配门扇与礼佛陈设…");
+      if (disposed) return;
+      const doorSystem = createV92DoorSystem(buildings.doorSpecs, mats);
+      disposers.push(() => doorSystem.dispose());
+      const interactions = createV92InteractionSystem(
+        buildings.offeringStations,
+        mats,
+        buildings.bellAssembly,
+      );
+      disposers.push(() => interactions.dispose());
+      const fortuneSystem = createV92FortuneSystem(mats);
+      disposers.push(() => fortuneSystem.dispose());
+      const prayerPlaques = buildV92PrayerPlaques(mats);
+      disposers.push(() => prayerPlaques.dispose());
+      const incenseRig = createV92IncenseRig(mats);
+      disposers.push(() => incenseRig.dispose());
+      const ghostPresence = createV92GhostPresence(scene);
+      disposers.push(() => ghostPresence.dispose());
+      const meritWorld = buildV92MeritWorld((x, z) => bundle.getTerrainY(x, z));
+      meritWorldRef.current = meritWorld;
+      disposers.push(() => {
+        meritWorld.dispose();
+        meritWorldRef.current = null;
+      });
+      meritWorld.syncCliffRooms(loadLocalCliffRooms());
+      meritWorld.syncForestTrees(loadLocalMeritForest());
+      prayerPlaquesRefreshRef.current = prayerPlaques.refreshPlaques;
+
+      const baseTerrainColorHex = mats.terrain.color.getHex();
+      const baseTerrainColor = new THREE.Color(baseTerrainColorHex);
+      const winterSnowTint = new THREE.Color(0xdde6f0);
+      const v93Shelters: ShelterRect[] = [];
+      for (const box of buildings.occluderBoxes) {
+        const spanX = box.max.x - box.min.x;
+        const spanZ = box.max.z - box.min.z;
+        if (spanX < 1.5 || spanZ < 1.5) continue;
+        v93Shelters.push({
+          minX: box.min.x + 0.2,
+          maxX: box.max.x - 0.2,
+          minZ: box.min.z + 0.2,
+          maxZ: box.max.z - 0.2,
+        });
+      }
+      const weatherFx = new V92WeatherFXManager(
+        isSoftwareGl || window.innerWidth < 768,
+        v93Shelters,
+      );
+      scene.add(weatherFx.group);
+      disposers.push(() => {
+        scene.remove(weatherFx.group);
+        weatherFx.dispose();
+        mats.terrain.color.setHex(baseTerrainColorHex);
       });
 
     const allZones = [...roads.zoneNames, ...buildings.zoneNames];
@@ -413,6 +1073,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       interactions.group,
       fortuneSystem.group,
       prayerPlaques.group,
+      meritWorld.group,
     );
     scene.updateMatrixWorld(true);
 
@@ -528,6 +1189,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     let activeFortune: V92FortuneNearby | null = null;
     let activeWishRack: V92NearbyWishRack | null = null;
     let activeSeat: V92SeatSpot | null = null;
+    let activeShelfId: SutraShelfId | null = null;
     let lastPlaceName = "";
     let lastElevKey = "";
     let lastNearbyKey = "";
@@ -535,6 +1197,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     let lastFortuneKey = "";
     let lastWishKey = "";
     let lastSeatKey = "";
+    let lastShelfKey = "";
+    let lastCliffKey = "";
     let lastLabelSyncMs = 0;
     let lastLodSyncMs = 0;
 
@@ -565,7 +1229,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           : 1.24
         : EYE_H;
       fp.curEyeH = dt > 0 ? THREE.MathUtils.damp(fp.curEyeH, targetEyeH, 10, dt) : targetEyeH;
-      fp.smoothGroundY = dt > 0 ? THREE.MathUtils.damp(fp.smoothGroundY, fp.y, 16, dt) : fp.y;
+      const groundLambda = fp.y > fp.smoothGroundY ? 36 : 18;
+      fp.smoothGroundY = dt > 0 ? THREE.MathUtils.damp(fp.smoothGroundY, fp.y, groundLambda, dt) : fp.y;
+      if (fp.y - fp.smoothGroundY > 0.14) fp.smoothGroundY = fp.y - 0.14;
       const incOff = incenseRig.update(dt);
       const bob = !fp.seated && fp.bobPhase > 0 ? Math.abs(Math.sin(fp.bobPhase)) * 0.014 : 0;
       camera.position.set(fp.x, fp.smoothGroundY + fp.curEyeH + bob + bowOffsetY + incOff.dipY, fp.z);
@@ -591,6 +1257,23 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       fp.ritualType = null;
       fp.ritualTimer = 0;
       fp.ritualDuration = 0;
+      const prevSoloId = activeSoloRoomIdRef.current;
+      if (prevSoloId) {
+        const def = getSoloRoomById(prevSoloId);
+        activeSoloRoomIdRef.current = null;
+        soloEndsAtMsRef.current = 0;
+        setActiveSoloRoomId(null);
+        setSoloEndsAtMs(0);
+        setSoloDoorOpen(false);
+        const nextMap = { ...retreatRoomsRef.current };
+        if (nextMap[prevSoloId]?.occupantUid === getCurrentActorUid()) {
+          nextMap[prevSoloId] = { roomId: prevSoloId, status: "available", occupantUid: "", durationMinutes: 0, endsAtMs: 0 };
+          retreatRoomsRef.current = nextMap;
+          setRetreatRooms(nextMap);
+        }
+        if (def) doorSystem.setDoorOpen(def.doorId, true);
+        void releaseSoloRetreatRoom(prevSoloId);
+      }
       fp.seated = null;
       fp.standOrigin = null;
       fp.curEyeH = EYE_H;
@@ -647,26 +1330,137 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
     // Interaction triggers
+    const standUpFromSeat = () => {
+      if (seatStartedAtMsRef.current > 0) {
+        const elapsedMin = Math.floor((Date.now() - seatStartedAtMsRef.current) / 60_000);
+        seatStartedAtMsRef.current = 0;
+        if (elapsedMin >= 3) {
+          const res = recordPracticeEvent({ action: "meditation", minutes: elapsedMin, note: "寺院坐禅完成" });
+          showToast(res.message);
+        } else if (!isVerifiedMember()) {
+          showToast("游客模式体验结束（未累计功德与静修时间，登录后可记录）");
+        }
+      }
+      if (fp.standOrigin) {
+        const orig = fp.standOrigin;
+        const g = walkSystem.sampleGround(orig.x, orig.z, orig.y);
+        fp.x = orig.x;
+        fp.y = g.y;
+        fp.z = orig.z;
+      }
+      fp.seated = null;
+      fp.standOrigin = null;
+      fp.ritualType = null;
+      fp.ritualTimer = 0;
+      setSeatedSpot(null);
+      lastSeatKey = "";
+    };
+    const clearLocalSoloState = (roomId: string, openDoor: boolean) => {
+      const def = getSoloRoomById(roomId);
+      activeSoloRoomIdRef.current = null;
+      soloEndsAtMsRef.current = 0;
+      setActiveSoloRoomId(null);
+      setSoloEndsAtMs(0);
+      setSoloDoorOpen(openDoor);
+      const nextMap = { ...retreatRoomsRef.current };
+      nextMap[roomId] = {
+        roomId,
+        status: "available",
+        occupantUid: "",
+        durationMinutes: 0,
+        endsAtMs: 0,
+      };
+      retreatRoomsRef.current = nextMap;
+      setRetreatRooms(nextMap);
+      if (openDoor && def) {
+        doorSystem.setDoorOpen(def.doorId, true);
+      }
+    };
+    const finishSoloSession = (expired: boolean) => {
+      const soloId = activeSoloRoomIdRef.current;
+      if (soloId) {
+        clearLocalSoloState(soloId, true);
+        void releaseSoloRetreatRoom(soloId);
+      }
+      standUpFromSeat();
+      showToast(
+        expired
+          ? "静修时长已到，已自动起身并开门，静修室已恢复空闲"
+          : "已停止静修并起身，房门已打开",
+      );
+    };
+    const setLocalSoloOccupied = (roomId: string, minutes: RetreatDurationMinutes, endsAtMs: number) => {
+      const myUid = getCurrentActorUid();
+      activeSoloRoomIdRef.current = roomId;
+      soloEndsAtMsRef.current = endsAtMs;
+      setActiveSoloRoomId(roomId);
+      setSoloDurationMin(minutes);
+      setSoloEndsAtMs(endsAtMs);
+      setNowTickMs(Date.now());
+      const nextMap = { ...retreatRoomsRef.current };
+      nextMap[roomId] = {
+        roomId,
+        status: "occupied",
+        occupantUid: myUid,
+        durationMinutes: minutes,
+        endsAtMs,
+      };
+      retreatRoomsRef.current = nextMap;
+      setRetreatRooms(nextMap);
+    };
+    const selectSoloDuration = (minutes: RetreatDurationMinutes) => {
+      const soloId = activeSoloRoomIdRef.current;
+      if (!soloId || !fp.seated) return;
+      const def = getSoloRoomById(soloId);
+      const nextEndsAt = Date.now() + minutes * 60_000;
+      setLocalSoloOccupied(soloId, minutes, nextEndsAt);
+      if (def) {
+        doorSystem.setDoorOpen(def.doorId, false);
+        setSoloDoorOpen(false);
+      }
+      showToast(`已设置个人静修时长：${minutes}分钟`);
+      void claimSoloRetreatRoom(soloId, minutes, sessionIdRef.current).then((res) => {
+        if (!res.ok && res.reason === "occupied") {
+          finishSoloSession(false);
+          showToast("该精舍已被他人进入静修，请选择其他精舍");
+        } else if (res.endsAtMs > 0 && activeSoloRoomIdRef.current === soloId) {
+          setLocalSoloOccupied(soloId, minutes, res.endsAtMs);
+        }
+      });
+    };
+    const toggleSoloDoor = () => {
+      const soloId = activeSoloRoomIdRef.current;
+      if (!soloId) return;
+      const def = getSoloRoomById(soloId);
+      if (!def) return;
+      const res = doorSystem.toggleDoor(def.doorId);
+      if (res.ok) {
+        setSoloDoorOpen(res.isOpen);
+        showToast(`${res.isOpen ? "已打开" : "已关闭"} ${res.label}`);
+        lastDoorKey = "";
+      }
+    };
     const toggleSeat = () => {
       if (fp.overview) return;
       if (fp.seated) {
-        if (fp.standOrigin) {
-          const orig = fp.standOrigin;
-          const g = walkSystem.sampleGround(orig.x, orig.z, orig.y);
-          fp.x = orig.x;
-          fp.y = g.y;
-          fp.z = orig.z;
+        if (activeSoloRoomIdRef.current) {
+          finishSoloSession(false);
+        } else {
+          standUpFromSeat();
+          showToast("已起身");
         }
-        fp.seated = null;
-        fp.standOrigin = null;
-        fp.ritualType = null;
-        fp.ritualTimer = 0;
-        setSeatedSpot(null);
-        lastSeatKey = "";
-        showToast("已起身");
         return;
       }
       if (!activeSeat) return;
+      const soloRoom = activeSeat.kind === "sit" ? getSoloRoomByBuilding(activeSeat.hallId) : null;
+      if (soloRoom) {
+        const myUid = getCurrentActorUid();
+        const curState = retreatRoomsRef.current[soloRoom.roomId];
+        if (isRoomEffectivelyOccupied(curState, Date.now()) && curState.occupantUid !== myUid) {
+          showToast("有人正在静修，暂不可进入");
+          return;
+        }
+      }
       fp.standOrigin = { x: fp.x, y: fp.y, z: fp.z };
       fp.x = activeSeat.x;
       fp.y = activeSeat.y;
@@ -676,12 +1470,31 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       fp.bobPhase = 0;
       fp.lastSpeed = 0;
       fp.seated = activeSeat;
+      seatStartedAtMsRef.current = Date.now();
       setSeatedSpot(activeSeat);
       lastSeatKey = activeSeat.id;
+      if (soloRoom) {
+        const defaultMinutes: RetreatDurationMinutes = 30;
+        const initEndsAt = Date.now() + defaultMinutes * 60_000;
+        setLocalSoloOccupied(soloRoom.roomId, defaultMinutes, initEndsAt);
+        doorSystem.setDoorOpen(soloRoom.doorId, false);
+        setSoloDoorOpen(false);
+        showToast(`已进入个人静修（${defaultMinutes}分钟）· 房门已自动关闭`);
+        void claimSoloRetreatRoom(soloRoom.roomId, defaultMinutes, sessionIdRef.current).then((res) => {
+          if (!res.ok && res.reason === "occupied") {
+            clearLocalSoloState(soloRoom.roomId, false);
+            standUpFromSeat();
+            showToast("该精舍刚被他人进入静修，请选择其他精舍");
+          } else if (res.endsAtMs > 0 && activeSoloRoomIdRef.current === soloRoom.roomId) {
+            setLocalSoloOccupied(soloRoom.roomId, defaultMinutes, res.endsAtMs);
+          }
+        });
+        return;
+      }
       showToast(
         activeSeat.kind === "kneel"
           ? "已跪拜 · 按 [C] 或 [Space] 起身"
-          : "已进入静修 · 按 [C] 或 [Space] 起身",
+          : "已进入多人静修 · 按 [C] 或 [Space] 起身",
       );
     };
     const startRitual = (kind: "anjali" | "bow") => {
@@ -705,20 +1518,47 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       const targetStationId = activeNearby.spec.id;
       showToast("合十起香 · 诚心礼敬");
       incenseRig.startOffering(() => {
-        showToast(interactions.offerIncense(targetStationId));
+        const msg = interactions.offerIncense(targetStationId);
+        const mRes = recordPracticeEvent({ action: "offering", note: "上香礼敬" });
+        showToast(mRes.ok && mRes.awarded > 0 ? `${msg} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${msg}（游客不计功德）` : msg);
       });
     };
     const triggerFlowers = () => {
       if (!activeNearby || activeNearby.spec.kind !== "altar") return;
-      showToast(interactions.offerFlowers(activeNearby.spec.id));
+      if (incenseRig.isActive()) return;
+      const targetStationId = activeNearby.spec.id;
+      showToast("捧莲献花 · 诚心供养");
+      incenseRig.startRitual("flowers", () => {
+        const msg = interactions.offerFlowers(targetStationId);
+        const mRes = recordPracticeEvent({ action: "offering", note: "供花礼敬" });
+        showToast(mRes.ok && mRes.awarded > 0 ? `${msg} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${msg}（游客不计功德）` : msg);
+      });
     };
     const triggerLamp = () => {
       if (!activeNearby || activeNearby.spec.kind !== "altar") return;
-      const res = interactions.toggleLamp(activeNearby.spec.id);
-      showToast(res.message);
-      lastNearbyKey = "";
+      if (incenseRig.isActive()) return;
+      const targetStationId = activeNearby.spec.id;
+      if (!activeNearby.state.lampsLit) {
+        showToast("擎灯燃明 · 破暗生光");
+        incenseRig.startRitual("lamp", () => {
+          const res = interactions.toggleLamp(targetStationId);
+          const mRes = recordPracticeEvent({ action: "offering", note: "点灯礼敬" });
+          showToast(mRes.ok && mRes.awarded > 0 ? `${res.message} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${res.message}（游客不计功德）` : res.message);
+          lastNearbyKey = "";
+        });
+      } else {
+        const res = interactions.toggleLamp(targetStationId);
+        showToast(res.message);
+        lastNearbyKey = "";
+      }
     };
     const triggerPrimary = () => {
+      if (activeShelfId && (!activeNearby || activeNearby.spec.kind === "sutra")) {
+        if (document.pointerLockElement) document.exitPointerLock();
+        setSutraInitialShelf(activeShelfId);
+        setSutraOpen(true);
+        return;
+      }
       if (!activeNearby) return;
       if (activeNearby.spec.kind === "bell") {
         showToast(interactions.strikeBell());
@@ -726,15 +1566,31 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         showToast(interactions.strikeDrum());
       } else if (activeNearby.spec.kind === "sutra") {
         if (document.pointerLockElement) document.exitPointerLock();
+        setSutraInitialShelf("all");
         setSutraOpen(true);
       } else {
         triggerIncense();
       }
     };
     const triggerDoor = () => {
-      if (!activeDoor) return;
+      if (!activeDoor) {
+        if (activeSoloRoomIdRef.current) toggleSoloDoor();
+        return;
+      }
+      const soloRoom = getSoloRoomByDoor(activeDoor.door.spec.id);
+      if (soloRoom) {
+        const curState = retreatRoomsRef.current[soloRoom.roomId];
+        const myUid = getCurrentActorUid();
+        if (isRoomEffectivelyOccupied(curState, Date.now()) && curState.occupantUid !== myUid) {
+          showToast("有人正在静修，门已锁闭，暂不可进入");
+          return;
+        }
+      }
       const res = doorSystem.toggleDoor(activeDoor.door.spec.id);
       if (res.ok) {
+        if (soloRoom && activeSoloRoomIdRef.current === soloRoom.roomId) {
+          setSoloDoorOpen(res.isOpen);
+        }
         showToast(`${res.isOpen ? "已打开" : "已关闭"} ${res.label}`);
         lastDoorKey = "";
       }
@@ -759,27 +1615,117 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       setWishModalOpen(true);
     };
 
-    const applyTime = (preset: TimePreset) => {
-      const p = SKY_PRESETS[preset];
-      scene.background = new THREE.Color(p.bg);
-      fog.color.setHex(p.fog);
-      fog.density = p.fogDensity;
-      hemiLight.color.setHex(p.hemiSky);
-      hemiLight.groundColor.setHex(p.hemiGround);
-      hemiLight.intensity = p.hemiInt;
-      sunLight.color.setHex(p.sunColor);
-      sunLight.intensity = p.sunInt;
-      sunLight.position.set(...p.sunPos);
-      renderer.toneMappingExposure = p.exposure;
-      mats.lanternGlow.emissiveIntensity = p.lanternInt;
+    const bgColorObj = new THREE.Color();
+    const cloudTintColor = new THREE.Color();
+    const lightningColor = new THREE.Color(0xdcebff);
+    let lastSkyKey = "";
+    let lastAtmSunKey = "";
+    let lastAtmUpdateElapsed = -10;
+    let lastSolarUiElapsed = -10;
+    let prevLightningBoost = 0;
 
-      const nextTex = createSkyDomeTexture(p.zenith, p.horizon);
-      skyMat.map = nextTex;
-      skyMat.needsUpdate = true;
-      skyTex.dispose();
-      skyTex = nextTex;
-      if (!isSoftwareGl) renderer.shadowMap.needsUpdate = true;
+    const applyAtmosphere = (lightningBoost: number, forceSkyRebuild: boolean) => {
+      const env = envStateRef.current;
+      const solar = computeV80SolarSnapshot(env, Date.now() + envClockOffsetRef.current);
+      const atm = computeAtmosphereVisualParams(solar, env.weatherMode, false);
+
+      bgColorObj.setHex(atm.fogHex);
+      if (lightningBoost > 0.005) {
+        bgColorObj.lerp(lightningColor, Math.min(0.65, lightningBoost * 0.65));
+      }
+      if (!(scene.background instanceof THREE.Color)) {
+        scene.background = bgColorObj.clone();
+      } else {
+        scene.background.copy(bgColorObj);
+      }
+
+      fog.color.copy(bgColorObj);
+      fog.density = atm.fogDensity * (env.weatherMode === "clear" ? 0.8 : 0.92);
+
+      hemiLight.color.setHex(atm.hemiSkyHex);
+      hemiLight.groundColor.setHex(atm.hemiGroundHex);
+      hemiLight.intensity = atm.hemiIntensity + lightningBoost * 1.4;
+
+      const isNightLight = solar.nightFactor > 0.55;
+      const dir = isNightLight ? solar.moonDirection : solar.sunDirection;
+      const dirLen = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      const dx = dir[0] / dirLen;
+      const dy = Math.max(0.16, dir[1] / dirLen);
+      const dz = dir[2] / dirLen;
+      sunLight.position.set(dx * 220, dy * 220, dz * 220);
+
+      if (isNightLight) {
+        sunLight.color.setHex(atm.moonColorHex);
+        sunLight.intensity = atm.moonIntensity + lightningBoost * 3.8;
+      } else {
+        sunLight.color.setHex(atm.sunColorHex);
+        sunLight.intensity = atm.sunIntensity + lightningBoost * 3.8;
+      }
+      if (lightningBoost > 0.005) {
+        sunLight.color.lerp(lightningColor, Math.min(0.85, lightningBoost));
+      }
+
+      renderer.toneMappingExposure = Math.min(1.25, atm.exposure + lightningBoost * 0.28);
+      scene.environmentIntensity = Math.max(0.12, atm.envIntensity * 0.68);
+      mats.lanternGlow.emissiveIntensity = 0.65 + atm.lanternGlowIntensity * 1.95;
+
+      cloudTintColor.setHex(atm.cloudTintHex);
+      if (lightningBoost > 0.005) {
+        cloudTintColor.lerp(lightningColor, Math.min(0.7, lightningBoost * 0.7));
+      }
+      cloudMatLow.color.copy(cloudTintColor);
+      cloudMatHigh.color.copy(cloudTintColor).lerp(lightningColor, 0.16);
+
+      mats.terrain.color
+        .copy(baseTerrainColor)
+        .lerp(winterSnowTint, Math.min(0.62, atm.snowCoverFactor * 0.62));
+
+      const skyKey = `${atm.zenithHex >> 4}|${atm.midSkyHex >> 4}|${atm.horizonHex >> 4}|${atm.groundHex >> 4}`;
+      if (forceSkyRebuild || skyKey !== lastSkyKey) {
+        lastSkyKey = skyKey;
+        const nextTex = createSkyDomeTexture(
+          hexNumToCss(atm.zenithHex),
+          hexNumToCss(atm.horizonHex),
+          hexNumToCss(atm.midSkyHex),
+          hexNumToCss(atm.groundHex),
+        );
+        skyMat.map = nextTex;
+        skyMat.needsUpdate = true;
+        skyTex.dispose();
+        skyTex = nextTex;
+      }
+
+      const sunKey = `${Math.round(dx * 20)}|${Math.round(dy * 20)}|${Math.round(dz * 20)}`;
+      if (!isSoftwareGl && sunKey !== lastAtmSunKey) {
+        lastAtmSunKey = sunKey;
+        renderer.shadowMap.needsUpdate = true;
+      }
+
+      return solar;
+    };
+
+    const applyTime = (preset: TimePreset) => {
+      const targetMin = TIME_PRESET_MINUTES[preset];
+      const next: V80EnvironmentState = {
+        ...envStateRef.current,
+        timeMode: "manual",
+        manualMinutesOfDay: targetMin,
+        updatedAt: Date.now(),
+      };
+      envStateRef.current = next;
+      envDirtyRef.current = true;
+      setEnvState(next);
       setTimePreset(preset);
+      const solar = applyAtmosphere(0, true);
+      setSolarSnap(solar);
+      void fetch("/api/v80/environment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          timeMode: "manual",
+          manualMinutesOfDay: targetMin,
+        }),
+      }).catch(() => {});
     };
 
     const toggleOverview = () => {
@@ -818,6 +1764,27 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       triggerFortune,
       triggerWish,
       triggerSeatToggle: toggleSeat,
+      selectSoloDuration,
+      toggleSoloDoor,
+      finishSoloSession,
+      setDoorOpen: (doorId: string, open: boolean) => {
+        doorSystem.setDoorOpen(doorId, open);
+        if (activeSoloRoomIdRef.current) {
+          const def = getSoloRoomById(activeSoloRoomIdRef.current);
+          if (def && def.doorId === doorId) setSoloDoorOpen(open);
+        }
+      },
+      toggleCliffDoor: (doorId: string) => {
+        const res = meritWorld.toggleDoor(doorId);
+        if (res.ok) {
+          showToast(`${res.isOpen ? "已推开" : "已掩上"} ${res.label}`);
+          lastCliffKey = "";
+        }
+      },
+      jumpToCliffDoor: (doorNumber: number) => {
+        const target = meritWorld.getCliffDoorTeleport(doorNumber);
+        teleportTo({ id: "cliffRooms", label: `崖壁僧房 #${doorNumber}`, x: target.x, z: target.z, yawDeg: target.yawDeg });
+      },
     };
 
     // Keyboard controls (WASD/Arrows walk, Shift sprint, C sit/kneel/stand, G anjali, B bow, O door, Q fortune, E/1 incense/bell/sutra, 2 flower, 3 lamp)
@@ -892,9 +1859,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     const rayDir = new THREE.Vector3();
     const labelRaycaster = new THREE.Raycaster();
     let rafId: number | null = null;
-    let disposed = false;
     let prevMs = performance.now();
     let elapsed = 0;
+    let cloudPhase = 0;
     let lastLabelSig = "";
     let lastCamPosKey = "";
 
@@ -905,13 +1872,38 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       prevMs = nowMs;
       elapsed += dt;
 
-      cloudLayerA.position.x = Math.sin(elapsed * 0.032) * 14.0;
-      cloudLayerA.position.z = Math.cos(elapsed * 0.024) * 8.0;
-      cloudLayerB.position.x = -Math.sin(elapsed * 0.022 + 0.8) * 18.0;
-      cloudLayerB.position.z = Math.sin(elapsed * 0.018) * 10.0;
+      const activeWeather = envStateRef.current.weatherMode;
+      const targetWind = getWeatherWindStrength(activeWeather);
+      V74_WIND_UNIFORMS.uWindStrength.value = THREE.MathUtils.damp(
+        V74_WIND_UNIFORMS.uWindStrength.value,
+        targetWind,
+        1.6,
+        dt,
+      );
+      V74_WIND_UNIFORMS.uWindTime.value = elapsed;
+
+      cloudPhase += dt * (1.0 + V74_WIND_UNIFORMS.uWindStrength.value * 1.8);
+      cloudLayerA.position.x = Math.sin(cloudPhase * 0.032) * 14.0;
+      cloudLayerA.position.z = Math.cos(cloudPhase * 0.024) * 8.0;
+      cloudLayerB.position.x = -Math.sin(cloudPhase * 0.022 + 0.8) * 18.0;
+      cloudLayerB.position.z = Math.sin(cloudPhase * 0.018) * 10.0;
       if (buildings.waterMesh) buildings.waterMesh.position.y = -0.1 + Math.sin(elapsed * 1.1) * 0.025;
       if (buildings.lotusPads) buildings.lotusPads.position.y = Math.sin(elapsed * 0.9) * 0.02;
-      V74_WIND_UNIFORMS.uWindTime.value = elapsed;
+
+      const fx = weatherFx.update(elapsed, dt, camera, activeWeather);
+      const lightningActive = fx.lightningBoost > 0.004 || prevLightningBoost > 0.004;
+      if (envDirtyRef.current || lightningActive || elapsed - lastAtmUpdateElapsed >= 1.0) {
+        const forceSky = envDirtyRef.current;
+        envDirtyRef.current = false;
+        lastAtmUpdateElapsed = elapsed;
+        const solar = applyAtmosphere(fx.lightningBoost, forceSky);
+        if (forceSky || (envPanelOpenRef.current && elapsed - lastSolarUiElapsed >= 15.0)) {
+          lastSolarUiElapsed = elapsed;
+          setSolarSnap(solar);
+        }
+      }
+      prevLightningBoost = fx.lightningBoost;
+
       const doorsMoving = doorSystem.isAnimating();
       if (doorsMoving) {
         doorSystem.update(dt);
@@ -920,6 +1912,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       interactions.update(dt, elapsed);
       fortuneSystem.update(dt);
       prayerPlaques.update(elapsed);
+      meritWorld.update(dt, camera.position.x, camera.position.z);
 
       if (!fp.overview) {
         let moveFwd = 0;
@@ -1061,6 +2054,35 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           lastSeatKey = seatKey;
           setNearbySeat(nearestSeat);
         }
+
+        // #19 藏经阁 bookshelf proximity detection (shows shelf name + sutra titles!)
+        let foundShelf: SutraShelfId | null = null;
+        if (zn.includes("藏经阁") && fp.y >= 2.2) {
+          let bestShelfDistSq = Infinity;
+          for (const sh of SUTRA_SHELVES) {
+            const dx = fp.x - sh.localX;
+            const dz = fp.z - (V93_HALL19_Z + sh.localZ);
+            const dSq = dx * dx + dz * dz;
+            if (dSq <= sh.radiusM * sh.radiusM && dSq < bestShelfDistSq) {
+              bestShelfDistSq = dSq;
+              foundShelf = sh.id;
+            }
+          }
+        }
+        activeShelfId = foundShelf;
+        const shelfKey = foundShelf ?? "";
+        if (shelfKey !== lastShelfKey) {
+          lastShelfKey = shelfKey;
+          setNearbyShelfId(foundShelf);
+        }
+
+        // Cliffside monastic retreat doorway proximity check
+        const nearCliff = meritWorld.findNearestCliffDoor(fp.x, fp.y, fp.z);
+        const cliffKey = nearCliff ? `${nearCliff.doorId}:${nearCliff.isOpen ? 1 : 0}:${nearCliff.record?.ownerName || ""}` : "";
+        if (cliffKey !== lastCliffKey) {
+          lastCliffKey = cliffKey;
+          setNearbyCliffDoor(nearCliff);
+        }
       } else {
         fp.lastSpeed = 0;
         controls.update();
@@ -1169,45 +2191,62 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+      // Render first frame before dismissing loading overlay & starting background wish fetch
+      await reportProgress(98, "呈献首帧画卷…");
+      if (disposed) return;
+      const initialSolar = applyAtmosphere(0, true);
+      envDirtyRef.current = false;
+      setSolarSnap(initialSolar);
+      renderer.render(scene, camera);
+      setLoadingProgress(100);
+      setSceneReady(true);
+      fadeTimer = window.setTimeout(() => setLoadingDismissed(true), 280);
+
+      // Deferred non-critical wish plaque refresh after first paint
+      void fetch("/api/v80/wishes")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!wishLoadAborted && data && Array.isArray(data.wishes)) {
+            prayerPlaques.refreshPlaques(data.wishes);
+          }
+        })
+        .catch(() => {
+          // Keep curated default wooden plaques when backend endpoint is unreachable
+        });
+
+      rafId = requestAnimationFrame(tick);
+
+      teardownRuntime = () => {
+        prayerPlaquesRefreshRef.current = null;
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+        renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointermove", onPointerMove);
+        document.removeEventListener("pointerlockchange", onPointerLockChange);
+        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keyup", onKeyUp);
+        window.removeEventListener("blur", onBlur);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        window.removeEventListener("resize", onResize);
+        controls.dispose();
+        camera.remove(incenseRig.group);
+        cloudGeo.dispose();
+        cloudMatLow.dispose();
+        cloudMatHigh.dispose();
+      };
+    };
+
+    void boot();
 
     return () => {
       disposed = true;
       wishLoadAborted = true;
-      prayerPlaquesRefreshRef.current = null;
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointermove", onPointerMove);
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("resize", onResize);
-      controls.dispose();
-      doorSystem.dispose();
-      interactions.dispose();
-      incenseRig.dispose();
-      camera.remove(incenseRig.group);
-      fortuneSystem.dispose();
-      prayerPlaques.dispose();
-      ghostPresence.dispose();
-      terrain.dispose();
-      roads.dispose();
-      buildings.dispose();
-      mats.dispose();
-      cloudGeo.dispose();
-      cloudMatLow.dispose();
-      cloudMatHigh.dispose();
-      skyGeo.dispose();
-      skyMat.dispose();
-      skyTex.dispose();
-      envTarget.dispose();
-      pmrem.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
+      if (fadeTimer !== null) window.clearTimeout(fadeTimer);
+      teardownRuntime?.();
+      for (let i = disposers.length - 1; i >= 0; i--) {
+        disposers[i]();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1272,13 +2311,184 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         </button>
         <button
           type="button"
-          onClick={onOpenDiagnostics}
-          className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d6cfc0]/30 bg-[#1a221d]/86 px-3 py-1.5 text-xs font-medium text-[#e5dccb] transition hover:bg-[#27332b]"
+          onClick={() => {
+            setEnvPanelOpen((v) => {
+              const next = !v;
+              if (next) setAudioPanelOpen(false);
+              return next;
+            });
+          }}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+            envPanelOpen
+              ? "border-[#e0b25c]/70 bg-[#2d3b31] text-[#f8e7c1]"
+              : "border-[#d6cfc0]/30 bg-[#1a221d]/86 text-[#e5dccb] hover:bg-[#27332b]"
+          }`}
+          title="时间 · 昼夜 · 四季 · 实景气候"
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-[#8ec198]" />
-          3A 核验
+          {(() => {
+            const WeatherIcon = getWeatherIcon(envState.weatherMode);
+            return <WeatherIcon className="h-3.5 w-3.5 text-[#e0b25c]" />;
+          })()}
+          <span>{V80_WEATHER_LABELS[envState.weatherMode]}</span>
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAudioPanelOpen((v) => {
+              const next = !v;
+              if (next) setEnvPanelOpen(false);
+              return next;
+            });
+          }}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+            audioPanelOpen
+              ? "border-[#e0b25c]/70 bg-[#2d3b31] text-[#f8e7c1]"
+              : "border-[#d6cfc0]/30 bg-[#1a221d]/86 text-[#e5dccb] hover:bg-[#27332b]"
+          }`}
+          title="寺院背景音控制"
+        >
+          {audioPrefs.muted || !audioPrefs.enabled || audioPrefs.selectedTrackId === "mute" ? (
+            <VolumeX className="h-3.5 w-3.5 text-[#c99588]" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5 text-[#e0b25c]" />
+          )}
+          <span>背景音</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setMeritModalOpen(true);
+          }}
+          className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e0b25c]/50 bg-[#2b2418]/90 px-2.5 py-1.5 text-xs font-medium text-[#f8e7c1] transition hover:bg-[#3a3020]"
+        >
+          <Award className="h-3.5 w-3.5 text-[#e6be6a]" />
+          <span>功德</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setAuthModalOpen(true);
+          }}
+          title={
+            authUser && isEmailVerified
+              ? `${isAdmin ? "永久系统管理员 · " : ""}查看我的信息、修改名字、退出或切换账号`
+              : authUser
+                ? "邮箱待验证 · 点击验证、切换账号或退出"
+                : "登录或注册账号"
+          }
+          className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+            authUser && isEmailVerified && isAdmin
+              ? "border-[#e6be6a]/75 bg-[#5f231d]/92 text-[#ffecb8] hover:bg-[#742c24]"
+              : authUser && isEmailVerified
+                ? "border-[#8ec198]/45 bg-[#1b291f]/90 text-[#dff5e4] hover:bg-[#24382a]"
+                : authUser
+                  ? "border-[#d99d43]/60 bg-[#3a2a16]/92 text-[#fde4ae] hover:bg-[#49341b]"
+                  : "border-[#c9953c]/50 bg-[#2c2118]/90 text-[#f6dfb3] hover:bg-[#3b2c20]"
+          }`}
+        >
+          {authUser && isEmailVerified && isAdmin ? (
+            <Crown className="h-3.5 w-3.5 text-[#f5d27a]" />
+          ) : (
+            <User className="h-3.5 w-3.5" />
+          )}
+          <span className="max-w-[110px] truncate">
+            {authUser && isEmailVerified
+              ? profile?.displayName || authUser.displayName || authUser.email?.split("@")[0] || "已登录"
+              : authUser
+                ? "待验证 · 账号"
+                : "游客 · 登录"}
+          </span>
+          {authUser && isEmailVerified && isAdmin && (
+            <span className="rounded bg-[#c9953c] px-1 py-0.2 text-[9px] font-bold text-[#171c18]">
+              管理
+            </span>
+          )}
+        </button>
+        {authUser && isEmailVerified && myCliffRoom && (
+          <button
+            type="button"
+            onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
+              apiRef.current?.jumpToCliffDoor(myCliffRoom.doorNumber);
+            }}
+            title="直达我的个人静修房间门口"
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e6be6a]/65 bg-[#352a19]/92 px-2.5 py-1.5 text-xs font-medium text-[#fae7bd] transition hover:bg-[#473822]"
+          >
+            <DoorOpen className="h-3.5 w-3.5 text-[#e6be6a]" />
+            <span className="max-w-[120px] truncate">
+              {myCliffRoom.ownerName} · {String(myCliffRoom.doorNumber).padStart(3, "0")}号静室
+            </span>
+          </button>
+        )}
+        {authUser && isEmailVerified && isAdmin && (
+          <button
+            type="button"
+            onClick={onOpenDiagnostics}
+            title="内部工程核验面板（仅管理员可见）"
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d6cfc0]/30 bg-[#1a221d]/86 px-3 py-1.5 text-xs font-medium text-[#e5dccb] transition hover:bg-[#27332b]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#8ec198]" />
+            3A 核验
+          </button>
+        )}
       </div>
+
+      {/* Temple loading overlay with real stage progress (fades smoothly after first frame) */}
+      {!loadingDismissed && (
+        <div
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#141c17] text-[#f4e6c7] transition-opacity duration-300 ${
+            sceneReady ? "pointer-events-none opacity-0" : "opacity-100"
+          }`}
+        >
+          <div className="flex flex-col items-center gap-4 px-6 text-center">
+            <div className="flex items-center gap-2 text-[#e6be6a]">
+              <Mountain className="h-6 w-6" />
+              <span className="font-serif text-2xl font-semibold tracking-[0.22em]">云上梵境</span>
+            </div>
+            <div className="h-1.5 w-64 overflow-hidden rounded-full bg-[#243028] ring-1 ring-[#d4a852]/25">
+              <div
+                className="h-full rounded-full bg-[#d4a852] transition-[width] duration-200 ease-out"
+                style={{ width: `${Math.min(100, Math.max(4, loadingProgress))}%` }}
+              />
+            </div>
+            <div className="flex items-center gap-2 text-xs tracking-[0.08em] text-[#cfc5af]">
+              <span>{loadingStage}</span>
+              <span className="font-mono text-[#e6be6a]">{loadingProgress}%</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* First-entry browser autoplay consent prompt */}
+      {!audioUnlocked && !audioPrefs.promptDismissed && (
+        <div className="fixed left-5 top-[106px] z-20 flex max-w-[360px] flex-wrap items-center gap-2.5 rounded-xl border border-[#e0b25c]/45 bg-[#171f1a]/92 px-3.5 py-2.5 text-[11px] text-[#f3e6cc] shadow-xl">
+          <Volume2 className="h-4 w-4 shrink-0 text-[#e0b25c]" />
+          <div className="min-w-[160px] flex-1 leading-4">
+            <div className="font-semibold text-[#f8ecd2]">开启寺院背景音？</div>
+            <div className="text-[10px] text-[#bfb195]">
+              进入寺院自动播放轻柔诵经声，静修空间自动切换雨声/风声
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUnlockAndEnableAudio}
+              className="cursor-pointer rounded-md bg-[#c9953c] px-2.5 py-1 text-[11px] font-semibold text-[#171f1a] hover:bg-[#d7a44d]"
+            >
+              开启
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissAudioPrompt}
+              className="cursor-pointer rounded-md bg-[#2a362e] px-2 py-1 text-[11px] text-[#cfc2a7] hover:bg-[#36453b]"
+            >
+              暂不
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Subtle center crosshair in first-person mode */}
       {!overviewMode && (
@@ -1295,55 +2505,143 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       )}
 
       {/* Seated / Kneeling serene bar (locked until standing up) */}
-      {!overviewMode && seatedSpot && (
-        <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/50 bg-[#171f1a]/92 px-3.5 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
-          <span className="font-medium text-[#e8be68]">
-            {seatedSpot.kind === "kneel" ? `跪拜中 · ${seatedSpot.label}` : `静修中 · ${seatedSpot.label}`}
-          </span>
-          {seatedSpot.kind === "kneel" && (
+      {!overviewMode && seatedSpot && (() => {
+        const seatedSolo = seatedSpot.kind === "sit" ? getSoloRoomByBuilding(seatedSpot.hallId) : null;
+        const seatedIsSolo = Boolean(seatedSolo && activeSoloRoomId === seatedSolo.roomId);
+        const remainingMs = Math.max(0, soloEndsAtMs - nowTickMs);
+        return (
+          <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/50 bg-[#171f1a]/92 px-3.5 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
+            <span className="flex items-center gap-1.5 font-medium text-[#e8be68]">
+              {seatedSpot.kind === "kneel" ? (
+                <>跪拜中 · {seatedSpot.label}</>
+              ) : seatedIsSolo ? (
+                <>
+                  <User className="h-3.5 w-3.5" />
+                  个人静修 · 有人正在静修 · {seatedSolo!.name} · {formatCountdownMMSS(remainingMs)}
+                </>
+              ) : (
+                <>
+                  <Users className="h-3.5 w-3.5" />
+                  多人静修 · {seatedSpot.label}
+                </>
+              )}
+            </span>
+            {seatedIsSolo && (
+              <>
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3 w-3 text-[#e0b25c]" />
+                  {RETREAT_DURATION_OPTIONS.map((min) => (
+                    <button
+                      key={min}
+                      type="button"
+                      onClick={() => apiRef.current?.selectSoloDuration(min)}
+                      className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                        soloDurationMin === min
+                          ? "bg-[#c9953c] text-[#171f1a]"
+                          : "bg-[#263229] text-[#e5dac3] ring-1 ring-[#d6a354]/30 hover:bg-[#334237]"
+                      }`}
+                    >
+                      {min}分钟
+                    </button>
+                  ))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => apiRef.current?.toggleSoloDoor()}
+                  className="flex cursor-pointer items-center gap-1 rounded bg-[#423225] px-2.5 py-1 font-medium text-[#f6e3be] ring-1 ring-[#d6a354]/45 hover:bg-[#574231]"
+                >
+                  {soloDoorOpen ? <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" /> : <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />}
+                  {soloDoorOpen ? "关门 [O]" : "开门 [O]"}
+                </button>
+              </>
+            )}
+            {seatedSpot.kind === "kneel" && (
+              <button
+                type="button"
+                onClick={() => apiRef.current?.triggerBow()}
+                className="flex cursor-pointer items-center gap-1 rounded bg-[#7b261c] px-2.5 py-1 font-medium text-[#f8ead0] ring-1 ring-[#dfb45c]/45 hover:bg-[#933024]"
+              >
+                <Hand className="h-3.5 w-3.5" /> 叩拜 [B]
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => apiRef.current?.triggerBow()}
-              className="flex cursor-pointer items-center gap-1 rounded bg-[#7b261c] px-2.5 py-1 font-medium text-[#f8ead0] ring-1 ring-[#dfb45c]/45 hover:bg-[#933024]"
+              onClick={() => apiRef.current?.triggerSeatToggle()}
+              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#b98431] px-2.5 py-1 font-medium text-[#171f1a] hover:bg-[#cc9842]"
             >
-              <Hand className="h-3.5 w-3.5" /> 叩拜 [B]
+              <ArrowUpFromLine className="h-3.5 w-3.5" />
+              {seatedIsSolo ? "停止静修（起身） [C / Space]" : "起身 [C / Space]"}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => apiRef.current?.triggerSeatToggle()}
-            className="flex cursor-pointer items-center gap-1.5 rounded bg-[#b98431] px-2.5 py-1 font-medium text-[#171f1a] hover:bg-[#cc9842]"
-          >
-            <ArrowUpFromLine className="h-3.5 w-3.5" /> 起身 [C / Space]
-          </button>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Context-aware proximity temple interaction, wishing pavilion, fortune-stick stand, seating & hinged door prompt */}
-      {!overviewMode && !seatedSpot && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack || nearbySeat) && (
+      {!overviewMode && !seatedSpot && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack || nearbySeat || nearbyShelfId || nearbyCliffDoor) && (() => {
+        const myUid = getCurrentActorUid();
+        const seatMode = nearbySeat && nearbySeat.kind === "sit" ? getMeditationModeLabel(nearbySeat.hallId) : null;
+        const seatSoloDef = nearbySeat && seatMode === "solo" ? getSoloRoomByBuilding(nearbySeat.hallId) : null;
+        const seatSoloState = seatSoloDef ? retreatRooms[seatSoloDef.roomId] : undefined;
+        const seatLockedByOther = Boolean(
+          seatSoloState && isRoomEffectivelyOccupied(seatSoloState, nowTickMs) && seatSoloState.occupantUid !== myUid,
+        );
+        const doorSoloDef = nearbyDoor ? getSoloRoomByDoor(nearbyDoor.door.spec.id) : null;
+        const doorSoloState = doorSoloDef ? retreatRooms[doorSoloDef.roomId] : undefined;
+        const doorLockedByOther = Boolean(
+          doorSoloState && isRoomEffectivelyOccupied(doorSoloState, nowTickMs) && doorSoloState.occupantUid !== myUid,
+        );
+        return (
         <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
           {nearbySeat && (
             <button
               type="button"
+              disabled={seatLockedByOther}
               onClick={() => apiRef.current?.triggerSeatToggle()}
-              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#364438] px-2.5 py-1 font-medium text-[#f6e8c8] ring-1 ring-[#d6a354]/45 hover:bg-[#465748]"
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium ring-1 ${
+                seatLockedByOther
+                  ? "cursor-not-allowed bg-[#2c2523] text-[#cbb6ac] ring-[#a85f52]/50"
+                  : "cursor-pointer bg-[#364438] text-[#f6e8c8] ring-[#d6a354]/45 hover:bg-[#465748]"
+              }`}
             >
               {nearbySeat.kind === "kneel" ? (
                 <Hand className="h-3.5 w-3.5 text-[#e8be68]" />
+              ) : seatLockedByOther ? (
+                <Lock className="h-3.5 w-3.5 text-[#e39686]" />
+              ) : seatMode === "solo" ? (
+                <User className="h-3.5 w-3.5 text-[#e8be68]" />
               ) : (
-                <Armchair className="h-3.5 w-3.5 text-[#e8be68]" />
+                <Users className="h-3.5 w-3.5 text-[#e8be68]" />
               )}
-              {nearbySeat.kind === "kneel" ? "跪拜" : "静修"} [C]
+              {nearbySeat.kind === "kneel"
+                ? "跪拜 [C]"
+                : seatLockedByOther && seatSoloState
+                  ? `个人静修 · 有人正在静修 (${formatCountdownMMSS(seatSoloState.endsAtMs - nowTickMs)})`
+                  : seatMode === "solo"
+                    ? "个人静修 [C]"
+                    : "多人静修 [C]"}
             </button>
           )}
           {nearbyDoor && (
             <button
               type="button"
+              disabled={doorLockedByOther}
               onClick={() => apiRef.current?.triggerDoor()}
-              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#423225] px-2.5 py-1 font-medium text-[#f6e3be] ring-1 ring-[#d6a354]/45 hover:bg-[#574231]"
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 font-medium ring-1 ${
+                doorLockedByOther
+                  ? "cursor-not-allowed bg-[#2c2523] text-[#cbb6ac] ring-[#a85f52]/50"
+                  : "cursor-pointer bg-[#423225] text-[#f6e3be] ring-[#d6a354]/45 hover:bg-[#574231]"
+              }`}
             >
-              {nearbyDoor.door.isOpen ? <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" /> : <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />}
-              {nearbyDoor.door.isOpen ? `关闭 ${nearbyDoor.door.spec.label}` : `开启 ${nearbyDoor.door.spec.label}`} [O]
+              {doorLockedByOther ? (
+                <Lock className="h-3.5 w-3.5 text-[#e39686]" />
+              ) : nearbyDoor.door.isOpen ? (
+                <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" />
+              ) : (
+                <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />
+              )}
+              {doorLockedByOther && doorSoloState
+                ? `个人静修 · 有人正在静修 (${formatCountdownMMSS(doorSoloState.endsAtMs - nowTickMs)}) · 暂不可入`
+                : `${nearbyDoor.door.isOpen ? `关闭 ${nearbyDoor.door.spec.label}` : `开启 ${nearbyDoor.door.spec.label}`} [O]`}
             </button>
           )}
           {nearbyFortune && (
@@ -1365,6 +2663,55 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             >
               <Sparkles className="h-3.5 w-3.5 text-[#f6d388]" />
               {nearbyWishRack.rack.name} · 写祈愿牌 [P]
+            </button>
+          )}
+          {nearbyShelfId && (() => {
+            const shelfMeta = SUTRA_SHELVES.find((s) => s.id === nearbyShelfId);
+            const actorNow = resolveCurrentActor(auth.currentUser);
+            const canSeeAdminOnly =
+              actorNow.isSuperAdmin ||
+              hasPermission(actorNow, "sutra.edit") ||
+              hasPermission(actorNow, "sutra.upload");
+            const shelfBooks = sutraList.filter(
+              (b) =>
+                b.shelfId === nearbyShelfId &&
+                (canSeeAdminOnly || b.visibility === "public"),
+            );
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 rounded bg-[#2a2319]/90 px-2.5 py-1 ring-1 ring-[#e0b25c]/45">
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#e8be68]" />
+                <span className="font-semibold text-[#f8e6be]">
+                  {shelfMeta?.label} · {shelfMeta?.subtitle}
+                </span>
+                {shelfBooks.length > 0 && (
+                  <span className="max-w-[260px] truncate text-[11px] text-[#d6c7a8]">
+                    （{shelfBooks.map((b) => `《${b.title}》`).join("、")}）
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                    setSutraInitialShelf(nearbyShelfId);
+                    setSutraOpen(true);
+                  }}
+                  className="cursor-pointer rounded bg-[#b98431] px-2 py-0.5 text-[11px] font-semibold text-[#171f1a] hover:bg-[#cc9842]"
+                >
+                  浏览经书 [E]
+                </button>
+              </div>
+            );
+          })()}
+          {nearbyCliffDoor && (
+            <button
+              type="button"
+              onClick={() => apiRef.current?.toggleCliffDoor(nearbyCliffDoor.doorId)}
+              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#4a3622] px-2.5 py-1 font-medium text-[#f8e6be] ring-1 ring-[#e0b25c]/50 hover:bg-[#5f452c]"
+            >
+              {nearbyCliffDoor.isOpen ? <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" /> : <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />}
+              {nearbyCliffDoor.record
+                ? `${nearbyCliffDoor.isOpen ? "掩上" : "推开"} #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")} ${nearbyCliffDoor.record.ownerName}`
+                : `${nearbyCliffDoor.isOpen ? "关闭" : "查看"}石龛 #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")}（待开凿）`}
             </button>
           )}
           {nearby && (
@@ -1440,9 +2787,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             </>
           )}
         </div>
-      )}
+        );
+      })()}
 
-      {/* Collapsible unified bottom dock (solid translucent, zero backdrop-filter over WebGL) */}
+      {/* Collapsible unified bottom dock — full 28-landmark teleport grid only for verified admins */}
       <div className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2">
         <div className="flex flex-col items-center rounded-xl border border-[#e0b25c]/30 bg-[#171f1a]/90 shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
           <button
@@ -1450,31 +2798,34 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             onClick={() => setDockOpen((v) => !v)}
             className="flex w-full cursor-pointer items-center justify-center gap-2 px-4 py-1 text-[11px] font-medium tracking-[0.08em] text-[#e8d9be] hover:text-[#f8ebd0]"
           >
-            <span>游览导引 · 礼佛 · 天色</span>
+            <span>{authUser && isEmailVerified && isAdmin ? "游览导引 · 礼佛 · 天色" : "礼佛 · 藏经 · 天色"}</span>
             {dockOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
           </button>
 
           {dockOpen && (
             <div className="flex max-w-[94vw] flex-wrap items-center justify-center gap-1 border-t border-[#e0b25c]/20 px-3 py-2">
-              {LANDMARKS.map((lm) => {
-                const active = activeLandmark === lm.id && !overviewMode;
-                return (
-                  <button
-                    key={lm.id}
-                    type="button"
-                    onClick={() => apiRef.current?.teleport(lm)}
-                    className={`cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition ${
-                      active
-                        ? "bg-[#c9953c] text-[#171f1a]"
-                        : "bg-[#253028] text-[#ebe2d2] hover:bg-[#324136]"
-                    }`}
-                  >
-                    {lm.label}
-                  </button>
-                );
-              })}
-
-              <span className="mx-1 h-4 w-px bg-[#e0b25c]/25" />
+              {authUser && isEmailVerified && isAdmin && (
+                <>
+                  {LANDMARKS.map((lm) => {
+                    const active = activeLandmark === lm.id && !overviewMode;
+                    return (
+                      <button
+                        key={lm.id}
+                        type="button"
+                        onClick={() => apiRef.current?.teleport(lm)}
+                        className={`cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition ${
+                          active
+                            ? "bg-[#c9953c] text-[#171f1a]"
+                            : "bg-[#253028] text-[#ebe2d2] hover:bg-[#324136]"
+                        }`}
+                      >
+                        {lm.label}
+                      </button>
+                    );
+                  })}
+                  <span className="mx-1 h-4 w-px bg-[#e0b25c]/25" />
+                </>
+              )}
 
               <button
                 type="button"
@@ -1607,17 +2958,157 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         </div>
       )}
 
-      {/* Inherited mature V8.0 Scripture Library Reader Modal */}
-      <V80SutraReaderModal open={sutraOpen} onClose={() => setSutraOpen(false)} />
+      {/* Phase 1 Digital Sutra Library Reader Modal (#19 藏经阁) */}
+      {sutraOpen && (
+        <Suspense fallback={null}>
+          <V92DigitalSutraModal
+            open={sutraOpen}
+            onClose={() => setSutraOpen(false)}
+            initialShelfId={sutraInitialShelf}
+            isAdmin={(() => {
+              const a = resolveCurrentActor(auth.currentUser);
+              return a.isSuperAdmin || hasPermission(a, "sutra.edit") || hasPermission(a, "sutra.upload");
+            })()}
+            onOpenAdmin={() => {
+              setSutraOpen(false);
+              setSutraAdminOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Reused V8.0 Wishing Pavilion Plaque Modal (Express disk JSON persistence + 3D live rack refresh) */}
-      <V80PrayerPlaqueModal
-        open={wishModalOpen}
-        syncTick={wishSyncTick}
-        onClose={() => setWishModalOpen(false)}
-        onWishesChanged={(wishes) => prayerPlaquesRefreshRef.current?.(wishes)}
-        onNotify={showToast}
-      />
+      {wishModalOpen && (
+        <Suspense fallback={null}>
+          <V80PrayerPlaqueModal
+            open={wishModalOpen}
+            syncTick={wishSyncTick}
+            onClose={() => setWishModalOpen(false)}
+            onWishesChanged={(wishes) => prayerPlaquesRefreshRef.current?.(wishes)}
+            onNotify={showToast}
+          />
+        </Suspense>
+      )}
+
+      {/* Unified 7-row client background sound control panel */}
+      {audioPanelOpen && (
+        <Suspense fallback={null}>
+          <V92AudioControlPanel
+            open={audioPanelOpen}
+            onClose={() => setAudioPanelOpen(false)}
+            prefs={audioPrefs}
+            tracks={audioTracks}
+            currentPlace={currentPlace}
+            currentSceneRule={currentSceneRule}
+            activeTrack={resolvedAudioTrack}
+            audioUnlocked={audioUnlocked}
+            onUnlockAndEnable={handleUnlockAndEnableAudio}
+            onUpdatePrefs={handleUpdateAudioPrefs}
+            onResetPrefs={handleResetAudioPrefs}
+            onOpenAdmin={() => {
+              setAudioPanelOpen(false);
+              setAudioAdminOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-loaded V8.0 Climate / Weather / Solar / Season Panel */}
+      {envPanelOpen && (
+        <div className="fixed right-5 top-16 z-30">
+          <Suspense fallback={null}>
+            <V80EnvironmentPanel
+              environment={envState}
+              solar={solarSnap}
+              onUpdateEnvironment={handleUpdateEnvironment}
+              onClose={() => setEnvPanelOpen(false)}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {/* Standalone Background Audio Management Modal (RBAC-gated) */}
+      {audioAdminOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#e0b25c]/35 bg-[#141c17] p-4 shadow-2xl">
+            <Suspense fallback={null}>
+              <V92AudioAdminPanel
+                theme="dark"
+                externalEngine={audioEngineRef.current}
+                actor={resolveCurrentActor(auth.currentUser)}
+                onClose={() => setAudioAdminOpen(false)}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {/* Standalone Digital Sutra Library Management Modal (RBAC-gated) */}
+      {sutraAdminOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#e0b25c]/35 bg-[#141c17] p-4 shadow-2xl">
+            <Suspense fallback={null}>
+              <V92SutraAdminPanel
+                theme="dark"
+                actor={resolveCurrentActor(auth.currentUser)}
+                onClose={() => setSutraAdminOpen(false)}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {/* Auth / Account Center / Name Editor / Switch User / Guest Mode Modal */}
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <V92AuthEntryModal
+            open={authModalOpen}
+            initialMode={authInitialMode}
+            onClose={() => {
+              setGuestAcknowledged(true);
+              setAuthModalOpen(false);
+            }}
+            onContinueAsGuest={() => {
+              setGuestAcknowledged(true);
+              setAuthModalOpen(false);
+              showToast("已以游客身份进入寺院（可自由浏览，不计功德与静修时间）");
+            }}
+            onAuthenticated={() => {
+              setGuestAcknowledged(false);
+              setAuthModalOpen(false);
+              void syncMyMeritProfileFromCloud();
+              showToast("欢迎归山！已开启功德与静修记录。");
+            }}
+            onSignedOut={() => {
+              setGuestAcknowledged(true);
+              setAuthModalOpen(false);
+            }}
+            onOpenAdmin={() => navigate("/admin")}
+            onOpenMerit={() => setMeritModalOpen(true)}
+            onNotify={showToast}
+          />
+        </Suspense>
+      )}
+
+      {/* Merit / Titles / Cliffside Rooms / Merit Forest / Wall / Good Deeds Center */}
+      {meritModalOpen && (
+        <Suspense fallback={null}>
+          <V92MeritCenterModal
+            open={meritModalOpen}
+            onClose={() => setMeritModalOpen(false)}
+            onOpenAuth={() => {
+              setMeritModalOpen(false);
+              setAuthModalOpen(true);
+            }}
+            onJumpToCliffDoor={(num) => apiRef.current?.jumpToCliffDoor(num)}
+            onJumpToForest={() => {
+              const lm = LANDMARKS.find((l) => l.id === "meritForest");
+              if (lm) apiRef.current?.teleport(lm);
+            }}
+            onNotify={showToast}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

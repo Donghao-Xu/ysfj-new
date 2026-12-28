@@ -193,6 +193,9 @@ export function buildFourSidedDougongRing(
     includeArchitrave?: boolean;
     includeQueti?: boolean;
     architraveMat?: THREE.Material;
+    plateMat?: THREE.Material;
+    bracketMat?: THREE.Material;
+    quetiMat?: THREE.Material;
     includeGiltTrim?: boolean;
     disposeFns?: Array<() => void>;
   },
@@ -215,14 +218,15 @@ export function buildFourSidedDougongRing(
     const giltH = 0.08;
     const giltCY = eaveY - plateH - archH - giltH * 0.5;
 
+    const plateMat = opts?.plateMat ?? mats.darkTimber;
     for (const zSign of [-1, 1] as const) {
       const bz = zOff + zSign * (d * 0.5 + 0.08);
       addPartBox(parent, geometries, w + 0.85, archH, beamT, 0, archCY, bz, archMat);
       if (opts?.includeGiltTrim) {
         addPartBox(parent, geometries, w + 0.9, giltH, beamT + 0.06, 0, giltCY, bz, mats.gildedBronze);
       }
-      addPartBox(parent, geometries, w + 1.15, plateH, beamT + 0.24, 0, plateCY, bz, mats.darkTimber);
-      addPartBox(parent, geometries, w + 1.85, 0.22 * scale, 0.24 * scale, 0, eaveY + 0.34 * scale, zOff + zSign * (d * 0.5 + eavePurlinOut), mats.darkTimber);
+      addPartBox(parent, geometries, w + 1.15, plateH, beamT + 0.24, 0, plateCY, bz, plateMat);
+      addPartBox(parent, geometries, w + 1.85, 0.22 * scale, 0.24 * scale, 0, eaveY + 0.34 * scale, zOff + zSign * (d * 0.5 + eavePurlinOut), plateMat);
     }
     for (const xSign of [-1, 1] as const) {
       const bx = xSign * (w * 0.5 + 0.08);
@@ -230,8 +234,8 @@ export function buildFourSidedDougongRing(
       if (opts?.includeGiltTrim) {
         addPartBox(parent, geometries, beamT + 0.06, giltH, d + 0.9, bx, giltCY, zOff, mats.gildedBronze);
       }
-      addPartBox(parent, geometries, beamT + 0.24, plateH, d + 1.15, bx, plateCY, zOff, mats.darkTimber);
-      addPartBox(parent, geometries, 0.24 * scale, 0.22 * scale, d + 1.85, xSign * (w * 0.5 + eavePurlinOut), eaveY + 0.34 * scale, zOff, mats.darkTimber);
+      addPartBox(parent, geometries, beamT + 0.24, plateH, d + 1.15, bx, plateCY, zOff, plateMat);
+      addPartBox(parent, geometries, 0.24 * scale, 0.22 * scale, d + 1.85, xSign * (w * 0.5 + eavePurlinOut), eaveY + 0.34 * scale, zOff, plateMat);
     }
   }
 
@@ -255,7 +259,7 @@ export function buildFourSidedDougongRing(
     placements,
     style,
     scale,
-    material: mats.dougongTimber,
+    material: opts?.bracketMat ?? mats.dougongTimber,
     castShadow: false,
     nodeName: "v93-dougong-4sided",
   });
@@ -275,7 +279,7 @@ export function buildFourSidedDougongRing(
       qPlaces.push([qx, zOff + d * 0.5 + 0.12, 0]);
       qPlaces.push([qx, zOff - d * 0.5 - 0.12, 0]);
     }
-    const qInst = new THREE.InstancedMesh(qGeo, mats.gildedBronze, qPlaces.length);
+    const qInst = new THREE.InstancedMesh(qGeo, opts?.quetiMat ?? mats.gildedBronze, qPlaces.length);
     const dummy = new THREE.Object3D();
     const archBottom =
       eaveY -
@@ -320,6 +324,10 @@ export function buildRhythmicWallWindowBays(
     mullionCols?: number;
     mullionRows?: number;
     frontOnlyFlanks?: boolean;
+    frameMat?: THREE.Material;
+    backingMat?: THREE.Material;
+    sillMat?: THREE.Material;
+    apronMat?: THREE.Material;
   },
 ) {
   const zOff = opts?.zOffset ?? 0;
@@ -329,6 +337,10 @@ export function buildRhythmicWallWindowBays(
   const cols = opts?.mullionCols ?? 4;
   const rows = opts?.mullionRows ?? 3;
   const spacing = opts?.baySpacing ?? 5.4;
+  const frameMat = opts?.frameMat ?? mats.darkTimber;
+  const backingMat = opts?.backingMat ?? mats.windowBacking;
+  const sillMat = opts?.sillMat ?? mats.stoneRailing;
+  const apronMat = opts?.apronMat ?? mats.cinnabarWood;
 
   const drawWindow = (cx: number, cy: number, cz: number, ww: number, axis: "Z" | "X") => {
     const grp = new THREE.Group();
@@ -336,28 +348,30 @@ export function buildRhythmicWallWindowBays(
     if (axis === "X") grp.rotation.y = Math.PI * 0.5;
     parent.add(grp);
 
-    const fD = wallThick + 0.14;
+    // Clear BOTH exterior wall face (+0.0m) AND addInteriorWallLiners inner face (+0.08m) with generous depth margin!
+    const backD = wallThick + 0.22;
+    const fD = wallThick + 0.30;
     const fT = Math.max(0.09, Math.min(0.14, winH * 0.055));
-    // Warm recessed backing
-    addPartBox(grp, geometries, ww - fT * 1.4, winH - fT * 1.4, wallThick + 0.02, 0, 0, 0, mats.windowBacking);
-    // Outer frame jambs, lintel & overhanging granite sill
-    addPartBox(grp, geometries, fT, winH, fD, -ww * 0.5 + fT * 0.5, 0, 0, mats.darkTimber);
-    addPartBox(grp, geometries, fT, winH, fD, ww * 0.5 - fT * 0.5, 0, 0, mats.darkTimber);
-    addPartBox(grp, geometries, ww + 0.12, fT * 1.1, fD + 0.08, 0, winH * 0.5 - fT * 0.45, 0, mats.darkTimber);
-    addPartBox(grp, geometries, ww + 0.26, fT * 1.25, fD + 0.18, 0, -winH * 0.5 + fT * 0.35, 0, mats.stoneRailing);
-    // Lower cinnabar carved apron panel (`裙板`) linking sill down toward stone dado
+    // Warm backlit translucent backing (or matching translucent carved diamond-flower lattice panel)
+    addPartBox(grp, geometries, ww - fT * 1.4, winH - fT * 1.4, backD, 0, 0, 0, backingMat);
+    // Outer frame jambs, lintel & overhanging granite/marble sill
+    addPartBox(grp, geometries, fT, winH, fD, -ww * 0.5 + fT * 0.5, 0, 0, frameMat);
+    addPartBox(grp, geometries, fT, winH, fD, ww * 0.5 - fT * 0.5, 0, 0, frameMat);
+    addPartBox(grp, geometries, ww + 0.12, fT * 1.1, fD + 0.08, 0, winH * 0.5 - fT * 0.45, 0, frameMat);
+    addPartBox(grp, geometries, ww + 0.26, fT * 1.25, fD + 0.18, 0, -winH * 0.5 + fT * 0.35, 0, sillMat);
+    // Lower carved apron panel (`裙板`) linking sill down toward stone dado
     const apronH = Math.max(0.45, sillY - stH - 0.56);
     if (apronH > 0.3) {
-      addPartBox(grp, geometries, ww - 0.12, apronH, wallThick + 0.09, 0, -winH * 0.5 - apronH * 0.5, 0, mats.cinnabarWood);
+      addPartBox(grp, geometries, ww - 0.12, apronH, wallThick + 0.20, 0, -winH * 0.5 - apronH * 0.5, 0, apronMat);
     }
-    // Crisp mullions piercing BOTH exterior & interior faces
+    // Crisp mullions standing cleanly proud of backing on BOTH exterior & interior faces
     const innerW = ww - fT * 2;
     const innerH = winH - fT * 2;
     for (let c = 1; c < cols; c++) {
-      addPartBox(grp, geometries, 0.055, innerH, fD + 0.04, -innerW * 0.5 + (innerW * c) / cols, 0, 0, mats.darkTimber);
+      addPartBox(grp, geometries, 0.055, innerH, fD + 0.04, -innerW * 0.5 + (innerW * c) / cols, 0, 0, frameMat);
     }
     for (let r = 1; r < rows; r++) {
-      addPartBox(grp, geometries, innerW, 0.05, fD + 0.04, 0, -innerH * 0.5 + (innerH * r) / rows, 0, mats.darkTimber);
+      addPartBox(grp, geometries, innerW, 0.05, fD + 0.04, 0, -innerH * 0.5 + (innerH * r) / rows, 0, frameMat);
     }
   };
 

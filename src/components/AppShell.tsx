@@ -26,7 +26,7 @@ export function AppShell({
 
   const isNavActive = (path: string) => {
     if (forceActivePath) return path === forceActivePath;
-    if (path === "/") return location.pathname === "/";
+    if (path === "/") return location.pathname === "/" || location.pathname === "/v92-temple";
     if (path === "/worlds") {
       return (
         location.pathname.startsWith("/worlds") ||

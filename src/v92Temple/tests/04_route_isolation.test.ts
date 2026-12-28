@@ -12,8 +12,10 @@ test("Route Isolation Suite: /v92-temple registered cleanly while home / and all
   assert.match(appSource, /path="\/v92-temple"/);
   assert.match(appSource, /@\/v92Temple\/ui\/V92TempleTestPage/);
 
-  // Home / still mounts <HomePage />
-  assert.match(appSource, /<Route path="\/" element=\{<HomePage \/>\} \/>/);
+  // Official root / mounts promoted latest V9.3 version; legacy homepage archived at /legacy/home
+  assert.match(appSource, /<Route path="\/" element=\{<OfficialTemplePage \/>\} \/>/);
+  assert.match(appSource, /<Route path="\/legacy" element=\{<LegacyArchivePage \/>\} \/>/);
+  assert.match(appSource, /<Route path="\/legacy\/home" element=\{<HomePage \/>\} \/>/);
 
   // Every legacy route remains intact
   for (const legacyRoute of V92_ROUTE_ISOLATION_SPEC.legacyPreservedRoutes) {

@@ -51,7 +51,6 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     sendPasswordReset,
   } = useAppState();
 
-  const [displayName, setDisplayName] = useState("");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,14 +77,19 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setBusy(true);
     try {
       if (isSignUp) {
-        await signUpWithEmail(emailAddress, password, displayName);
+        await signUpWithEmail(emailAddress, password);
         setAwaitingEmailCheck(true);
         setInfo(
           "账号已创建！我们已向您的邮箱发送验证邮件，请打开邮箱点击验证链接后再点击「我已完成验证」。",
         );
       } else {
-        await signInWithEmail(emailAddress, password);
-        navigate("/mine");
+        const verified = await signInWithEmail(emailAddress, password);
+        if (verified) {
+          navigate("/");
+        } else {
+          setAwaitingEmailCheck(true);
+          setInfo("已登录账号，请先前往邮箱点击验证链接后再点击「我已完成验证」。");
+        }
       }
     } catch (error) {
       setFeedback(translateFirebaseAuthError(error));
@@ -100,7 +104,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setBusy(true);
     try {
       await signInWithGoogle();
-      navigate("/mine");
+      navigate("/");
     } catch (error) {
       setFeedback(translateFirebaseAuthError(error));
     } finally {
@@ -114,7 +118,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     try {
       const verified = await refreshAuthUser();
       if (verified) {
-        navigate("/mine");
+        navigate("/");
       } else {
         setFeedback("尚未检测到验证完成，请确认已点击邮箱中的验证链接。");
       }
@@ -150,11 +154,11 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       <div className="mx-auto flex min-h-screen max-w-[520px] flex-col justify-center px-6 py-8">
         <button
           type="button"
-          onClick={() => navigate("/mine")}
+          onClick={() => navigate("/")}
           className="mb-4 inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-[#857362] hover:text-[#39251d] cursor-pointer"
         >
           <ArrowLeft size={16} />
-          <span>返回个人空间</span>
+          <span>返回寺院首页</span>
         </button>
 
         <div className="mx-auto flex h-[49px] w-[49px] items-center justify-center rounded-[17px] bg-[#922e25]">
@@ -248,23 +252,9 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
             <form onSubmit={handleSubmit}>
               {isSignUp && (
-                <>
-                  <label
-                    htmlFor="auth-name"
-                    className="mt-2 mb-[7px] block text-[11px] font-semibold text-[#563b2c]"
-                  >
-                    称呼 / 昵称（可选）
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    maxLength={80}
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="例如：云上行者"
-                    className="min-h-[48px] w-full rounded-[12px] border border-[#e4d8c3] bg-[#fffaf1] px-[14px] text-[13px] text-[#39251d] placeholder:text-[#857362] focus:border-[#922e25] focus:outline-none"
-                  />
-                </>
+                <div className="mb-3 rounded-[10px] border border-[#e4d8c3] bg-[#faf4e8] px-3 py-2 text-[11px] leading-4 text-[#6d5947]">
+                  山门昵称与修行称号将在入山修行后自动获得，注册时无需填写；登录后可随时在个人中心修改显示名字。
+                </div>
               )}
 
               <label

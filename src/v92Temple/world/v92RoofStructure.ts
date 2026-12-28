@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   evaluateFeiyanLift,
   evaluateJuzheDrop,
@@ -9,30 +8,81 @@ import type { CurvedRoofPack } from "@/v74Temple/v74RoofEnhancer";
 type SlopeSampler = (u: number, v: number, out: THREE.Vector3) => void;
 
 function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const norm = geos.map((g) => {
-    const c = g.index ? g.toNonIndexed() : g.clone();
-    if (!c.attributes.normal) c.computeVertexNormals();
-    const count = c.attributes.position.count;
-    if (!c.attributes.uv) {
-      c.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-    }
-    if (!c.attributes.uv1) {
-      c.setAttribute(
-        "uv1",
-        new THREE.BufferAttribute(new Float32Array(c.attributes.uv.array as Float32Array), 2),
-      );
-    }
-    for (const k of Object.keys(c.attributes)) {
-      if (k !== "position" && k !== "normal" && k !== "uv" && k !== "uv1") {
-        c.deleteAttribute(k);
+  if (geos.length === 0) throw new Error("v92RoofStructure mergeSafe failed");
+  let totalVerts = 0;
+  for (let i = 0; i < geos.length; i++) {
+    const g = geos[i];
+    if (!g.attributes.normal) g.computeVertexNormals();
+    totalVerts += g.index ? g.index.count : g.attributes.position.count;
+  }
+
+  const outPos = new Float32Array(totalVerts * 3);
+  const outNorm = new Float32Array(totalVerts * 3);
+  const outUv = new Float32Array(totalVerts * 2);
+  const outUv1 = new Float32Array(totalVerts * 2);
+
+  let vOff = 0;
+  for (let i = 0; i < geos.length; i++) {
+    const g = geos[i];
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const norm = g.attributes.normal as THREE.BufferAttribute;
+    const uv = g.attributes.uv as THREE.BufferAttribute | undefined;
+    const uv1 = g.attributes.uv1 as THREE.BufferAttribute | undefined;
+    const idx = g.index;
+    const count = idx ? idx.count : pos.count;
+
+    if (idx) {
+      const ia = idx.array;
+      const pa = pos.array;
+      const na = norm.array;
+      const ua = uv?.array;
+      const u1a = uv1?.array;
+      for (let k = 0; k < count; k++) {
+        const s = ia[k];
+        const s3 = s * 3;
+        const d3 = (vOff + k) * 3;
+        outPos[d3] = pa[s3];
+        outPos[d3 + 1] = pa[s3 + 1];
+        outPos[d3 + 2] = pa[s3 + 2];
+        outNorm[d3] = na[s3];
+        outNorm[d3 + 1] = na[s3 + 1];
+        outNorm[d3 + 2] = na[s3 + 2];
+        if (ua) {
+          const s2 = s * 2;
+          const d2 = (vOff + k) * 2;
+          const u = ua[s2];
+          const v = ua[s2 + 1];
+          outUv[d2] = u;
+          outUv[d2 + 1] = v;
+          if (u1a) {
+            outUv1[d2] = u1a[s2];
+            outUv1[d2 + 1] = u1a[s2 + 1];
+          } else {
+            outUv1[d2] = u;
+            outUv1[d2 + 1] = v;
+          }
+        }
+      }
+    } else {
+      const p3 = vOff * 3;
+      const p2 = vOff * 2;
+      outPos.set(pos.array as Float32Array, p3);
+      outNorm.set(norm.array as Float32Array, p3);
+      if (uv) {
+        const ua = uv.array as Float32Array;
+        outUv.set(ua, p2);
+        outUv1.set(uv1 ? (uv1.array as Float32Array) : ua, p2);
       }
     }
-    return c;
-  });
-  const merged = mergeGeometries(norm, false);
-  for (const g of geos) g.dispose();
-  for (const g of norm) g.dispose();
-  if (!merged) throw new Error("v92RoofStructure mergeSafe failed");
+    vOff += count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.BufferAttribute(outPos, 3));
+  merged.setAttribute("normal", new THREE.BufferAttribute(outNorm, 3));
+  merged.setAttribute("uv", new THREE.BufferAttribute(outUv, 2));
+  merged.setAttribute("uv1", new THREE.BufferAttribute(outUv1, 2));
   return merged;
 }
 
@@ -95,9 +145,129 @@ function buildCurvedTube(
   radialSegs = 6,
   tubularSegs = Math.max(4, pts.length * 2),
 ): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const g = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
-  return g.index ? g.toNonIndexed() : g;
+  const n = pts.length;
+  const rings = tubularSegs + 1;
+  const cols = radialSegs + 1;
+
+  // Sample smooth Catmull-Rom polyline directly (avoids CatmullRomCurve3/arc-length LUT overhead)
+  const cx = new Float32Array(rings);
+  const cy = new Float32Array(rings);
+  const cz = new Float32Array(rings);
+  const maxSeg = n - 1;
+  for (let i = 0; i < rings; i++) {
+    const u = (i / tubularSegs) * maxSeg;
+    const seg = Math.min(maxSeg - 1, Math.floor(u));
+    const t = u - seg;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const p0 = pts[Math.max(0, seg - 1)];
+    const p1 = pts[seg];
+    const p2 = pts[Math.min(maxSeg, seg + 1)];
+    const p3 = pts[Math.min(maxSeg, seg + 2)];
+    cx[i] = 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+    cy[i] = 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+    cz[i] = 0.5 * (2 * p1.z + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3);
+  }
+
+  const vCount = rings * cols;
+  const pos = new Float32Array(vCount * 3);
+  const norm = new Float32Array(vCount * 3);
+  const uv = new Float32Array(vCount * 2);
+  const cosT = new Float32Array(cols);
+  const sinT = new Float32Array(cols);
+  for (let j = 0; j < cols; j++) {
+    const a = (j / radialSegs) * Math.PI * 2;
+    cosT[j] = Math.cos(a);
+    sinT[j] = Math.sin(a);
+  }
+
+  let prevTx = 0, prevTy = 1, prevTz = 0;
+  let nx = 1, ny = 0, nz = 0;
+  for (let i = 0; i < rings; i++) {
+    const i0 = Math.max(0, i - 1);
+    const i1 = Math.min(rings - 1, i + 1);
+    let tx = cx[i1] - cx[i0];
+    let ty = cy[i1] - cy[i0];
+    let tz = cz[i1] - cz[i0];
+    const tLen = Math.hypot(tx, ty, tz) || 1;
+    tx /= tLen; ty /= tLen; tz /= tLen;
+
+    if (i === 0) {
+      // Pick non-collinear reference vector for initial normal
+      const rx = Math.abs(tx) < 0.9 ? 1 : 0;
+      const ry = Math.abs(tx) < 0.9 ? 0 : 1;
+      const dot = rx * tx + ry * ty;
+      nx = rx - dot * tx;
+      ny = ry - dot * ty;
+      nz = -dot * tz;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+    } else {
+      // Simple parallel-transport projection (orthogonalize previous normal against new tangent)
+      const dot = nx * tx + ny * ty + nz * tz;
+      nx -= dot * tx; ny -= dot * ty; nz -= dot * tz;
+      const nLen = Math.hypot(nx, ny, nz);
+      if (nLen > 1e-6) {
+        nx /= nLen; ny /= nLen; nz /= nLen;
+      } else {
+        nx = prevTy * tz - prevTz * ty;
+        ny = prevTz * tx - prevTx * tz;
+        nz = prevTx * ty - prevTy * tx;
+        const rLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= rLen; ny /= rLen; nz /= rLen;
+      }
+    }
+    prevTx = tx; prevTy = ty; prevTz = tz;
+
+    // Binormal = T x N
+    const bx = ty * nz - tz * ny;
+    const by = tz * nx - tx * nz;
+    const bz = tx * ny - ty * nx;
+
+    const uVal = i / tubularSegs;
+    const base = i * cols;
+    for (let j = 0; j < cols; j++) {
+      const c = cosT[j];
+      const s = sinT[j];
+      const vx = c * nx + s * bx;
+      const vy = c * ny + s * by;
+      const vz = c * nz + s * bz;
+      const p3 = (base + j) * 3;
+      pos[p3] = cx[i] + vx * radius;
+      pos[p3 + 1] = cy[i] + vy * radius;
+      pos[p3 + 2] = cz[i] + vz * radius;
+      norm[p3] = vx;
+      norm[p3 + 1] = vy;
+      norm[p3 + 2] = vz;
+      const u2 = (base + j) * 2;
+      uv[u2] = uVal;
+      uv[u2 + 1] = j / radialSegs;
+    }
+  }
+
+  const indices = new Uint16Array(tubularSegs * radialSegs * 6);
+  let io = 0;
+  for (let i = 0; i < tubularSegs; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * cols + j;
+      const b = (i + 1) * cols + j;
+      const c = (i + 1) * cols + (j + 1);
+      const d = i * cols + (j + 1);
+      indices[io++] = a;
+      indices[io++] = b;
+      indices[io++] = d;
+      indices[io++] = b;
+      indices[io++] = c;
+      indices[io++] = d;
+    }
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  return g;
 }
 
 /**
