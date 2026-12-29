@@ -71,6 +71,17 @@ import {
   type V80SolarSnapshot,
 } from "@/v80Environment/v80SolarAstronomy";
 import { V92WeatherFXManager, type ShelterRect } from "../world/v92WeatherFX";
+import {
+  buildLocalEnvironmentState,
+  detectUserLocationByIp,
+  fetchLiveWeatherForCoords,
+  isValidTimezone,
+  loadStoredLocalEnv,
+  LOCAL_WEATHER_REFRESH_INTERVAL_MS,
+  saveStoredLocalEnv,
+  shouldRefreshWeather,
+  type DetectedUserLocation,
+} from "../world/v92LocalWeatherSync";
 import { loadV92ConstructionBundle } from "../data/errataDataLoader";
 import { createV92MaterialLibrary } from "../world/v92Materials";
 import { buildV92Terrain } from "../world/v92TerrainBuilder";
@@ -169,6 +180,7 @@ const V92MeritCenterModal = lazy(() =>
   })),
 );
 import { loadSutras, subscribeSutraStore } from "../sutra/v92SutraStore";
+import { V92TouchJoystick, type TouchMoveVector } from "./V92TouchJoystick";
 import { SUTRA_SHELVES, type DigitalSutraRecord, type SutraShelfId } from "../sutra/v92SutraTypes";
 import { hasPermission, resolveCurrentActor } from "../rbac/v92RbacStore";
 import { V93_HALL19_Z } from "../data/v93ExpandedMasterplan";
@@ -393,7 +405,19 @@ interface V92TempleScenePageProps {
 export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [timePreset, setTimePreset] = useState<TimePreset>("dawn");
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth >= 768,
+  );
+  const [isTouchUi, setIsTouchUi] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(pointer: coarse)").matches ||
+      "ontouchstart" in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.innerWidth < 768
+    );
+  });
+  const touchMoveRef = useRef<TouchMoveVector>({ x: 0, y: 0, sprint: false });
   const [overviewMode, setOverviewMode] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeLandmark, setActiveLandmark] = useState("gate");
@@ -425,13 +449,24 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     loadWeatherAudioConfig(),
   );
   const audioEngineRef = useRef<V92TempleAudioEngine | null>(null);
-  const [envState, setEnvState] = useState<V80EnvironmentState>(() =>
-    createDefaultV80EnvironmentState(),
-  );
+  const [envState, setEnvState] = useState<V80EnvironmentState>(() => {
+    const base = createDefaultV80EnvironmentState();
+    const stored = loadStoredLocalEnv();
+    if (stored.autoSyncEnabled && stored.location) {
+      return buildLocalEnvironmentState(base, stored.location, stored.weather);
+    }
+    return base;
+  });
   const [envPanelOpen, setEnvPanelOpen] = useState(false);
-  const [solarSnap, setSolarSnap] = useState<V80SolarSnapshot>(() =>
-    computeV80SolarSnapshot(createDefaultV80EnvironmentState(), Date.now()),
-  );
+  const [solarSnap, setSolarSnap] = useState<V80SolarSnapshot>(() => {
+    const base = createDefaultV80EnvironmentState();
+    const stored = loadStoredLocalEnv();
+    const initialEnv =
+      stored.autoSyncEnabled && stored.location
+        ? buildLocalEnvironmentState(base, stored.location, stored.weather)
+        : base;
+    return computeV80SolarSnapshot(initialEnv, Date.now());
+  });
   const envStateRef = useRef<V80EnvironmentState>(envState);
   const envDirtyRef = useRef(true);
   const envPanelOpenRef = useRef(false);
@@ -495,6 +530,25 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   };
+
+  useEffect(() => {
+    const updateTouchUi = () => {
+      setIsTouchUi(
+        window.matchMedia?.("(pointer: coarse)").matches ||
+          "ontouchstart" in window ||
+          navigator.maxTouchPoints > 0 ||
+          window.innerWidth < 768,
+      );
+    };
+    updateTouchUi();
+    const mq = window.matchMedia?.("(pointer: coarse)");
+    mq?.addEventListener?.("change", updateTouchUi);
+    window.addEventListener("resize", updateTouchUi);
+    return () => {
+      mq?.removeEventListener?.("change", updateTouchUi);
+      window.removeEventListener("resize", updateTouchUi);
+    };
+  }, []);
 
   const refreshMyCliffRoom = () => {
     const uid = authUidRef.current;
@@ -685,7 +739,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       return;
     }
     if (audioUnlocked) {
-      void engine.switchToTrack(resolvedAudioTrack, audioSourceReason === "weather" ? 1.0 : undefined);
+      void engine.switchToTrack(
+        resolvedAudioTrack,
+        audioSourceReason === "weather" ? 0.6 : 0.35,
+      );
     }
   }, [
     audioPrefs,
@@ -747,29 +804,104 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     envDirtyRef.current = true;
   }, [envState]);
 
+  const syncUserLoginWeatherAndTime = async (opts: {
+    forceLocation?: boolean;
+    notify?: boolean;
+    overrideLocation?: DetectedUserLocation;
+  } = {}) => {
+    const stored = loadStoredLocalEnv();
+    const loc =
+      opts.overrideLocation ?? (await detectUserLocationByIp(Boolean(opts.forceLocation)));
+    if (!loc) return;
+
+    const weather = await fetchLiveWeatherForCoords(
+      loc.latitude,
+      loc.longitude,
+      loc.timezone,
+    );
+
+    const nextStored = {
+      autoSyncEnabled: true,
+      location: loc,
+      weather: weather ?? stored.weather,
+    };
+    saveStoredLocalEnv(nextStored);
+
+    const nextEnv = buildLocalEnvironmentState(
+      envStateRef.current,
+      loc,
+      weather ?? stored.weather,
+    );
+    const nextSolar = computeV80SolarSnapshot(nextEnv, Date.now() + envClockOffsetRef.current);
+    envStateRef.current = nextEnv;
+    envDirtyRef.current = true;
+    setEnvState(nextEnv);
+    setSolarSnap(nextSolar);
+
+    if (opts.notify) {
+      const tempText =
+        nextEnv.cachedTemperatureC !== null
+          ? ` ${Math.round(nextEnv.cachedTemperatureC)}°C`
+          : "";
+      showToast(
+        `已同步登录地「${loc.city}」：${nextSolar.localTimeText} · ${V80_WEATHER_LABELS[nextEnv.weatherMode]}${tempText}`,
+      );
+    }
+  };
+
+  // Sync clock offset from server, while automatically detecting user's login location time & live weather
   useEffect(() => {
     if (!sceneReady) return;
     let cancelled = false;
+    const localStored = loadStoredLocalEnv();
+
     void fetch("/api/v80/environment")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.ok || !data.environment) return;
-        const next = data.environment as V80EnvironmentState;
-        if (typeof next.serverNowMs === "number") {
-          envClockOffsetRef.current = next.serverNowMs - Date.now();
+        const srvEnv = data.environment as V80EnvironmentState;
+        if (typeof srvEnv.serverNowMs === "number") {
+          envClockOffsetRef.current = srvEnv.serverNowMs - Date.now();
         }
-        envStateRef.current = next;
-        envDirtyRef.current = true;
-        setEnvState(next);
-        setSolarSnap(computeV80SolarSnapshot(next, Date.now() + envClockOffsetRef.current));
+        // Only fall back to global server state when user disabled local auto-sync and has no local location
+        if (!loadStoredLocalEnv().autoSyncEnabled && !envStateRef.current.location.configured) {
+          envStateRef.current = srvEnv;
+          envDirtyRef.current = true;
+          setEnvState(srvEnv);
+          setSolarSnap(computeV80SolarSnapshot(srvEnv, Date.now() + envClockOffsetRef.current));
+        }
       })
       .catch(() => {
         // Keep local real-time solar calculation if backend endpoint is unreachable
       });
+
+    if (localStored.autoSyncEnabled) {
+      void syncUserLoginWeatherAndTime({ forceLocation: false, notify: true });
+    }
+
+    const timer = window.setInterval(() => {
+      if (loadStoredLocalEnv().autoSyncEnabled) {
+        void syncUserLoginWeatherAndTime({ forceLocation: false, notify: false });
+      }
+    }, LOCAL_WEATHER_REFRESH_INTERVAL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const latest = loadStoredLocalEnv();
+      if (latest.autoSyncEnabled && shouldRefreshWeather(latest.weather?.fetchedAt ?? null)) {
+        void syncUserLoginWeatherAndTime({ forceLocation: false, notify: false });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [sceneReady]);
+    // Re-sync whenever a user signs in / switches account while scene is ready
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneReady, authUser?.uid]);
 
   const handleUpdateEnvironment = async (payload: Record<string, unknown>) => {
     const prev = envStateRef.current;
@@ -909,29 +1041,60 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       }
     }
 
-    try {
-      const res = await fetch("/api/v80/environment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok || !data.environment) {
-        if (data?.error) showToast(String(data.error));
+      if (payload.resetRealtime === true) {
+        saveStoredLocalEnv({
+          ...loadStoredLocalEnv(),
+          autoSyncEnabled: true,
+        });
+        showToast("正在同步登录地实时时间与天气…");
+        await syncUserLoginWeatherAndTime({ forceLocation: true, notify: true });
         return;
       }
-      const next = data.environment as V80EnvironmentState;
-      if (typeof next.serverNowMs === "number") {
-        envClockOffsetRef.current = next.serverNowMs - Date.now();
+
+      if (payload.location && typeof payload.location === "object") {
+        const locRaw = payload.location as Partial<V80EnvironmentState["location"]>;
+        const lat =
+          typeof locRaw.latitude === "number" && Number.isFinite(locRaw.latitude)
+            ? Math.max(-66, Math.min(66, locRaw.latitude))
+            : optimistic.location.latitude;
+        const lon =
+          typeof locRaw.longitude === "number" && Number.isFinite(locRaw.longitude)
+            ? Math.max(-180, Math.min(180, locRaw.longitude))
+            : optimistic.location.longitude;
+        const tzRaw =
+          typeof locRaw.timezone === "string" && locRaw.timezone.trim()
+            ? locRaw.timezone.trim()
+            : optimistic.location.timezone;
+        const tz = isValidTimezone(tzRaw) ? tzRaw : optimistic.location.timezone;
+        const name =
+          typeof locRaw.locationName === "string" && locRaw.locationName.trim()
+            ? locRaw.locationName.trim()
+            : optimistic.location.locationName;
+
+        const customLoc: DetectedUserLocation = {
+          city: name,
+          locationName: name,
+          latitude: lat,
+          longitude: lon,
+          timezone: tz,
+          source: "gps",
+          detectedAt: Date.now(),
+        };
+        if (locRaw.configured && locRaw.weatherProvider === "open-meteo") {
+          await syncUserLoginWeatherAndTime({
+            overrideLocation: customLoc,
+            notify: true,
+          });
+          return;
+        }
       }
-      envStateRef.current = next;
-      envDirtyRef.current = true;
-      setEnvState(next);
-      setSolarSnap(computeV80SolarSnapshot(next, Date.now() + envClockOffsetRef.current));
-    } catch {
-      // Offline / unreachable server: keep optimistic local climate preview active
+
+      // Pause automatic location sync while user is manually previewing time/season/weather
+      saveStoredLocalEnv({
+        ...loadStoredLocalEnv(),
+        autoSyncEnabled: false,
+      });
     }
-  };
 
   const apiRef = useRef<{
     applyTime: (p: TimePreset) => void;
@@ -1463,31 +1626,42 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
     teleportTo(LANDMARKS[0]);
 
-    // Mouse look (works smoothly BOTH with pointer lock AND simple click-drag!)
+    // Mouse & multi-touch drag look (works smoothly with pointer lock, mouse drag, AND phone touch alongside joystick!)
     let dragging = false;
+    let activeLookPointerId: number | null = null;
+    let activeLookPointerType: string = "mouse";
     let lastMouseX = 0;
     let lastMouseY = 0;
     const onPointerDown = (e: PointerEvent) => {
-      if (fp.overview || e.button !== 0) return;
+      if (fp.overview) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (activeLookPointerId !== null) return;
       dragging = true;
+      activeLookPointerId = e.pointerId;
+      activeLookPointerType = e.pointerType;
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      if (activeLookPointerId !== null && e.pointerId !== activeLookPointerId) return;
       dragging = false;
+      activeLookPointerId = null;
     };
     const onPointerMove = (e: PointerEvent) => {
       if (fp.overview) return;
       if (document.pointerLockElement === renderer.domElement) {
         fp.yaw -= e.movementX * 0.0024;
         fp.pitch = THREE.MathUtils.clamp(fp.pitch - e.movementY * 0.0022, -1.22, 1.22);
-      } else if (dragging) {
+      } else if (dragging && e.pointerId === activeLookPointerId) {
         const dx = e.clientX - lastMouseX;
         const dy = e.clientY - lastMouseY;
         lastMouseX = e.clientX;
         lastMouseY = e.clientY;
-        fp.yaw -= dx * 0.0036;
-        fp.pitch = THREE.MathUtils.clamp(fp.pitch - dy * 0.0032, -1.22, 1.22);
+        const isTouch = activeLookPointerType === "touch";
+        const yawSens = isTouch ? 0.0054 : 0.0036;
+        const pitchSens = isTouch ? 0.0044 : 0.0032;
+        fp.yaw -= dx * yawSens;
+        fp.pitch = THREE.MathUtils.clamp(fp.pitch - dy * pitchSens, -1.22, 1.22);
       }
     };
     const onPointerLockChange = () => {
@@ -1495,6 +1669,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     };
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     window.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
@@ -2003,11 +2178,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     const onBlur = () => {
       keys.clear();
       dragging = false;
+      activeLookPointerId = null;
+      touchMoveRef.current = { x: 0, y: 0, sprint: false };
     };
     const onVisibilityChange = () => {
       if (document.hidden) {
         keys.clear();
         dragging = false;
+        activeLookPointerId = null;
+        touchMoveRef.current = { x: 0, y: 0, sprint: false };
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -2086,14 +2265,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       meritWorld.update(dt, camera.position.x, camera.position.z);
 
       if (!fp.overview) {
-        let moveFwd = 0;
-        let moveSide = 0;
+        const touch = touchMoveRef.current;
+        let moveFwd = touch.y;
+        let moveSide = touch.x;
         if (keys.has("w") || keys.has("arrowup")) moveFwd += 1;
         if (keys.has("s") || keys.has("arrowdown")) moveFwd -= 1;
         if (keys.has("d") || keys.has("arrowright")) moveSide += 1;
         if (keys.has("a") || keys.has("arrowleft")) moveSide -= 1;
 
-        if (!fp.seated && (moveFwd !== 0 || moveSide !== 0)) {
+        if (!fp.seated && (Math.abs(moveFwd) > 1e-4 || Math.abs(moveSide) > 1e-4)) {
           // Camera forward projected horizontally from yaw
           const sinY = Math.sin(fp.yaw);
           const cosY = Math.cos(fp.yaw);
@@ -2105,12 +2285,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           let mx = fwdX * moveFwd + rightX * moveSide;
           let mz = fwdZ * moveFwd + rightZ * moveSide;
           const mLen = Math.hypot(mx, mz);
+          const inputMag = Math.min(1, mLen);
           if (mLen > 1e-6) {
             mx /= mLen;
             mz /= mLen;
           }
 
-          const speed = keys.has("shift") ? V92_FAST_WALK_SPEED_MPS : V92_NORMAL_WALK_SPEED_MPS;
+          const sprinting = keys.has("shift") || touch.sprint;
+          const baseSpeed = sprinting ? V92_FAST_WALK_SPEED_MPS : V92_NORMAL_WALK_SPEED_MPS;
+          const speed = baseSpeed * inputMag;
           const totalDist = speed * dt;
           // Sub-step movement into <= 0.16m increments so steep temple stairs (#01 山门殿 etc.) never skip treads or trap under thresholds
           const steps = Math.max(1, Math.ceil(totalDist / 0.16));
@@ -2393,6 +2576,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
         window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
         window.removeEventListener("pointermove", onPointerMove);
         document.removeEventListener("pointerlockchange", onPointerLockChange);
         window.removeEventListener("keydown", onKeyDown);
@@ -2424,7 +2608,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#1e2521] select-none">
-      <div ref={mountRef} className="h-full w-full" />
+      <div ref={mountRef} className="h-full w-full touch-none" />
 
       {/* Subtle distance-faded floating hall name plaques */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -2445,28 +2629,30 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       </div>
 
       {/* Top-left refined title & live formal place badge */}
-      <div className="pointer-events-none fixed left-5 top-4 z-10 flex flex-col gap-1">
+      <div className="pointer-events-none fixed left-3 top-3 z-10 flex flex-col gap-1 sm:left-5 sm:top-4">
         <div className="flex items-center gap-2 text-[#f6efe2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
           <Mountain className="h-4 w-4 text-[#e0b25c]" />
-          <span className="text-base font-semibold tracking-[0.14em]">云上梵境 V9.3</span>
+          <span className="text-sm font-semibold tracking-[0.14em] sm:text-base">云上梵境 V9.3</span>
         </div>
-        <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[#d9ae5a]/35 bg-[#171f1a]/82 px-2.5 py-1 text-xs text-[#f2e5c9]">
+        <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[#d9ae5a]/35 bg-[#171f1a]/82 px-2 py-1 text-[11px] text-[#f2e5c9] sm:px-2.5 sm:text-xs">
           <MapPin className="h-3.5 w-3.5 text-[#e0b25c]" />
           <span className="font-medium tracking-[0.05em]">{currentPlace}</span>
-          <span className="text-[#c5b99e]">· 海拔 {elevationText}</span>
+          <span className="hidden text-[#c5b99e] sm:inline">· 海拔 {elevationText}</span>
         </div>
         <span className="text-[11px] text-[#e5dccb]/85 drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]">
-          {stats.chunks} 地形 · {stats.roads} 道路 · {stats.entities} 建筑 · {stats.doors} 可开合门 · {stats.trees} 植栽 · WASD 漫步 · [O] 开关门 · [Q] 求签 · [P] 祈愿
+          {isTouchUi
+            ? "左下摇杆漫步 · 拖动屏幕转视角"
+            : `${stats.chunks} 地形 · ${stats.roads} 道路 · ${stats.entities} 建筑 · ${stats.doors} 可开合门 · ${stats.trees} 植栽 · WASD 漫步 · [O] 开关门 · [Q] 求签 · [P] 祈愿`}
         </span>
       </div>
 
       {/* Top-right compact actions */}
-      <div className="fixed right-5 top-4 z-10 flex items-center gap-2">
+      <div className="fixed right-3 top-3 z-10 flex max-w-[60vw] flex-wrap items-center justify-end gap-1.5 sm:right-5 sm:top-4 sm:max-w-none sm:gap-2">
         {!overviewMode && (
           <button
             type="button"
             onClick={() => apiRef.current?.requestPointerLock()}
-            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d6cfc0]/30 bg-[#1a221d]/86 px-2.5 py-1.5 text-xs font-medium text-[#e5dccb] transition hover:bg-[#27332b]"
+            className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-[#d6cfc0]/30 bg-[#1a221d]/86 px-2.5 py-1.5 text-xs font-medium text-[#e5dccb] transition hover:bg-[#27332b] md:flex"
           >
             <MousePointerClick className="h-3.5 w-3.5 text-[#e0b25c]" />
             {pointerLocked ? "已锁视角 (ESC)" : "锁视角漫步 (F)"}
@@ -2500,7 +2686,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             const WeatherIcon = getWeatherIcon(envState.weatherMode);
             return <WeatherIcon className="h-3.5 w-3.5 text-[#e0b25c]" />;
           })()}
-          <span>{V80_WEATHER_LABELS[envState.weatherMode]}</span>
+          <span>
+            {envState.location.configured && envState.weatherSyncStatus === "live"
+              ? `${envState.location.locationName} · ${V80_WEATHER_LABELS[envState.weatherMode]}${
+                  envState.cachedTemperatureC !== null
+                    ? ` ${Math.round(envState.cachedTemperatureC)}°C`
+                    : ""
+                }`
+              : V80_WEATHER_LABELS[envState.weatherMode]}
+          </span>
         </button>
         <button
           type="button"
@@ -2777,7 +2971,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           doorSoloState && isRoomEffectivelyOccupied(doorSoloState, nowTickMs) && doorSoloState.occupantUid !== myUid,
         );
         return (
-        <div className={`fixed left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : "bottom-16"}`}>
+        <div className={`fixed left-1/2 z-10 flex max-w-[92vw] flex-wrap items-center justify-center gap-2 -translate-x-1/2 rounded-lg border border-[#e0b25c]/45 bg-[#171f1a]/90 px-3 py-2 text-xs text-[#f5e8cb] shadow-lg ${dockOpen ? "bottom-[176px]" : isTouchUi ? "bottom-[178px]" : "bottom-16"}`}>
           {nearbySeat && (
             <button
               type="button"
@@ -2975,6 +3169,27 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         </div>
         );
       })()}
+
+      {/* Mobile / Touch virtual walk joystick + sprint toggle */}
+      {isTouchUi &&
+        loadingDismissed &&
+        !overviewMode &&
+        !seatedSpot &&
+        !authModalOpen &&
+        !meritModalOpen &&
+        !sutraOpen &&
+        !sutraAdminOpen &&
+        !audioAdminOpen &&
+        !wishModalOpen &&
+        !envPanelOpen &&
+        !audioPanelOpen && (
+          <V92TouchJoystick
+            className={`fixed left-4 z-20 ${dockOpen ? "bottom-[190px]" : "bottom-14"}`}
+            onChange={(vec) => {
+              touchMoveRef.current = vec;
+            }}
+          />
+        )}
 
       {/* Collapsible unified bottom dock — full 28-landmark teleport grid only for verified admins */}
       <div className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2">

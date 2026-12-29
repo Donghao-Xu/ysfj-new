@@ -152,12 +152,17 @@ export class V92TempleAudioEngine {
       return;
     }
 
-    // Fade in new voice
+    // Fade in new voice promptly so entering a new hall/climate feels immediate
     const now = ctx.currentTime;
     const targetGain = Math.max(0, Math.min(1, track.defaultVolume));
     this.activeVoiceTargetGain = targetGain;
+    voice.gain.gain.cancelScheduledValues(now);
     voice.gain.gain.setValueAtTime(0.0001, now);
-    voice.gain.gain.linearRampToValueAtTime(targetGain, now + inSec);
+    if (this.fadeEnabled && inSec > 0.06) {
+      voice.gain.gain.setTargetAtTime(targetGain, now, Math.max(0.06, inSec * 0.35));
+    } else {
+      voice.gain.gain.linearRampToValueAtTime(targetGain, now + inSec);
+    }
 
     this.activeVoice = voice;
     this.currentTrackId = track.id;
@@ -646,16 +651,105 @@ export class V92TempleAudioEngine {
       addTimer(hitWoodfish, 600);
       addTimer(hitBell, 2400);
     } else if (key === "courtyard-ambience") {
-      const breeze = makeLoopedNoise("lowpass", 420, 0.7, 0.34);
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.06;
-      const lg = ctx.createGain();
-      lg.gain.value = 180;
-      lfo.connect(lg);
-      lg.connect(breeze.filter.frequency);
-      lfo.start();
-      oscs.push(lfo);
-      nodes.push(lg);
+      // Serene mountain temple courtyard (NOT rain-like white/pink noise):
+      // Very quiet warm air, sparse eaves wind-chimes (`檐铎风铃`), occasional distant bell, and gentle bird note
+      const air = makeLoopedNoise("lowpass", 190, 0.55, 0.085);
+      const airLfo = ctx.createOscillator();
+      airLfo.frequency.value = 0.055;
+      const airLg = ctx.createGain();
+      airLg.gain.value = 65;
+      airLfo.connect(airLg);
+      airLg.connect(air.filter.frequency);
+      airLfo.start();
+      oscs.push(airLfo);
+      nodes.push(airLg);
+
+      // Subtle warm temple harmonic drone
+      const drone = ctx.createOscillator();
+      drone.type = "sine";
+      drone.frequency.value = 146.83; // D3 gentle warmth
+      const droneG = ctx.createGain();
+      droneG.gain.value = 0.025;
+      drone.connect(droneG);
+      droneG.connect(out);
+      drone.start();
+      oscs.push(drone);
+      nodes.push(droneG);
+
+      // Crisp soft bronze eaves wind-chime (`檐铎`)
+      const chimeNotes = [587.33, 659.25, 783.99, 880.0, 1046.5];
+      const ringEavesChime = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        const f = chimeNotes[Math.floor(Math.random() * chimeNotes.length)];
+        const o1 = ctx.createOscillator();
+        const o2 = ctx.createOscillator();
+        o1.type = "sine";
+        o2.type = "triangle";
+        o1.frequency.setValueAtTime(f, now);
+        o2.frequency.setValueAtTime(f * 2.0, now);
+        const g1 = ctx.createGain();
+        const g2 = ctx.createGain();
+        g1.gain.setValueAtTime(0.0001, now);
+        g1.gain.linearRampToValueAtTime(0.09, now + 0.015);
+        g1.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
+        g2.gain.setValueAtTime(0.0001, now);
+        g2.gain.linearRampToValueAtTime(0.025, now + 0.01);
+        g2.gain.exponentialRampToValueAtTime(0.0001, now + 1.9);
+        o1.connect(g1);
+        o2.connect(g2);
+        g1.connect(out);
+        g2.connect(out);
+        o1.start(now);
+        o2.start(now);
+        o1.stop(now + 4.0);
+        o2.stop(now + 2.0);
+        addTimer(ringEavesChime, 4800 + Math.random() * 5200);
+      };
+
+      // Distant resonant monastery bell
+      const ringDistantBell = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        [146.83, 293.66, 440].forEach((f, idx) => {
+          const o = ctx.createOscillator();
+          o.type = "sine";
+          o.frequency.setValueAtTime(f, now);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(idx === 0 ? 0.09 : idx === 1 ? 0.045 : 0.02, now + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + (6.2 - idx * 1.4));
+          o.connect(g);
+          g.connect(out);
+          o.start(now);
+          o.stop(now + 6.4);
+        });
+        addTimer(ringDistantBell, 14000 + Math.random() * 8000);
+      };
+
+      // Occasional distant mountain bird note
+      const birdNote = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        const f0 = 1950 + Math.random() * 500;
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f0, now);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.22, now + 0.09);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.032, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        o.connect(g);
+        g.connect(out);
+        o.start(now);
+        o.stop(now + 0.18);
+        addTimer(birdNote, 6500 + Math.random() * 7000);
+      };
+
+      addTimer(ringEavesChime, 500);
+      addTimer(ringDistantBell, 2800);
+      addTimer(birdNote, 4500);
     } else if (key === "rain-eaves") {
       // Clear rain wash on clay tiles + gentle water droplets from temple eaves
       makeLoopedNoise("bandpass", 1250, 0.5, 0.72);

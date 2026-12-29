@@ -54,3 +54,10 @@ Thumbs.db
 .cache/
 .local/
 .v80-data/
+
+# Local artifacts & temp files
+.aistudio/
+.tmp_shots/
+.tmp_report_*
+.tmp_verify_*
+dev-dist/

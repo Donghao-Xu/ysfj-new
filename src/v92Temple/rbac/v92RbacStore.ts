@@ -8,6 +8,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from "firebase/firestore";
 import { ADMIN_EMAIL, auth, db } from "@/lib/firebase";
 import {
@@ -395,6 +396,201 @@ export async function removeSubAdmin(
     action: "rbac.manage_admins",
     target: `${target.displayName} (${target.email})`,
     summary: "移除分管理员账号并回收其全部权限",
+    result: "success",
+  });
+  return { ok: true };
+}
+
+export interface ManagedUserRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  profileRole: "member" | "admin";
+  isSuperAdmin: boolean;
+  isCloudAdmin: boolean;
+  isSubAdmin: boolean;
+  subAdminDisabled: boolean;
+  subAdminRole?: SubAdminRecord["role"];
+  totalChantingMinutes: number;
+  chantingSessionsCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+enum RbacFirestoreOp {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+function reportRbacFirestoreError(
+  error: unknown,
+  operationType: RbacFirestoreOp,
+  path: string,
+): string {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((p) => ({
+          providerId: p.providerId,
+          email: p.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
+  return errInfo.error;
+}
+
+/** Load registered users joined with /admins and /subAdmins status from Firestore. */
+export async function listManagedUsersFromCloud(
+  actor: RbacActorContext,
+): Promise<{ ok: boolean; users: ManagedUserRecord[]; error?: string }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    return { ok: false, users: [], error: "请先使用已验证的管理员账号登录。" };
+  }
+  if (!actor.isSuperAdmin && actor.role === "guest" && !hasPermission(actor, "users.manage")) {
+    return { ok: false, users: [], error: "当前账号暂无查看用户列表权限。" };
+  }
+
+  let userDocs;
+  try {
+    userDocs = await getDocs(query(collection(db, "users"), limit(200)));
+  } catch (err) {
+    const msg = reportRbacFirestoreError(err, RbacFirestoreOp.LIST, "users");
+    return { ok: false, users: [], error: `读取用户列表失败：${msg}` };
+  }
+
+  const adminUidSet = new Set<string>();
+  try {
+    const adminDocs = await getDocs(query(collection(db, "admins"), limit(100)));
+    adminDocs.docs.forEach((d) => adminUidSet.add(d.id));
+  } catch (err) {
+    reportRbacFirestoreError(err, RbacFirestoreOp.LIST, "admins");
+  }
+
+  const subAdminMap = new Map<string, SubAdminRecord>();
+  if (actor.isSuperAdmin) {
+    const subs = await syncSubAdminsFromCloud();
+    subs.forEach((s) => subAdminMap.set(s.uid, s));
+  } else {
+    loadSubAdmins().forEach((s) => subAdminMap.set(s.uid, s));
+  }
+
+  const rows: ManagedUserRecord[] = userDocs.docs.map((d) => {
+    const data = d.data();
+    const uid = String(data.uid || d.id);
+    const email = String(data.email || "").trim().toLowerCase();
+    const sub = subAdminMap.get(uid);
+    const isSuper = isSuperAdminEmail(email);
+    const isCloudAdmin = isSuper || adminUidSet.has(uid);
+    const createdAt =
+      typeof data.createdAt?.toMillis === "function" ? data.createdAt.toMillis() : 0;
+    const updatedAt =
+      typeof data.updatedAt?.toMillis === "function" ? data.updatedAt.toMillis() : 0;
+
+    return {
+      uid,
+      email,
+      displayName: String(data.displayName || email.split("@")[0] || "云上行者"),
+      profileRole: data.role === "admin" ? "admin" : "member",
+      isSuperAdmin: isSuper,
+      isCloudAdmin,
+      isSubAdmin: Boolean(sub),
+      subAdminDisabled: Boolean(sub?.disabled),
+      subAdminRole: sub?.role,
+      totalChantingMinutes: Number(data.totalChantingMinutes ?? 0) || 0,
+      chantingSessionsCount: Number(data.chantingSessionsCount ?? 0) || 0,
+      createdAt,
+      updatedAt,
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (a.isSuperAdmin !== b.isSuperAdmin) return a.isSuperAdmin ? -1 : 1;
+    if (a.isCloudAdmin !== b.isCloudAdmin) return a.isCloudAdmin ? -1 : 1;
+    if (a.isSubAdmin !== b.isSubAdmin) return a.isSubAdmin ? -1 : 1;
+    return b.createdAt - a.createdAt;
+  });
+
+  return { ok: true, users: rows };
+}
+
+/** Promote or demote a registered user's full admin status (STRICTLY super_admin ONLY). */
+export async function setUserAdminRole(
+  actor: RbacActorContext,
+  target: Pick<ManagedUserRecord, "uid" | "email" | "displayName">,
+  makeAdmin: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!actor.isSuperAdmin || !auth.currentUser || !isSuperAdminEmail(auth.currentUser.email)) {
+    void recordAuditLog({
+      actor,
+      action: "rbac.manage_admins",
+      target: `${target.displayName} (${target.email})`,
+      summary: `非主管理员尝试${makeAdmin ? "设为" : "取消"}管理员（已拦截）`,
+      result: "denied",
+    });
+    return { ok: false, error: `只有系统主管理员（${ADMIN_EMAIL}）可以设置或取消管理员。` };
+  }
+  if (isSuperAdminEmail(target.email)) {
+    return { ok: false, error: "永久系统管理员账号受最高保护，不可修改或降级。" };
+  }
+  const safeUid = target.uid.trim();
+  if (!safeUid || !/^[a-zA-Z0-9_-]{1,128}$/.test(safeUid)) {
+    return { ok: false, error: "目标用户 UID 格式无效。" };
+  }
+  const safeEmail = target.email.trim().toLowerCase().slice(0, 160);
+  if (!safeEmail || !safeEmail.includes("@")) {
+    return { ok: false, error: "目标用户缺少有效邮箱地址。" };
+  }
+
+  try {
+    if (makeAdmin) {
+      await setDoc(doc(db, "admins", safeUid), {
+        email: safeEmail,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await deleteDoc(doc(db, "admins", safeUid));
+    }
+  } catch (err) {
+    const msg = reportRbacFirestoreError(
+      err,
+      makeAdmin ? RbacFirestoreOp.WRITE : RbacFirestoreOp.DELETE,
+      `admins/${safeUid}`,
+    );
+    return { ok: false, error: `更新管理员名单失败：${msg}` };
+  }
+
+  try {
+    await updateDoc(doc(db, "users", safeUid), {
+      role: makeAdmin ? "admin" : "member",
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = reportRbacFirestoreError(err, RbacFirestoreOp.UPDATE, `users/${safeUid}`);
+    return {
+      ok: false,
+      error: `管理员名单已更新，但同步用户资料角色失败：${msg}`,
+    };
+  }
+
+  void recordAuditLog({
+    actor,
+    action: "rbac.manage_admins",
+    target: `${target.displayName} (${safeEmail})`,
+    summary: makeAdmin ? "将用户提升为管理员（已写入 /admins 与 /users）" : "取消管理员身份，恢复为普通用户",
     result: "success",
   });
   return { ok: true };

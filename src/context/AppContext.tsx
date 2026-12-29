@@ -343,6 +343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [emailVerifiedState, setEmailVerifiedState] = useState(false);
   const [authVersion, setAuthVersion] = useState(0);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [localState, setLocalState] = useState<LocalState>(loadLocalState);
   const [content, setContent] = useState<ContentBundle>(loadCachedContent);
   const [cloudSynced, setCloudSynced] = useState(false);
@@ -483,6 +484,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (user: User) => {
       if (!user.emailVerified) {
         setProfile(null);
+        setIsCloudAdmin(false);
         return;
       }
 
@@ -520,6 +522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               createdAt: serverTimestamp(),
             });
           }
+          setIsCloudAdmin(isOwnerAdmin);
           setProfile({
             uid: user.uid,
             displayName: initialName,
@@ -533,8 +536,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         } else {
           const data = snap.data() as UserProfile;
+          let hasAdminDoc = isOwnerAdmin;
+          const adminRef = doc(db, "admins", user.uid);
           if (isOwnerAdmin) {
-            const adminRef = doc(db, "admins", user.uid);
             const adminSnap = await getDoc(adminRef);
             if (!adminSnap.exists()) {
               await setDoc(adminRef, {
@@ -548,7 +552,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 updatedAt: serverTimestamp(),
               }).catch(() => {});
             }
+          } else {
+            try {
+              const adminSnap = await getDoc(adminRef);
+              hasAdminDoc = adminSnap.exists();
+            } catch {
+              hasAdminDoc = false;
+            }
           }
+          setIsCloudAdmin(hasAdminDoc);
           setProfile({
             uid: data.uid,
             displayName: data.displayName,
@@ -622,6 +634,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         void loadUserProfile(user);
       } else {
         setProfile(null);
+        setIsCloudAdmin(false);
       }
     });
     return () => unsubscribe();
@@ -631,8 +644,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = Boolean(
     authUser &&
       emailVerifiedState &&
-      authUser.email &&
-      authUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
+      (isCloudAdmin ||
+        (authUser.email && authUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase())),
   );
 
   // Derived active user state (cloud profile when verified & loaded, else localState)

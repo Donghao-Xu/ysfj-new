@@ -1,6 +1,8 @@
 import {
   CheckCircle2,
   ClipboardList,
+  Copy,
+  Crown,
   Lock,
   Plus,
   RefreshCw,
@@ -8,20 +10,26 @@ import {
   ShieldAlert,
   Trash2,
   UserCheck,
+  UserMinus,
+  Users,
   UserX,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ADMIN_EMAIL } from "@/lib/firebase";
 import {
+  hasPermission,
+  listManagedUsersFromCloud,
   loadAuditLogs,
   loadSubAdmins,
   removeSubAdmin,
   resolveCurrentActor,
+  setUserAdminRole,
   subscribeRbacStore,
   syncAuditLogsFromCloud,
   syncSubAdminsFromCloud,
   upsertSubAdmin,
+  type ManagedUserRecord,
 } from "../rbac/v92RbacStore";
 import {
   ALL_PERMISSIONS,
@@ -38,16 +46,23 @@ interface V92RbacAdminPanelProps {
   actor?: RbacActorContext;
 }
 
-type SubTab = "matrix" | "admins" | "audit";
+type SubTab = "users" | "admins" | "matrix" | "audit";
 
 export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelProps) {
   const effectiveActor = actor ?? resolveCurrentActor();
   const isSuperAdmin = effectiveActor.isSuperAdmin;
+  const canViewUsers = isSuperAdmin || hasPermission(effectiveActor, "users.manage");
   const canViewAudit = isSuperAdmin || effectiveActor.permissions.has("audit.view");
 
-  const [subTab, setSubTab] = useState<SubTab>("matrix");
+  const [subTab, setSubTab] = useState<SubTab>(canViewUsers ? "users" : "matrix");
   const [subAdmins, setSubAdmins] = useState<SubAdminRecord[]>(() => loadSubAdmins());
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => loadAuditLogs());
+  const [managedUsers, setManagedUsers] = useState<ManagedUserRecord[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "subadmin" | "member">("all");
+  const [busyUid, setBusyUid] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -67,6 +82,28 @@ export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelP
   const [auditFilter, setAuditFilter] = useState<"all" | "success" | "denied" | "error">("all");
   const [auditSearch, setAuditSearch] = useState("");
 
+  const flash = (kind: "ok" | "err", text: string) => {
+    setNotice({ kind, text });
+    window.setTimeout(() => setNotice(null), 4500);
+  };
+
+  const refreshManagedUsers = useCallback(async () => {
+    if (!canViewUsers) return;
+    setUsersLoading(true);
+    setUsersError(null);
+    try {
+      const res = await listManagedUsersFromCloud(effectiveActor);
+      if (res.ok) {
+        setManagedUsers(res.users);
+      } else {
+        setUsersError(res.error || "加载用户列表失败。");
+      }
+    } finally {
+      setUsersLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canViewUsers, effectiveActor.uid, effectiveActor.isSuperAdmin, effectiveActor.role]);
+
   useEffect(() => {
     const unsub = subscribeRbacStore(() => {
       setSubAdmins(loadSubAdmins());
@@ -75,23 +112,22 @@ export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelP
     if (isSuperAdmin) {
       void syncSubAdminsFromCloud().then(setSubAdmins);
     }
+    if (canViewUsers) {
+      void refreshManagedUsers();
+    }
     if (canViewAudit) {
       void syncAuditLogsFromCloud().then(setAuditLogs);
     }
     return unsub;
-  }, [isSuperAdmin, canViewAudit]);
-
-  const flash = (kind: "ok" | "err", text: string) => {
-    setNotice({ kind, text });
-    window.setTimeout(() => setNotice(null), 4500);
-  };
+  }, [isSuperAdmin, canViewUsers, canViewAudit, refreshManagedUsers]);
 
   const handleRefreshCloud = async () => {
     setSyncing(true);
     try {
       if (isSuperAdmin) setSubAdmins(await syncSubAdminsFromCloud());
+      if (canViewUsers) await refreshManagedUsers();
       if (canViewAudit) setAuditLogs(await syncAuditLogsFromCloud());
-      flash("ok", "已同步云端权限名单与操作日志。");
+      flash("ok", "已同步云端用户列表、权限名单与操作日志。");
     } finally {
       setSyncing(false);
     }
@@ -180,6 +216,63 @@ export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelP
     flash("ok", `已移除分管理员「${record.displayName}」并回收全部权限。`);
   };
 
+  const handleToggleAdminRole = async (user: ManagedUserRecord, makeAdmin: boolean) => {
+    setBusyUid(user.uid);
+    try {
+      const res = await setUserAdminRole(effectiveActor, user, makeAdmin);
+      if (!res.ok) {
+        flash("err", res.error || "更新管理员身份失败。");
+        return;
+      }
+      await refreshManagedUsers();
+      flash(
+        "ok",
+        makeAdmin
+          ? `已将「${user.displayName}」设为管理员！对方刷新页面或重新登录后即可进入后台。`
+          : `已取消「${user.displayName}」的管理员身份，恢复为普通用户。`,
+      );
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handlePrefillSubAdmin = (user: ManagedUserRecord) => {
+    const existingSub = subAdmins.find((s) => s.uid === user.uid);
+    if (existingSub) {
+      startEdit(existingSub);
+      return;
+    }
+    setEditingUid(null);
+    setFormUid(user.uid);
+    setFormEmail(user.email);
+    setFormName(user.displayName);
+    setFormRole("content_admin");
+    setFormPerms(ROLE_PRESETS.find((r) => r.id === "content_admin")?.defaultPermissions ?? []);
+    setFormDisabled(false);
+    setFormNote("");
+    setSubTab("admins");
+  };
+
+  const handleCopyUid = (uid: string) => {
+    try {
+      void navigator.clipboard?.writeText(uid);
+      flash("ok", `已复制 UID：${uid}`);
+    } catch {
+      flash("err", "当前环境不支持自动复制，请手动选择复制。");
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return managedUsers.filter((u) => {
+      if (userRoleFilter === "admin" && !u.isCloudAdmin) return false;
+      if (userRoleFilter === "subadmin" && !u.isSubAdmin) return false;
+      if (userRoleFilter === "member" && (u.isCloudAdmin || u.isSubAdmin)) return false;
+      if (q && !`${u.displayName} ${u.email} ${u.uid}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [managedUsers, userSearch, userRoleFilter]);
+
   const filteredLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
     return auditLogs.filter((l) => {
@@ -265,8 +358,9 @@ export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelP
       {/* Sub-navigation */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: "matrix" as const, label: "权限矩阵与安全规则" },
+          { id: "users" as const, label: `用户管理 (${managedUsers.length})` },
           { id: "admins" as const, label: `分管理员授权 (${subAdmins.length})` },
+          { id: "matrix" as const, label: "权限矩阵与安全规则" },
           { id: "audit" as const, label: `操作审计日志 (${auditLogs.length})` },
         ].map((t) => (
           <button
@@ -283,6 +377,199 @@ export function V92RbacAdminPanel({ theme = "light", actor }: V92RbacAdminPanelP
           </button>
         ))}
       </div>
+
+      {/* USERS MANAGEMENT TAB */}
+      {subTab === "users" && (
+        <div className="space-y-4">
+          {!canViewUsers ? (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[12px] text-amber-800">
+              <ShieldAlert className="h-5 w-5 shrink-0" />
+              当前账号暂无查看注册用户列表（users.manage）权限。
+            </div>
+          ) : (
+            <>
+              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${cardCls}`}>
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  <input
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="搜索用户昵称、邮箱或 UID…"
+                    className={`min-w-[200px] flex-1 rounded-lg border px-3 py-1.5 text-[12px] ${inputCls}`}
+                  />
+                  <select
+                    value={userRoleFilter}
+                    onChange={(e) =>
+                      setUserRoleFilter(e.target.value as typeof userRoleFilter)
+                    }
+                    className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${inputCls}`}
+                  >
+                    <option value="all">全部用户</option>
+                    <option value="admin">管理员</option>
+                    <option value="subadmin">分管理员</option>
+                    <option value="member">普通用户</option>
+                  </select>
+                </div>
+                <div className={`flex flex-wrap items-center gap-3 text-[11px] ${subText}`}>
+                  <span>共 {managedUsers.length} 人</span>
+                  <span>管理员 {managedUsers.filter((u) => u.isCloudAdmin).length}</span>
+                  <span>分管理员 {managedUsers.filter((u) => u.isSubAdmin).length}</span>
+                  <span>
+                    普通用户 {managedUsers.filter((u) => !u.isCloudAdmin && !u.isSubAdmin).length}
+                  </span>
+                </div>
+              </div>
+
+              {!isSuperAdmin && (
+                <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-800">
+                  <Lock className="h-4 w-4 shrink-0" />
+                  当前为只读查看模式：只有永久系统管理员（{ADMIN_EMAIL}）可以将用户设为管理员、取消管理员或授权分管理员。
+                </div>
+              )}
+
+              {usersError && (
+                <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[12px] text-red-700">
+                  {usersError}
+                </div>
+              )}
+
+              <div className={`overflow-hidden rounded-xl border ${cardCls}`}>
+                <div className="flex items-center justify-between border-b border-black/10 px-4 py-2.5 text-[13px] font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <Users className="h-4 w-4 text-[#9a4a24]" />
+                    注册用户列表（匹配 {filteredUsers.length} 人）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void refreshManagedUsers()}
+                    disabled={usersLoading}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-normal disabled:opacity-50 ${btnGhost}`}
+                  >
+                    <RefreshCw className={`h-3 w-3 ${usersLoading ? "animate-spin" : ""}`} />
+                    刷新列表
+                  </button>
+                </div>
+
+                {usersLoading && managedUsers.length === 0 ? (
+                  <div className={`p-8 text-center text-[12px] ${subText}`}>
+                    正在从云端读取注册用户…
+                  </div>
+                ) : filteredUsers.length === 0 ? (
+                  <div className={`p-8 text-center text-[12px] ${subText}`}>
+                    {managedUsers.length === 0
+                      ? "暂无已验证并创建资料的云端用户。"
+                      : "没有找到符合筛选条件的用户。"}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-black/8">
+                    {filteredUsers.map((u) => {
+                      const isBusy = busyUid === u.uid;
+                      return (
+                        <div
+                          key={u.uid}
+                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                        >
+                          <div className="flex min-w-0 items-start gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#9a4a24]/15 text-[13px] font-bold text-[#9a4a24]">
+                              {(u.displayName || u.email || "?").slice(0, 1).toUpperCase()}
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-[13px] font-bold">
+                                  {u.displayName}
+                                </span>
+                                {u.isSuperAdmin ? (
+                                  <span className="inline-flex items-center gap-1 rounded bg-[#9a4a24] px-1.5 py-0.5 text-[10px] font-medium text-white">
+                                    <Crown className="h-3 w-3" />
+                                    永久系统管理员
+                                  </span>
+                                ) : u.isCloudAdmin ? (
+                                  <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                    <Shield className="h-3 w-3" />
+                                    管理员
+                                  </span>
+                                ) : u.isSubAdmin ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                      u.subAdminDisabled
+                                        ? "bg-rose-100 text-rose-800"
+                                        : "bg-sky-100 text-sky-800"
+                                    }`}
+                                  >
+                                    {roleLabelOf(u.subAdminRole || "custom_admin")}
+                                    {u.subAdminDisabled ? "（已停用）" : ""}
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-medium">
+                                    普通用户
+                                  </span>
+                                )}
+                              </div>
+                              <div className={`text-[11px] ${subText}`}>
+                                邮箱：{u.email || "未记录"}
+                                {u.createdAt > 0
+                                  ? ` · 注册：${new Date(u.createdAt).toLocaleDateString()}`
+                                  : ""}
+                              </div>
+                              <div className={`flex flex-wrap items-center gap-2 text-[10px] ${subText}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyUid(u.uid)}
+                                  className="inline-flex cursor-pointer items-center gap-1 hover:text-[#9a4a24]"
+                                  title="点击复制 UID"
+                                >
+                                  <Copy className="h-2.5 w-2.5" />
+                                  UID：{u.uid}
+                                </button>
+                                <span>
+                                  · 诵经 {u.totalChantingMinutes} 分钟（{u.chantingSessionsCount} 次）
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {isSuperAdmin && !u.isSuperAdmin && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {u.isCloudAdmin ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleToggleAdminRole(u, false)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                                >
+                                  <UserMinus className="h-3.5 w-3.5" />
+                                  {isBusy ? "处理中…" : "取消管理员"}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleToggleAdminRole(u, true)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#9a4a24] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#823c1b] disabled:opacity-50"
+                                >
+                                  <Crown className="h-3.5 w-3.5" />
+                                  {isBusy ? "处理中…" : "设为管理员"}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handlePrefillSubAdmin(u)}
+                                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${btnGhost}`}
+                              >
+                                <Shield className="h-3.5 w-3.5" />
+                                {u.isSubAdmin ? "编辑分管理员" : "授权分管理员"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* MATRIX TAB */}
       {subTab === "matrix" && (

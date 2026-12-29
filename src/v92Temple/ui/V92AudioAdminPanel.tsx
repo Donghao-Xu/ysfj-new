@@ -45,16 +45,13 @@ import {
 import { V92TempleAudioEngine } from "../audio/v92AudioEngine";
 import {
   ACCEPTED_AUDIO_EXTENSIONS,
-  AUDIO_BUILDING_OPTIONS,
   AUDIO_CATEGORIES,
   AUDIO_MAJOR_SCENES,
-  AUDIO_SCENE_RULES,
   MAX_UPLOAD_BYTES,
   TEMPLE_SFX_META,
   WEATHER_AUDIO_GROUPS,
   type AudioCategory,
   type AudioMajorSceneId,
-  type AudioSceneRule,
   type BackgroundAudioPrefs,
   type BackgroundAudioTrack,
   type SceneTrackBindings,
@@ -139,8 +136,6 @@ export function V92AudioAdminPanel({
   const [newLoop, setNewLoop] = useState(true);
   const [newFadeIn, setNewFadeIn] = useState(2.0);
   const [newFadeOut, setNewFadeOut] = useState(1.8);
-  const [newBuildings, setNewBuildings] = useState<string[]>([]);
-  const [newScenes, setNewScenes] = useState<AudioSceneRule[]>([]);
   const [busy, setBusy] = useState(false);
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -264,8 +259,8 @@ export function V92AudioAdminPanel({
         fadeOutSec: newFadeOut,
         enabled: true,
         sortOrder: tracks.length + 1,
-        targetBuildings: newBuildings,
-        sceneRules: newScenes,
+        targetBuildings: [],
+        sceneRules: [],
         updatedAt: Date.now(),
       };
       saveAudioTracks([...tracks, newTrack]);
@@ -280,8 +275,6 @@ export function V92AudioAdminPanel({
       setNewDesc("");
       setNewCopyright("");
       setNewFile(null);
-      setNewBuildings([]);
-      setNewScenes([]);
       setShowCreateForm(false);
       showNotice(`已上传并添加音效「${cleanName}」。`);
     } catch {
@@ -485,10 +478,10 @@ export function V92AudioAdminPanel({
       effectiveActor,
       "audio.rules",
       sceneMeta?.label || sceneId,
-      "设置大场景背景音",
+      "设置地点背景音乐",
     );
     if (!permCheck.ok) {
-      showNotice(permCheck.error || "无修改场景配乐权限。", "warn");
+      showNotice(permCheck.error || "无修改地点背景音乐权限。", "warn");
       return;
     }
     const next: SceneTrackBindings = {
@@ -505,26 +498,26 @@ export function V92AudioAdminPanel({
       actor: effectiveActor,
       action: "audio.rules",
       target: sceneMeta?.label || sceneId,
-      summary: `设置场景背景音为「${chosenName}」`,
+      summary: `设置地点背景音乐为「${chosenName}」`,
       result: "success",
     });
-    showNotice(`已将「${sceneMeta?.label || sceneId}」的背景音设为「${chosenName}」。`);
+    showNotice(`已将「${sceneMeta?.label || sceneId}」的背景音乐设为「${chosenName}」。`);
   };
 
   const handleResetAllSceneBindings = () => {
     const permCheck = assertPermission(
       effectiveActor,
       "audio.rules",
-      "全部10大场景配乐",
-      "恢复默认场景配乐",
+      "全部地点背景音乐",
+      "恢复默认背景音乐分配",
     );
     if (!permCheck.ok) {
-      showNotice(permCheck.error || "无修改场景配乐权限。", "warn");
+      showNotice(permCheck.error || "无修改地点背景音乐权限。", "warn");
       return;
     }
     const def = resetSceneBindings();
     setSceneBindings(def);
-    showNotice("已恢复全部 10 大场景的默认背景音配置。");
+    showNotice("已恢复全部地点的默认背景音乐配置。");
   };
 
   const handleToggleWeatherAutoAudio = () => {
@@ -532,8 +525,8 @@ export function V92AudioAdminPanel({
     const permCheck = assertPermission(
       effectiveActor,
       "audio.rules",
-      "气候自动配乐总开关",
-      nextEnabled ? "启用气候自动切换背景音" : "关闭气候自动切换背景音",
+      "气候自动切换总开关",
+      nextEnabled ? "启用气候自动切换背景音乐" : "关闭气候自动切换背景音乐",
     );
     if (!permCheck.ok) {
       showNotice(permCheck.error || "无修改气候配乐权限。", "warn");
@@ -545,11 +538,11 @@ export function V92AudioAdminPanel({
     void recordAuditLog({
       actor: effectiveActor,
       action: "audio.rules",
-      target: "气候自动配乐",
-      summary: nextEnabled ? "启用气候自动切换背景音" : "关闭气候自动切换背景音",
+      target: "气候背景音乐",
+      summary: nextEnabled ? "启用气候自动切换背景音乐" : "关闭气候自动切换背景音乐",
       result: "success",
     });
-    showNotice(nextEnabled ? "已启用气候自动切换背景音。" : "已关闭气候自动切换，改为仅随场景切换。");
+    showNotice(nextEnabled ? "已启用气候自动切换背景音乐。" : "已关闭气候自动切换，改为仅随地点切换背景音乐。");
   };
 
   const handleWeatherBindingChange = (groupId: WeatherAudioGroupId, value: string) => {
@@ -558,7 +551,7 @@ export function V92AudioAdminPanel({
       effectiveActor,
       "audio.rules",
       meta?.label || groupId,
-      "设置气候背景音",
+      "设置气候背景音乐",
     );
     if (!permCheck.ok) {
       showNotice(permCheck.error || "无修改气候配乐权限。", "warn");
@@ -573,7 +566,7 @@ export function V92AudioAdminPanel({
     setWeatherConfig(next);
     const chosenName =
       normalized === null
-        ? "跟随当前场景"
+        ? "跟随当前地点背景音乐"
         : normalized === "mute"
           ? "静音"
           : tracks.find((t) => t.id === normalized)?.name ?? normalized;
@@ -740,9 +733,6 @@ export function V92AudioAdminPanel({
     showNotice(`已恢复「${meta?.label || sfxId}」为系统内置音效。`);
   };
 
-  const toggleChip = <T extends string>(arr: T[], val: T): T[] =>
-    arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val];
-
   // Theme class helpers
   const cardCls = isDark
     ? "border-[#e0b25c]/22 bg-[#1c2620] text-[#f2e6ce]"
@@ -783,7 +773,7 @@ export function V92AudioAdminPanel({
             寺院音效管理
           </h2>
           <p className={`mt-0.5 text-[11px] ${subTextCls}`}>
-            管理背景音源库、10 大核心场景配乐、气候自动切换配乐及法器特定音效（木鱼声、钟声、鼓声）。
+            统一管理背景音乐曲库、不同地点的背景音乐分配、气候自动切换及法器音效（木鱼声、钟声、鼓声）。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -818,9 +808,9 @@ export function V92AudioAdminPanel({
       {/* Primary Section Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#e0b25c]/20 pb-2">
         {[
-          { id: "library" as const, label: "背景音源库", icon: FileAudio },
-          { id: "scenes" as const, label: "10大场景配乐", icon: MapPin },
-          { id: "weather" as const, label: "气候配乐", icon: CloudRain },
+          { id: "library" as const, label: "背景音乐曲库", icon: FileAudio },
+          { id: "scenes" as const, label: "地点背景音乐", icon: MapPin },
+          { id: "weather" as const, label: "气候背景音乐", icon: CloudRain },
           { id: "sfx" as const, label: "法器特定音效（木鱼·钟·鼓）", icon: Bell },
         ].map((t) => {
           const Icon = t.icon;
@@ -856,12 +846,12 @@ export function V92AudioAdminPanel({
         </div>
       )}
 
-      {/* === TAB: 10 Major Scenes Background Music === */}
+      {/* === TAB: Per-Location Background Music === */}
       {sectionTab === "scenes" && (
         <div className="space-y-3">
           <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${cardCls}`}>
             <p className={`text-[11px] leading-5 ${subTextCls}`}>
-              为以下 10 个寺院核心大场景分别指定背景音；访客进入对应区域时自动淡入切换。普通用户仅在静修区房间内静修时可自主更换背景音。
+              为以下各个地点分别指定背景音乐；访客进入或切换到对应地点时立即更换。普通用户仅在静修区房间内静修时可自主更换背景音乐。
             </p>
             <button
               type="button"
@@ -870,7 +860,7 @@ export function V92AudioAdminPanel({
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
             >
               <RotateCcw className="h-3 w-3" />
-              恢复默认场景配乐
+              恢复默认地点音乐
             </button>
           </div>
 
@@ -903,9 +893,9 @@ export function V92AudioAdminPanel({
                       value={boundId}
                       onChange={(e) => handleSceneBindingChange(scene.id, e.target.value)}
                       className={`${inputCls} flex-1`}
-                      aria-label={`${scene.label}背景音`}
+                      aria-label={`${scene.label}背景音乐`}
                     >
-                      <option value="mute">静音（不播放背景音）</option>
+                      <option value="mute">静音（不播放背景音乐）</option>
                       {[...tracks]
                         .filter((t) => t.enabled)
                         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -939,9 +929,9 @@ export function V92AudioAdminPanel({
         <div className="space-y-3">
           <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${cardCls}`}>
             <div className="space-y-0.5">
-              <div className="text-[12px] font-semibold">气候自动切换背景音</div>
+              <div className="text-[12px] font-semibold">气候自动切换背景音乐</div>
               <p className={`text-[11px] leading-5 ${subTextCls}`}>
-                开启后，当实时天气进入雨天、雷雨、下雪或大风时，自动淡入切换为对应气候氛围音；晴朗、多云、阴天及雨后初晴自动跟随 10 大场景配乐。普通用户在静修区房间内静修时自主选定的声音仍具最高优先级。
+                开启后，当实时天气进入雨天、雷雨、下雪或大风时，自动切换为对应气候背景音乐；晴朗、多云、阴天及雨后初晴自动跟随各个地点的背景音乐。普通用户在静修区房间内静修时自主选定的声音仍具最高优先级。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -998,7 +988,7 @@ export function V92AudioAdminPanel({
                                 : "bg-[#dcebdc] text-[#264b2c]"
                         }`}
                       >
-                        {boundVal === null ? "跟随场景" : boundVal === "mute" ? "静音" : "覆盖场景"}
+                        {boundVal === null ? "跟随地点" : boundVal === "mute" ? "静音" : "覆盖地点"}
                       </span>
                     </div>
                     <p className={`mt-0.5 text-[10px] leading-4 ${subTextCls}`}>
@@ -1011,10 +1001,10 @@ export function V92AudioAdminPanel({
                       value={selectValue}
                       onChange={(e) => handleWeatherBindingChange(group.id, e.target.value)}
                       className={`${inputCls} flex-1`}
-                      aria-label={`${group.label}背景音`}
+                      aria-label={`${group.label}背景音乐`}
                     >
-                      <option value="__follow__">跟随当前场景（不覆盖）</option>
-                      <option value="mute">静音（不播放背景音）</option>
+                      <option value="__follow__">跟随当前地点背景音乐（不覆盖）</option>
+                      <option value="mute">静音（不播放背景音乐）</option>
                       {[...tracks]
                         .filter((t) => t.enabled)
                         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -1326,40 +1316,8 @@ export function V92AudioAdminPanel({
             </label>
           </div>
 
-          <div>
-            <div className={`mb-1 text-[10px] ${subTextCls}`}>场景播放规则</div>
-            <div className="flex flex-wrap gap-1.5">
-              {AUDIO_SCENE_RULES.map((rule) => (
-                <button
-                  key={rule.id}
-                  type="button"
-                  onClick={() => setNewScenes(toggleChip(newScenes, rule.id))}
-                  className={`cursor-pointer rounded px-2 py-1 text-[10px] ${
-                    newScenes.includes(rule.id) ? tabActiveCls : tabIdleCls
-                  }`}
-                >
-                  {rule.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className={`mb-1 text-[10px] ${subTextCls}`}>对应建筑绑定（可选）</div>
-            <div className="flex flex-wrap gap-1">
-              {AUDIO_BUILDING_OPTIONS.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setNewBuildings(toggleChip(newBuildings, b.id))}
-                  className={`cursor-pointer rounded px-2 py-0.5 text-[10px] ${
-                    newBuildings.includes(b.id) ? tabActiveCls : tabIdleCls
-                  }`}
-                >
-                  {b.label}
-                </button>
-              ))}
-            </div>
+          <div className={`rounded-lg border px-3 py-2 text-[11px] ${subTextCls} ${isDark ? "border-[#e0b25c]/18 bg-[#141c17]" : "border-[#e4d8c3] bg-[#f6f0e5]"}`}>
+            上传后可在「地点背景音乐」或「气候背景音乐」中直接指定播放位置，不再单独配置场景规则。
           </div>
 
           <button
@@ -1548,19 +1506,19 @@ export function V92AudioAdminPanel({
                 >
                   <div className="font-semibold">完整使用位置（共 {usages.length} 处）</div>
                   {usages.length === 0 ? (
-                    <div className={`mt-1 ${subTextCls}`}>当前未绑定任何建筑或场景，可安全删除。</div>
+                    <div className={`mt-1 ${subTextCls}`}>当前未绑定任何地点或气候，可安全删除。</div>
                   ) : (
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {usages.map((u, idx) => (
                         <span key={idx} className={`rounded px-2 py-0.5 ${tabIdleCls}`}>
                           {u.kind === "major-scene"
-                            ? "大场景："
+                            ? "地点："
                             : u.kind === "weather-group"
                               ? "气候："
                               : u.kind === "building"
-                                ? "建筑："
+                                ? "旧建筑："
                                 : u.kind === "scene"
-                                  ? "场景："
+                                  ? "旧规则："
                                   : "偏好："}
                           {u.label}
                         </span>
@@ -1576,7 +1534,7 @@ export function V92AudioAdminPanel({
                   <div className="flex items-center gap-1.5 text-[#ef4444]">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <span>
-                      该音频正被 <strong>{usages.length}</strong> 处建筑/场景或用户偏好使用，建议先解除绑定或改用停用。仍要强制删除吗？
+                      该音频正被 <strong>{usages.length}</strong> 处地点/气候或用户偏好使用，建议先解除绑定或改用停用。仍要强制删除吗？
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1724,50 +1682,8 @@ export function V92AudioAdminPanel({
               </div>
             </div>
 
-            <div>
-              <div className={`mb-1 text-[10px] ${subTextCls}`}>场景播放规则</div>
-              <div className="flex flex-wrap gap-1.5">
-                {AUDIO_SCENE_RULES.map((rule) => (
-                  <button
-                    key={rule.id}
-                    type="button"
-                    onClick={() =>
-                      setEditing({
-                        ...editing,
-                        sceneRules: toggleChip(editing.sceneRules, rule.id),
-                      })
-                    }
-                    className={`cursor-pointer rounded px-2 py-1 text-[10px] ${
-                      editing.sceneRules.includes(rule.id) ? tabActiveCls : tabIdleCls
-                    }`}
-                  >
-                    {rule.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className={`mb-1 text-[10px] ${subTextCls}`}>对应建筑</div>
-              <div className="flex flex-wrap gap-1">
-                {AUDIO_BUILDING_OPTIONS.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() =>
-                      setEditing({
-                        ...editing,
-                        targetBuildings: toggleChip(editing.targetBuildings, b.id),
-                      })
-                    }
-                    className={`cursor-pointer rounded px-2 py-0.5 text-[10px] ${
-                      editing.targetBuildings.includes(b.id) ? tabActiveCls : tabIdleCls
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
+            <div className={`rounded-lg border px-3 py-2 text-[11px] ${subTextCls} ${isDark ? "border-[#e0b25c]/18 bg-[#141c17]" : "border-[#e4d8c3] bg-[#f6f0e5]"}`}>
+              如需修改该曲目播放的地点或气候，请切换到「地点背景音乐」或「气候背景音乐」标签页设置。
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

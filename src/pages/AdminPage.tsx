@@ -138,9 +138,26 @@ export function AdminPage() {
           return;
         }
         const localActor = resolveCurrentActor(user);
-        if (localActor.isSuperAdmin || isAdmin) {
+        if (localActor.isSuperAdmin) {
           if (!cancelled) setCloudActor(localActor);
           void syncSubAdminsFromCloud();
+          void syncAuditLogsFromCloud();
+          return;
+        }
+        if (isAdmin && user.emailVerified) {
+          const adminPerms = ALL_PERMISSIONS.map((p) => p.key).filter(
+            (p) => !SUPER_ADMIN_ONLY_PERMISSIONS.has(p),
+          );
+          const promotedActor: RbacActorContext = {
+            uid: user.uid,
+            email: user.email || "",
+            emailVerified: true,
+            role: "operations_admin",
+            isSuperAdmin: false,
+            permissions: new Set(adminPerms),
+            disabled: false,
+          };
+          if (!cancelled) setCloudActor(promotedActor);
           void syncAuditLogsFromCloud();
           return;
         }
@@ -666,10 +683,14 @@ export function AdminPage() {
             },
             {
               id: "rbac" as const,
-              title: "系统权限管理",
-              subtitle: "管理员授权与审计日志",
+              title: "用户与权限管理",
+              subtitle: "用户列表、设管理员与审计",
               icon: Shield,
-              allowed: effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audit.view"),
+              allowed:
+                isAdmin ||
+                effectiveActor.isSuperAdmin ||
+                hasPermission(effectiveActor, "users.manage") ||
+                hasPermission(effectiveActor, "audit.view"),
             },
             {
               id: "merit" as const,
