@@ -118,16 +118,26 @@ import {
 import type { V92SeatSpot, V92ZoneNameBounds } from "../world/v92WorldTypes";
 import { V92TempleAudioEngine } from "../audio/v92AudioEngine";
 import {
-  inferBuildingIdFromPlace,
+  getMajorSceneLabel,
+  getTempleSfxConfig,
+  inferMajorSceneFromPlace,
   inferSceneRuleFromPlace,
   loadAudioPrefs,
   loadAudioTracks,
+  loadSceneBindings,
+  loadWeatherAudioConfig,
   resetAudioPrefs,
-  resolveTrackForScene,
+  resolveTrackForMajorScene,
+  resolveTrackForWeather,
   saveAudioPrefs,
   subscribeAudioStore,
 } from "../audio/v92AudioStore";
-import type { BackgroundAudioPrefs, BackgroundAudioTrack } from "../audio/v92AudioTypes";
+import type {
+  BackgroundAudioPrefs,
+  BackgroundAudioTrack,
+  SceneTrackBindings,
+  WeatherAudioConfig,
+} from "../audio/v92AudioTypes";
 const V92AudioControlPanel = lazy(() =>
   import("./V92AudioControlPanel").then((m) => ({
     default: m.V92AudioControlPanel,
@@ -410,6 +420,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [audioTracks, setAudioTracks] = useState<BackgroundAudioTrack[]>(() => loadAudioTracks());
   const [audioPrefs, setAudioPrefs] = useState<BackgroundAudioPrefs>(() => loadAudioPrefs());
+  const [sceneBindings, setSceneBindings] = useState<SceneTrackBindings>(() => loadSceneBindings());
+  const [weatherAudioConfig, setWeatherAudioConfig] = useState<WeatherAudioConfig>(() =>
+    loadWeatherAudioConfig(),
+  );
   const audioEngineRef = useRef<V92TempleAudioEngine | null>(null);
   const [envState, setEnvState] = useState<V80EnvironmentState>(() =>
     createDefaultV80EnvironmentState(),
@@ -499,6 +513,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     const unsub = subscribeAudioStore(() => {
       setAudioTracks(loadAudioTracks());
       setAudioPrefs(loadAudioPrefs());
+      setSceneBindings(loadSceneBindings());
+      setWeatherAudioConfig(loadWeatherAudioConfig());
     });
     const unsubSutra = subscribeSutraStore(() => {
       setSutraList(loadSutras());
@@ -571,33 +587,114 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   }, [sceneReady, authReady, authUser, isEmailVerified, guestAcknowledged]);
 
   const currentSceneRule = inferSceneRuleFromPlace(currentPlace);
-  const currentBuildingId = inferBuildingIdFromPlace(currentPlace);
-  const resolvedAudioTrack =
-    audioPrefs.selectedTrackId === "mute"
-      ? null
-      : audioPrefs.selectedTrackId
-        ? audioTracks.find((t) => t.id === audioPrefs.selectedTrackId && t.enabled) ?? null
-        : audioPrefs.autoSwitch
-          ? resolveTrackForScene(audioTracks, currentSceneRule, currentBuildingId)
-          : resolveTrackForScene(audioTracks, "temple-daily", null);
+  const currentMajorSceneId = inferMajorSceneFromPlace(currentPlace);
+  const currentMajorSceneLabel = getMajorSceneLabel(currentMajorSceneId);
+  const audioActorNow = resolveCurrentActor(auth.currentUser);
+  const isAudioAdminUser = Boolean(
+    audioActorNow.isSuperAdmin ||
+      hasPermission(audioActorNow, "audio.edit") ||
+      hasPermission(audioActorNow, "audio.upload") ||
+      hasPermission(audioActorNow, "audio.rules") ||
+      (authUser && isEmailVerified && isAdmin),
+  );
+  const isMeditatingInRetreatRoom = Boolean(
+    seatedSpot &&
+      seatedSpot.kind === "sit" &&
+      (activeSoloRoomId || /静修|僧房|精舍|禅堂/.test(currentPlace)),
+  );
+  const canChooseCustomAudio = isAudioAdminUser || isMeditatingInRetreatRoom;
+
+  // Reset custom track override when a normal user leaves meditation in a retreat room
+  useEffect(() => {
+    if (!canChooseCustomAudio && audioPrefs.selectedTrackId !== null) {
+      setAudioPrefs(saveAudioPrefs({ selectedTrackId: null, autoSwitch: true }));
+    }
+  }, [canChooseCustomAudio, audioPrefs.selectedTrackId]);
+
+  const weatherResolution = resolveTrackForWeather(
+    audioTracks,
+    weatherAudioConfig,
+    envState.weatherMode,
+  );
+  const sceneFallbackTrack = resolveTrackForMajorScene(
+    audioTracks,
+    sceneBindings,
+    currentMajorSceneId,
+  );
+  const hasCustomSelection = Boolean(canChooseCustomAudio && audioPrefs.selectedTrackId);
+  const customMatchedTrack =
+    hasCustomSelection && audioPrefs.selectedTrackId !== "mute"
+      ? audioTracks.find((t) => t.id === audioPrefs.selectedTrackId && t.enabled) ?? null
+      : null;
+
+  const audioSourceReason: "custom" | "weather" | "scene" =
+    hasCustomSelection && (audioPrefs.selectedTrackId === "mute" || customMatchedTrack)
+      ? "custom"
+      : weatherResolution.active
+        ? "weather"
+        : "scene";
+
+  const resolvedAudioTrack: BackgroundAudioTrack | null =
+    audioSourceReason === "custom"
+      ? audioPrefs.selectedTrackId === "mute"
+        ? null
+        : customMatchedTrack
+      : audioSourceReason === "weather"
+        ? weatherResolution.muted
+          ? null
+          : weatherResolution.track
+        : sceneFallbackTrack;
+
+  const isWeatherMutedEffective = audioSourceReason === "weather" && weatherResolution.muted;
+
+  // Automatically resume previously consented AudioContext on the user's first gesture after reload
+  useEffect(() => {
+    if (audioUnlocked || !audioPrefs.consentGranted || !audioPrefs.enabled || audioPrefs.muted) {
+      return;
+    }
+    const unlockOnGesture = () => {
+      const engine = audioEngineRef.current;
+      if (!engine || engine.isUnlocked()) return;
+      void engine.unlock().then((ok) => {
+        if (ok) setAudioUnlocked(true);
+      });
+    };
+    window.addEventListener("pointerdown", unlockOnGesture, { passive: true, once: true });
+    window.addEventListener("keydown", unlockOnGesture, { passive: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlockOnGesture);
+      window.removeEventListener("keydown", unlockOnGesture);
+    };
+  }, [audioUnlocked, audioPrefs.consentGranted, audioPrefs.enabled, audioPrefs.muted]);
 
   useEffect(() => {
     const engine = audioEngineRef.current;
     if (!engine) return;
+    const isMutedEffective =
+      audioPrefs.muted ||
+      (canChooseCustomAudio && audioPrefs.selectedTrackId === "mute") ||
+      isWeatherMutedEffective;
     engine.setSettings({
       enabled: audioPrefs.enabled,
-      muted: audioPrefs.muted || audioPrefs.selectedTrackId === "mute",
+      muted: isMutedEffective,
       masterVolume: audioPrefs.masterVolume,
       fadeEnabled: audioPrefs.fadeEnabled,
     });
-    if (!audioPrefs.enabled || audioPrefs.muted || audioPrefs.selectedTrackId === "mute") {
+    if (!audioPrefs.enabled || isMutedEffective) {
       engine.stopMain(audioPrefs.fadeEnabled ? 0.8 : 0.05);
       return;
     }
     if (audioUnlocked) {
-      void engine.switchToTrack(resolvedAudioTrack);
+      void engine.switchToTrack(resolvedAudioTrack, audioSourceReason === "weather" ? 1.0 : undefined);
     }
-  }, [audioPrefs, resolvedAudioTrack, audioUnlocked]);
+  }, [
+    audioPrefs,
+    resolvedAudioTrack,
+    audioSourceReason,
+    audioUnlocked,
+    canChooseCustomAudio,
+    isWeatherMutedEffective,
+  ]);
 
   const handleUnlockAndEnableAudio = async () => {
     const engine = audioEngineRef.current;
@@ -609,14 +706,24 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       promptDismissed: true,
       enabled: true,
       muted: false,
-      selectedTrackId: audioPrefs.selectedTrackId === "mute" ? null : audioPrefs.selectedTrackId,
+      selectedTrackId:
+        canChooseCustomAudio && audioPrefs.selectedTrackId !== "mute"
+          ? audioPrefs.selectedTrackId
+          : null,
     });
     setAudioPrefs(next);
     if (ok) {
-      const target =
-        next.selectedTrackId
+      const nextCustom =
+        canChooseCustomAudio && next.selectedTrackId
           ? audioTracks.find((t) => t.id === next.selectedTrackId && t.enabled) ?? null
-          : resolveTrackForScene(audioTracks, currentSceneRule, currentBuildingId);
+          : null;
+      const target =
+        nextCustom ??
+        (weatherResolution.active
+          ? weatherResolution.muted
+            ? null
+            : weatherResolution.track
+          : sceneFallbackTrack);
       await engine.switchToTrack(target);
       showToast(target ? `已开启背景音：${target.name}` : "已开启寺院背景音");
     }
@@ -737,7 +844,69 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       typeof payload.weatherMode === "string" &&
       (V80_ALL_WEATHERS as readonly string[]).includes(payload.weatherMode)
     ) {
-      showToast(`已切换天气：${V80_WEATHER_LABELS[payload.weatherMode as V80WeatherKind]}`);
+      const nextWeather = payload.weatherMode as V80WeatherKind;
+      const weatherLabel = V80_WEATHER_LABELS[nextWeather];
+      const nextWeatherRes = resolveTrackForWeather(audioTracks, weatherAudioConfig, nextWeather);
+      const nextTargetTrack = nextWeatherRes.active
+        ? nextWeatherRes.muted
+          ? null
+          : nextWeatherRes.track
+        : sceneFallbackTrack;
+
+      // Clear stale non-retreat custom track lock (e.g. admin previously auditioning a track)
+      // so explicit weather switching immediately reflects climate audio.
+      let effectivePrefs = audioPrefs;
+      if (
+        !isMeditatingInRetreatRoom &&
+        audioPrefs.selectedTrackId &&
+        audioPrefs.selectedTrackId !== "mute"
+      ) {
+        effectivePrefs = saveAudioPrefs({ selectedTrackId: null, autoSwitch: true });
+        setAudioPrefs(effectivePrefs);
+      }
+
+      const explicitlyMuted =
+        !effectivePrefs.enabled ||
+        effectivePrefs.muted ||
+        (canChooseCustomAudio && effectivePrefs.selectedTrackId === "mute");
+
+      if (explicitlyMuted) {
+        showToast(`已切换天气：${weatherLabel}（背景音当前已关闭/静音）`);
+      } else if (isMeditatingInRetreatRoom && effectivePrefs.selectedTrackId) {
+        showToast(`已切换天气：${weatherLabel}（保留当前静修自选背景音）`);
+      } else {
+        const engine = audioEngineRef.current;
+        if (engine) {
+          let unlockedNow = audioUnlocked || engine.isUnlocked();
+          if (!unlockedNow) {
+            unlockedNow = await engine.unlock();
+            if (unlockedNow) {
+              setAudioUnlocked(true);
+              if (!effectivePrefs.consentGranted) {
+                setAudioPrefs(saveAudioPrefs({ consentGranted: true, promptDismissed: true }));
+              }
+            }
+          }
+          if (unlockedNow) {
+            engine.setSettings({
+              enabled: effectivePrefs.enabled,
+              muted: nextWeatherRes.active && nextWeatherRes.muted,
+              masterVolume: effectivePrefs.masterVolume,
+              fadeEnabled: effectivePrefs.fadeEnabled,
+            });
+            void engine.switchToTrack(nextTargetTrack, 0.9);
+          }
+        }
+        if (nextWeatherRes.active && nextWeatherRes.muted) {
+          showToast(`已切换天气：${weatherLabel} · 当前气候设为静音`);
+        } else if (nextWeatherRes.active && nextWeatherRes.track) {
+          showToast(`已切换天气：${weatherLabel} · 背景音：${nextWeatherRes.track.name}`);
+        } else if (nextTargetTrack) {
+          showToast(`已切换天气：${weatherLabel} · 背景音：${nextTargetTrack.name}`);
+        } else {
+          showToast(`已切换天气：${weatherLabel}`);
+        }
+      }
     }
 
     try {
@@ -1561,9 +1730,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       }
       if (!activeNearby) return;
       if (activeNearby.spec.kind === "bell") {
-        showToast(interactions.strikeBell());
+        showToast(interactions.strikeBell(true));
+        void audioEngineRef.current?.playTempleSfx(getTempleSfxConfig("bell"));
       } else if (activeNearby.spec.kind === "drum") {
-        showToast(interactions.strikeDrum());
+        showToast(interactions.strikeDrum(true));
+        void audioEngineRef.current?.playTempleSfx(getTempleSfxConfig("drum"));
       } else if (activeNearby.spec.kind === "sutra") {
         if (document.pointerLockElement) document.exitPointerLock();
         setSutraInitialShelf("all");
@@ -2347,7 +2518,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           }`}
           title="寺院背景音控制"
         >
-          {audioPrefs.muted || !audioPrefs.enabled || audioPrefs.selectedTrackId === "mute" ? (
+          {audioPrefs.muted ||
+          !audioPrefs.enabled ||
+          (canChooseCustomAudio && audioPrefs.selectedTrackId === "mute") ||
+          isWeatherMutedEffective ? (
             <VolumeX className="h-3.5 w-3.5 text-[#c99588]" />
           ) : (
             <Volume2 className="h-3.5 w-3.5 text-[#e0b25c]" />
@@ -2554,6 +2728,18 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
                   {soloDoorOpen ? "关门 [O]" : "开门 [O]"}
                 </button>
               </>
+            )}
+            {seatedSpot.kind === "sit" && (
+              <button
+                type="button"
+                onClick={() => {
+                  void audioEngineRef.current?.playTempleSfx(getTempleSfxConfig("woodfish"));
+                  showToast("笃 · 敲击木鱼，收摄心神");
+                }}
+                className="flex cursor-pointer items-center gap-1 rounded bg-[#4a3922] px-2.5 py-1 font-medium text-[#f8ead0] ring-1 ring-[#dfb45c]/45 hover:bg-[#614b2d]"
+              >
+                <Bell className="h-3.5 w-3.5 text-[#e8be68]" /> 敲木鱼
+              </button>
             )}
             {seatedSpot.kind === "kneel" && (
               <button
@@ -3000,8 +3186,14 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             tracks={audioTracks}
             currentPlace={currentPlace}
             currentSceneRule={currentSceneRule}
+            majorSceneLabel={currentMajorSceneLabel}
             activeTrack={resolvedAudioTrack}
+            audioSourceReason={audioSourceReason}
+            weatherStatusText={V80_WEATHER_LABELS[envState.weatherMode]}
             audioUnlocked={audioUnlocked}
+            canChooseCustomTrack={canChooseCustomAudio}
+            isMeditatingInRetreatRoom={isMeditatingInRetreatRoom}
+            isAdminUser={isAudioAdminUser}
             onUnlockAndEnable={handleUnlockAndEnableAudio}
             onUpdatePrefs={handleUpdateAudioPrefs}
             onResetPrefs={handleResetAudioPrefs}

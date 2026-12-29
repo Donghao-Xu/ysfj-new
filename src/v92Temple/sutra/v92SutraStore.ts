@@ -367,6 +367,7 @@ export function searchSutras(
     const catMeta = getSutraCategoryMeta(s.category);
     if (
       s.authorOrTranslator.toLowerCase().includes(q) ||
+      (s.narrator ?? "").toLowerCase().includes(q) ||
       s.edition.toLowerCase().includes(q) ||
       s.category.toLowerCase().includes(q) ||
       catMeta.group.toLowerCase().includes(q) ||
@@ -469,3 +470,29 @@ export function formatSutraSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+export function formatSutraDuration(sec?: number): string {
+  if (!sec || !Number.isFinite(sec) || sec <= 0) return "--:--";
+  const total = Math.floor(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function isSafeSutraAudioUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+

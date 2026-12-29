@@ -34,7 +34,7 @@ export interface SutraCategoryMeta {
 
 export type SutraVisibility = "public" | "admin-only";
 
-export type SutraFileKind = "pdf" | "txt";
+export type SutraFileKind = "pdf" | "txt" | "audio";
 
 export type SutraIntegrityStatus = "ok" | "warning" | "corrupted";
 
@@ -252,7 +252,7 @@ export const SUTRA_COVER_PALETTES: Array<{ id: string; label: string; bg: string
 
 export interface SutraVersionRecord {
   version: number;
-  blobKey: string; // IndexedDB key, empty for builtin text-only seed
+  blobKey: string; // IndexedDB key, empty for builtin text-only seed or external audio URL
   fileName: string;
   fileKind: SutraFileKind;
   mimeType: string;
@@ -262,6 +262,8 @@ export interface SutraVersionRecord {
   integrityNote: string;
   pageCount?: number;
   hasTextLayer?: boolean;
+  audioUrl?: string;
+  audioDurationSec?: number;
   ocrStatus: SutraOcrStatus;
   uploadedAt: number;
   uploadedBy: string;
@@ -294,6 +296,9 @@ export interface DigitalSutraRecord {
   shelfSlotLabel: string;
   visibility: SutraVisibility;
   fileKind: SutraFileKind;
+  narrator?: string;
+  audioUrl?: string;
+  audioDurationSec?: number;
   activeVersion: number;
   versions: SutraVersionRecord[];
   toc: SutraTocItem[];
@@ -312,6 +317,7 @@ export interface SutraReadingProgress {
   page?: number;
   pdfZoom?: number;
   scrollRatio?: number;
+  audioTimeSec?: number;
   charOffset?: number;
   fontFamily?: SutraReaderFont;
   fontSize?: number;
@@ -330,4 +336,7 @@ export interface SutraUserPrefs {
 
 export const SUTRA_MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const SUTRA_MAX_TXT_BYTES = 10 * 1024 * 1024;
+export const SUTRA_MAX_AUDIO_BYTES = 100 * 1024 * 1024;
+export const SUTRA_AUDIO_EXTENSIONS = [".mp3", ".wav", ".aac", ".ogg", ".m4a"];
 export const SUTRA_MAX_COVER_BYTES = 3 * 1024 * 1024;
+

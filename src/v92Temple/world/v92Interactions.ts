@@ -41,8 +41,8 @@ export interface V92InteractionSystem {
   lightLamp: (stationId: string) => string;
   toggleLamp: (stationId: string) => { ok: boolean; lit: boolean; message: string };
   recordBow: (stationId: string | null) => string;
-  strikeBell: () => string;
-  strikeDrum: () => string;
+  strikeBell: (skipSound?: boolean) => string;
+  strikeDrum: (skipSound?: boolean) => string;
   update: (dt: number, elapsed: number) => void;
   getState: (stationId: string) => V92StationState;
   dispose: () => void;
@@ -744,21 +744,21 @@ export function createV92InteractionSystem(
     return `已在${h.spec.hallName}至诚礼佛（累计 ${h.state.bowCount} 礼）`;
   };
 
-  const strikeBell = (): string => {
+  const strikeBell = (skipSound = false): string => {
     bellSwingActive = true;
     bellSwingPhase = 0;
     for (const h of handlesMap.values()) {
       if (h.spec.kind === "bell") h.state.bellStrikes += 1;
     }
-    playSynthesizedBellTone();
+    if (!skipSound) playSynthesizedBellTone();
     return "钟楼晨钟鸣响 · 闻钟声，烦恼轻";
   };
 
-  const strikeDrum = (): string => {
+  const strikeDrum = (skipSound = false): string => {
     for (const h of handlesMap.values()) {
       if (h.spec.kind === "drum") h.state.bellStrikes += 1;
     }
-    playSynthesizedDrumTone();
+    if (!skipSound) playSynthesizedDrumTone();
     return "暮鼓楼暮鼓轰鸣 · 晨钟暮鼓，警醒世人";
   };
 

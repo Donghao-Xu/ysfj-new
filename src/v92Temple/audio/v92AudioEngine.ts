@@ -1,5 +1,10 @@
-import { getAudioBlob } from "./v92AudioStore";
-import type { BackgroundAudioTrack, BuiltinAudioKey } from "./v92AudioTypes";
+import { getAudioBlob, isSafeAudioUrl } from "./v92AudioStore";
+import type {
+  BackgroundAudioTrack,
+  BuiltinAudioKey,
+  TempleSfxConfig,
+  TempleSfxId,
+} from "./v92AudioTypes";
 
 interface ActiveVoice {
   trackId: string;
@@ -29,6 +34,7 @@ export class V92TempleAudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private onPreviewEnded?: (trackId: string | null) => void;
   private currentTrackId: string | null = null;
+  private activeVoiceTargetGain = 0.55;
   private transitionSeq = 0;
 
   setOnPreviewEnded(cb: (trackId: string | null) => void) {
@@ -102,11 +108,13 @@ export class V92TempleAudioEngine {
     }
   }
 
-  async switchToTrack(track: BackgroundAudioTrack | null): Promise<void> {
+  async switchToTrack(track: BackgroundAudioTrack | null, maxFadeSec?: number): Promise<void> {
     const seq = ++this.transitionSeq;
     if (!track || !this.enabled) {
       this.currentTrackId = null;
-      this.stopMain(this.fadeEnabled ? 1.2 : 0.05);
+      this.stopMain(
+        this.fadeEnabled ? Math.min(1.2, maxFadeSec ?? 1.2) : 0.05,
+      );
       return;
     }
     if (this.currentTrackId === track.id && this.activeVoice) {
@@ -125,8 +133,18 @@ export class V92TempleAudioEngine {
     }
 
     const prev = this.activeVoice;
-    const outSec = this.fadeEnabled ? Math.max(0.15, track.fadeOutSec || 1.5) : 0.04;
-    const inSec = this.fadeEnabled ? Math.max(0.15, track.fadeInSec || 1.5) : 0.04;
+    const rawOut = Math.max(0.15, track.fadeOutSec || 1.5);
+    const rawIn = Math.max(0.15, track.fadeInSec || 1.5);
+    const outSec = this.fadeEnabled
+      ? maxFadeSec !== undefined
+        ? Math.min(rawOut, maxFadeSec)
+        : rawOut
+      : 0.04;
+    const inSec = this.fadeEnabled
+      ? maxFadeSec !== undefined
+        ? Math.min(rawIn, maxFadeSec)
+        : rawIn
+      : 0.04;
 
     const voice = await this.createVoice(ctx, this.masterGain, track, false);
     if (!voice || seq !== this.transitionSeq) {
@@ -137,6 +155,7 @@ export class V92TempleAudioEngine {
     // Fade in new voice
     const now = ctx.currentTime;
     const targetGain = Math.max(0, Math.min(1, track.defaultVolume));
+    this.activeVoiceTargetGain = targetGain;
     voice.gain.gain.setValueAtTime(0.0001, now);
     voice.gain.gain.linearRampToValueAtTime(targetGain, now + inSec);
 
@@ -192,10 +211,177 @@ export class V92TempleAudioEngine {
       if (this.activeVoice) {
         const now = ctx.currentTime;
         this.activeVoice.gain.gain.cancelScheduledValues(now);
-        this.activeVoice.gain.gain.setTargetAtTime(0.55, now, 0.2);
+        this.activeVoice.gain.gain.setTargetAtTime(this.activeVoiceTargetGain, now, 0.2);
       }
       this.onPreviewEnded?.(null);
     }
+  }
+
+  /**
+   * Play a configurable temple ritual SFX (木鱼声 / 钟声 / 鼓声).
+   * Supports IndexedDB uploaded blobs, validated http(s) or relative URLs,
+   * and authentic procedural Web Audio synthesis fallbacks.
+   */
+  async playTempleSfx(config: TempleSfxConfig, volumeScale = 1): Promise<boolean> {
+    const vol = Math.max(0, Math.min(1, config.volume * volumeScale));
+    if (vol <= 0.001) return false;
+
+    if (config.sourceType === "uploaded" && config.blobKey) {
+      const blob = await getAudioBlob(config.blobKey);
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        try {
+          const audio = new Audio(url);
+          audio.volume = vol;
+          const cleanup = () => URL.revokeObjectURL(url);
+          audio.onended = cleanup;
+          audio.onerror = cleanup;
+          await audio.play();
+          return true;
+        } catch {
+          URL.revokeObjectURL(url);
+          // fall through to builtin synth
+        }
+      }
+    }
+
+    if (config.sourceType === "url" && isSafeAudioUrl(config.audioUrl)) {
+      try {
+        const audio = new Audio(config.audioUrl!.trim());
+        audio.volume = vol;
+        await audio.play();
+        return true;
+      } catch {
+        // fall through to builtin synth
+      }
+    }
+
+    await this.unlock();
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    this.playBuiltinSfx(ctx, config.id, vol);
+    return true;
+  }
+
+  private playBuiltinSfx(ctx: AudioContext, sfxId: TempleSfxId, vol: number) {
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = vol;
+    out.connect(ctx.destination);
+
+    if (sfxId === "woodfish") {
+      // Crisp hollow camphor-wood `木鱼` knock with body resonance + click
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(300, now + 0.075);
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(520, now);
+      bp.Q.value = 3.2;
+
+      const bodyGain = ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.0001, now);
+      bodyGain.gain.linearRampToValueAtTime(0.68, now + 0.006);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+
+      osc.connect(bp);
+      bp.connect(bodyGain);
+      bodyGain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.22);
+
+      const overtone = ctx.createOscillator();
+      overtone.type = "sine";
+      overtone.frequency.setValueAtTime(980, now);
+      overtone.frequency.exponentialRampToValueAtTime(620, now + 0.045);
+      const ovGain = ctx.createGain();
+      ovGain.gain.setValueAtTime(0.0001, now);
+      ovGain.gain.linearRampToValueAtTime(0.28, now + 0.003);
+      ovGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      overtone.connect(ovGain);
+      ovGain.connect(out);
+      overtone.start(now);
+      overtone.stop(now + 0.09);
+
+      window.setTimeout(() => out.disconnect(), 300);
+      return;
+    }
+
+    if (sfxId === "bell") {
+      // Warm resonant bronze temple bell (`大钟`) chord with long tail
+      const partials: Array<[number, number, number]> = [
+        [130.81, 0.36, 5.4],
+        [261.63, 0.22, 4.2],
+        [311.13, 0.13, 3.4],
+        [392.0, 0.09, 2.9],
+        [523.25, 0.055, 2.2],
+      ];
+      for (const [freq, amp, dur] of partials) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(amp, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(now);
+        osc.stop(now + dur + 0.08);
+      }
+      window.setTimeout(() => out.disconnect(), 5800);
+      return;
+    }
+
+    // drum (`暮鼓`)
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = "sine";
+    bodyOsc.frequency.setValueAtTime(118, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(48, now + 0.32);
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.68, now + 0.012);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(out);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 2.2);
+
+    const cavityOsc = ctx.createOscillator();
+    const cavityGain = ctx.createGain();
+    cavityOsc.type = "triangle";
+    cavityOsc.frequency.setValueAtTime(152, now);
+    cavityOsc.frequency.exponentialRampToValueAtTime(74, now + 0.16);
+    cavityGain.gain.setValueAtTime(0.0001, now);
+    cavityGain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+    cavityGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    cavityOsc.connect(cavityGain);
+    cavityGain.connect(out);
+    cavityOsc.start(now);
+    cavityOsc.stop(now + 0.72);
+
+    const bufLen = Math.floor(ctx.sampleRate * 0.08);
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(520, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.3, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    noise.connect(lp);
+    lp.connect(nGain);
+    nGain.connect(out);
+    noise.start(now);
+
+    window.setTimeout(() => out.disconnect(), 2600);
   }
 
   dispose() {
@@ -471,9 +657,10 @@ export class V92TempleAudioEngine {
       oscs.push(lfo);
       nodes.push(lg);
     } else if (key === "rain-eaves") {
-      // Soft rain wash on clay tiles + gentle water droplets from temple eaves
-      makeLoopedNoise("bandpass", 1150, 0.55, 0.32);
-      makeLoopedNoise("lowpass", 340, 0.6, 0.24);
+      // Clear rain wash on clay tiles + gentle water droplets from temple eaves
+      makeLoopedNoise("bandpass", 1250, 0.5, 0.72);
+      makeLoopedNoise("lowpass", 360, 0.65, 0.52);
+      makeLoopedNoise("highpass", 2600, 0.7, 0.16);
 
       const drip = () => {
         if (!alive) return;
@@ -496,8 +683,8 @@ export class V92TempleAudioEngine {
       addTimer(drip, 380);
     } else if (key === "mountain-wind") {
       // Rising & falling pine forest waves (`松涛`)
-      const lowWave = makeLoopedNoise("bandpass", 280, 0.85, 0.42);
-      const highSigh = makeLoopedNoise("bandpass", 720, 1.2, 0.16);
+      const lowWave = makeLoopedNoise("bandpass", 280, 0.85, 0.85);
+      const highSigh = makeLoopedNoise("bandpass", 720, 1.15, 0.36);
 
       const lfo1 = ctx.createOscillator();
       lfo1.frequency.value = 0.075;
@@ -517,6 +704,117 @@ export class V92TempleAudioEngine {
 
       oscs.push(lfo1, lfo2);
       nodes.push(g1, g2);
+    } else if (key === "winter-howling-wind") {
+      // Piercing winter blizzard: deep sub-howl + whistling bandpass howl + icy high gust + gust swells
+      const subHowl = makeLoopedNoise("lowpass", 210, 0.85, 0.82);
+      const whistle = makeLoopedNoise("bandpass", 560, 5.2, 0.62);
+      const icyGust = makeLoopedNoise("bandpass", 1500, 1.9, 0.42);
+      makeLoopedNoise("highpass", 2500, 0.7, 0.14);
+
+      const lfoSub = ctx.createOscillator();
+      lfoSub.frequency.value = 0.065;
+      const gSub = ctx.createGain();
+      gSub.gain.value = 110;
+      lfoSub.connect(gSub);
+      gSub.connect(subHowl.filter.frequency);
+      lfoSub.start();
+
+      // Howling pitch glide via two slow LFOs
+      const lfoHowl1 = ctx.createOscillator();
+      lfoHowl1.frequency.value = 0.09;
+      const gHowl1 = ctx.createGain();
+      gHowl1.gain.value = 210;
+      lfoHowl1.connect(gHowl1);
+      gHowl1.connect(whistle.filter.frequency);
+      lfoHowl1.start();
+
+      const lfoHowl2 = ctx.createOscillator();
+      lfoHowl2.frequency.value = 0.145;
+      const gHowl2 = ctx.createGain();
+      gHowl2.gain.value = 95;
+      lfoHowl2.connect(gHowl2);
+      gHowl2.connect(whistle.filter.frequency);
+      lfoHowl2.start();
+
+      // Sweeping icy upper wind
+      const lfoIce = ctx.createOscillator();
+      lfoIce.frequency.value = 0.12;
+      const gIce = ctx.createGain();
+      gIce.gain.value = 520;
+      lfoIce.connect(gIce);
+      gIce.connect(icyGust.filter.frequency);
+      lfoIce.start();
+
+      oscs.push(lfoSub, lfoHowl1, lfoHowl2, lfoIce);
+      nodes.push(gSub, gHowl1, gHowl2, gIce);
+
+      // Periodic stronger blizzard gusts
+      const triggerGust = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        const peak = 0.88 + Math.random() * 0.26;
+        const rise = 1.4 + Math.random() * 1.1;
+        const fall = 2.2 + Math.random() * 1.8;
+        whistle.gain.gain.cancelScheduledValues(now);
+        whistle.gain.gain.setValueAtTime(Math.max(0.28, whistle.gain.gain.value), now);
+        whistle.gain.gain.linearRampToValueAtTime(peak, now + rise);
+        whistle.gain.gain.linearRampToValueAtTime(0.42, now + rise + fall);
+
+        icyGust.gain.gain.cancelScheduledValues(now);
+        icyGust.gain.gain.setValueAtTime(Math.max(0.18, icyGust.gain.gain.value), now);
+        icyGust.gain.gain.linearRampToValueAtTime(0.58 + Math.random() * 0.16, now + rise);
+        icyGust.gain.gain.linearRampToValueAtTime(0.26, now + rise + fall);
+
+        addTimer(triggerGust, 6200 + Math.random() * 5200);
+      };
+      addTimer(triggerGust, 800);
+    } else if (key === "thunder-rain") {
+      // Heavy downpour wash + sharper droplet spray + periodic rolling distant thunder
+      makeLoopedNoise("bandpass", 1250, 0.45, 0.88);
+      makeLoopedNoise("lowpass", 380, 0.65, 0.68);
+      makeLoopedNoise("bandpass", 2800, 0.7, 0.32);
+
+      const triggerThunder = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        const dur = 3.8 + Math.random() * 2.0;
+
+        // Filtered rumble noise burst
+        const rSrc = ctx.createBufferSource();
+        rSrc.buffer = this.getNoiseBuffer(ctx);
+        rSrc.loop = true;
+        const rLp = ctx.createBiquadFilter();
+        rLp.type = "lowpass";
+        rLp.frequency.setValueAtTime(160, now);
+        rLp.frequency.exponentialRampToValueAtTime(75, now + dur);
+        const rGain = ctx.createGain();
+        rGain.gain.setValueAtTime(0.0001, now);
+        rGain.gain.linearRampToValueAtTime(0.58 + Math.random() * 0.16, now + 0.18);
+        rGain.gain.exponentialRampToValueAtTime(0.18, now + dur * 0.45);
+        rGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        rSrc.connect(rLp);
+        rLp.connect(rGain);
+        rGain.connect(out);
+        rSrc.start(now);
+        rSrc.stop(now + dur + 0.1);
+
+        // Deep distant thunder sub-boom
+        const boom = ctx.createOscillator();
+        boom.type = "sine";
+        boom.frequency.setValueAtTime(72, now);
+        boom.frequency.exponentialRampToValueAtTime(36, now + dur * 0.65);
+        const bGain = ctx.createGain();
+        bGain.gain.setValueAtTime(0.0001, now);
+        bGain.gain.linearRampToValueAtTime(0.18, now + 0.12);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.72);
+        boom.connect(bGain);
+        bGain.connect(out);
+        boom.start(now);
+        boom.stop(now + dur * 0.8);
+
+        addTimer(triggerThunder, 8000 + Math.random() * 8000);
+      };
+      addTimer(triggerThunder, 1400);
     } else if (key === "birds-stream") {
       // Babbling mountain brook + gentle distant bird calls + subtle cricket shimmer
       const brook = makeLoopedNoise("bandpass", 880, 1.15, 0.25);

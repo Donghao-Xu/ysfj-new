@@ -13,6 +13,8 @@ export type BuiltinAudioKey =
   | "courtyard-ambience"
   | "rain-eaves"
   | "mountain-wind"
+  | "winter-howling-wind"
+  | "thunder-rain"
   | "birds-stream"
   | "ethereal-meditation";
 
@@ -50,8 +52,188 @@ export interface BackgroundAudioPrefs {
   promptDismissed: boolean;
 }
 
+export type AudioMajorSceneId =
+  | "entrance-courtyard"
+  | "hall-tianwang"
+  | "hall-mahavira"
+  | "hall-dizang"
+  | "hall-guanyin"
+  | "hall-wenshu"
+  | "hall-puxian"
+  | "cloud-path"
+  | "summit-deck"
+  | "retreat-zone";
+
+export interface AudioMajorSceneMeta {
+  id: AudioMajorSceneId;
+  label: string;
+  description: string;
+  defaultTrackId: string;
+}
+
+export const AUDIO_MAJOR_SCENES: AudioMajorSceneMeta[] = [
+  {
+    id: "entrance-courtyard",
+    label: "寺庙入口及整个大院",
+    description: "含南麓牌坊、山门殿、灵签案、祈愿亭、钟楼、法堂、藏经阁、塔林、莲池水榭、茶寮、五观院、后山门与功德林",
+    defaultTrackId: "builtin-courtyard-ambience",
+  },
+  {
+    id: "hall-tianwang",
+    label: "天王殿",
+    description: "天王殿及殿内区域",
+    defaultTrackId: "builtin-woodfish-bell",
+  },
+  {
+    id: "hall-mahavira",
+    label: "大雄宝殿",
+    description: "大雄宝殿及殿内礼佛区域",
+    defaultTrackId: "builtin-chant-soft",
+  },
+  {
+    id: "hall-dizang",
+    label: "地藏殿",
+    description: "地藏殿及殿内区域",
+    defaultTrackId: "builtin-chant-soft",
+  },
+  {
+    id: "hall-guanyin",
+    label: "观音殿",
+    description: "观音殿及殿内区域",
+    defaultTrackId: "builtin-chant-soft",
+  },
+  {
+    id: "hall-wenshu",
+    label: "文殊殿",
+    description: "文殊殿及殿内区域",
+    defaultTrackId: "builtin-ethereal-meditation",
+  },
+  {
+    id: "hall-puxian",
+    label: "普贤殿",
+    description: "普贤殿及殿内区域",
+    defaultTrackId: "builtin-ethereal-meditation",
+  },
+  {
+    id: "cloud-path",
+    label: "通天云径",
+    description: "通往山顶观景台的云径石阶",
+    defaultTrackId: "builtin-birds-stream",
+  },
+  {
+    id: "summit-deck",
+    label: "云海观景台",
+    description: "山顶云海观景台与祈愿空间",
+    defaultTrackId: "builtin-mountain-wind",
+  },
+  {
+    id: "retreat-zone",
+    label: "静修区",
+    description: "含静修禅堂、静修精舍、崖壁僧房与个人静修房间",
+    defaultTrackId: "builtin-rain-eaves",
+  },
+];
+
+export type SceneTrackBindings = Record<AudioMajorSceneId, string | null>;
+
+export type TempleSfxId = "woodfish" | "bell" | "drum";
+
+export interface TempleSfxConfig {
+  id: TempleSfxId;
+  label: string;
+  description: string;
+  sourceType: "builtin" | "uploaded" | "url";
+  blobKey?: string;
+  audioUrl?: string;
+  fileName?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  volume: number; // 0..1
+  updatedAt: number;
+}
+
+export type TempleSfxMap = Record<TempleSfxId, TempleSfxConfig>;
+
+export const TEMPLE_SFX_META: Array<{
+  id: TempleSfxId;
+  label: string;
+  description: string;
+  defaultVolume: number;
+}> = [
+  {
+    id: "woodfish",
+    label: "木鱼声",
+    description: "静修与课诵时叩击木鱼的清脆空灵音效",
+    defaultVolume: 0.72,
+  },
+  {
+    id: "bell",
+    label: "钟声",
+    description: "钟楼撞响古铜大钟的浑厚悠远余韵",
+    defaultVolume: 0.78,
+  },
+  {
+    id: "drum",
+    label: "鼓声",
+    description: "鼓楼击响暮鼓的沉稳庄严震响",
+    defaultVolume: 0.8,
+  },
+];
+
+export type WeatherAudioGroupId =
+  | "rain"
+  | "thunderstorm"
+  | "snow"
+  | "windy"
+  | "fog";
+
+export interface WeatherAudioGroupMeta {
+  id: WeatherAudioGroupId;
+  label: string;
+  description: string;
+  defaultTrackId: string | null; // null = follow current scene
+}
+
+export const WEATHER_AUDIO_GROUPS: WeatherAudioGroupMeta[] = [
+  {
+    id: "rain",
+    label: "雨天",
+    description: "小雨、中雨、大雨时自动切换为雨声背景音",
+    defaultTrackId: "builtin-rain-eaves",
+  },
+  {
+    id: "thunderstorm",
+    label: "雷雨天",
+    description: "雷雨交加时自动切换为滂沱骤雨与远雷声",
+    defaultTrackId: "builtin-thunder-rain",
+  },
+  {
+    id: "snow",
+    label: "下雪天",
+    description: "小雪、中雪、大雪时自动切换为冬天寒风凛冽声",
+    defaultTrackId: "builtin-winter-wind",
+  },
+  {
+    id: "windy",
+    label: "大风天",
+    description: "山风呼啸时自动切换为山间风声与松涛声",
+    defaultTrackId: "builtin-mountain-wind",
+  },
+  {
+    id: "fog",
+    label: "山雾天",
+    description: "大雾弥漫时的背景音（默认跟随当前场景）",
+    defaultTrackId: null,
+  },
+];
+
+export interface WeatherAudioConfig {
+  enabled: boolean;
+  bindings: Record<WeatherAudioGroupId, string | null>; // null = follow scene, "mute" = silent
+}
+
 export interface AudioUsageRef {
-  kind: "building" | "scene" | "preference";
+  kind: "building" | "scene" | "major-scene" | "weather-group" | "preference";
   label: string;
 }
 
@@ -120,3 +302,4 @@ export const AUDIO_BUILDING_OPTIONS: Array<{ id: string; label: string }> = [
 
 export const ACCEPTED_AUDIO_EXTENSIONS = [".mp3", ".wav", ".aac", ".ogg", ".m4a"];
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+

@@ -4,6 +4,7 @@ import {
   Check,
   Edit3,
   FileText,
+  Headphones,
   ImagePlus,
   Lock,
   Plus,
@@ -15,16 +16,20 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { probeAudioDuration } from "../audio/v92AudioStore";
 import {
   computeSha256Hex,
   inspectPdfBuffer,
+  sanitizeFileName,
   validateAndInspectSutraFile,
   validateAndReadCoverImage,
 } from "../sutra/v92SutraSecurity";
 import {
   deleteSutraBlob,
+  formatSutraDuration,
   formatSutraSize,
   getSutraBlob,
+  isSafeSutraAudioUrl,
   loadSutras,
   saveSutraBlob,
   saveSutras,
@@ -32,9 +37,11 @@ import {
 } from "../sutra/v92SutraStore";
 import {
   getSutraCategoryMeta,
+  SUTRA_AUDIO_EXTENSIONS,
   SUTRA_CATEGORY_GROUPS,
   SUTRA_CATEGORY_META,
   SUTRA_COVER_PALETTES,
+  SUTRA_MAX_AUDIO_BYTES,
   SUTRA_SHELVES,
   type DigitalSutraRecord,
   type SutraCategory,
@@ -85,9 +92,13 @@ export function V92SutraAdminPanel({
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   // Upload form state
+  const [uploadKind, setUploadKind] = useState<"text" | "audio">("text");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
+  const [narrator, setNarrator] = useState("");
+  const [audioUrlDraft, setAudioUrlDraft] = useState("");
+  const [audioTranscript, setAudioTranscript] = useState("");
   const [edition, setEdition] = useState("");
   const [category, setCategory] = useState<SutraCategory>("般若部");
   const [summary, setSummary] = useState("");
@@ -98,6 +109,11 @@ export function V92SutraAdminPanel({
   const [coverDataUrl, setCoverDataUrl] = useState<string | undefined>(undefined);
   const [tocDraftTitle, setTocDraftTitle] = useState("");
   const [tocDraftPage, setTocDraftPage] = useState("");
+
+  const isAcceptedAudioFile = (f: File) => {
+    const lower = f.name.toLowerCase();
+    return f.type.startsWith("audio/") || SUTRA_AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  };
 
   useEffect(() => {
     return subscribeSutraStore(() => setSutras(loadSutras()));
@@ -169,6 +185,120 @@ export function V92SutraAdminPanel({
         return;
       }
     }
+    if (uploadKind === "audio") {
+      const cleanUrl = audioUrlDraft.trim();
+      if (!file && !cleanUrl) {
+        showNotice("请选择音频文件（MP3/WAV/AAC/OGG/M4A）或填写音频链接。", "warn");
+        return;
+      }
+      if (file && !isAcceptedAudioFile(file)) {
+        showNotice("仅支持 MP3、WAV、AAC、OGG、M4A 格式音频文件。", "warn");
+        return;
+      }
+      if (file && file.size > SUTRA_MAX_AUDIO_BYTES) {
+        showNotice("音频经书文件不能超过 100MB。", "warn");
+        return;
+      }
+      if (!file && !isSafeSutraAudioUrl(cleanUrl)) {
+        showNotice("请输入有效的 https://、http:// 或站内 / 开头音频链接。", "warn");
+        return;
+      }
+      setBusy(true);
+      try {
+        const id = `sutra-audio-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const now = Date.now();
+        let blobKey = "";
+        let sanitizedName = cleanUrl.split("/").pop() || "audio-sutra.mp3";
+        let mimeType = "audio/mpeg";
+        let fileSizeBytes = 0;
+        let sha256Hex = "external-audio-url";
+        let durationSec: number | undefined;
+        let integrityNote = `音频外链校验通过（${cleanUrl.slice(0, 40)}${cleanUrl.length > 40 ? "…" : ""}）`;
+
+        if (file) {
+          blobKey = `${id}@v1`;
+          await saveSutraBlob(blobKey, file);
+          const buf = await file.arrayBuffer();
+          sha256Hex = await computeSha256Hex(buf);
+          durationSec = await probeAudioDuration(file);
+          sanitizedName = sanitizeFileName(file.name);
+          mimeType = file.type || "audio/mpeg";
+          fileSizeBytes = file.size;
+          integrityNote = `音频文件校验通过（${formatSutraSize(file.size)}${durationSec ? ` · ${formatSutraDuration(durationSec)}` : ""}）`;
+        }
+
+        const transcript = audioTranscript.trim();
+        const record: DigitalSutraRecord = {
+          id,
+          title: title.trim() || sanitizedName.replace(/\.[^.]+$/, ""),
+          authorOrTranslator: author.trim() || "佚名",
+          narrator: narrator.trim() || undefined,
+          edition: edition.trim() || "音频诵读版",
+          category,
+          summary: summary.trim() || "馆藏音频经书。",
+          coverPaletteId,
+          coverImageDataUrl: coverDataUrl,
+          shelfId,
+          shelfSlotLabel: shelfSlot.trim() || "1层甲格",
+          visibility,
+          fileKind: "audio",
+          audioUrl: file ? undefined : cleanUrl,
+          audioDurationSec: durationSec,
+          activeVersion: 1,
+          versions: [
+            {
+              version: 1,
+              blobKey,
+              fileName: sanitizedName,
+              fileKind: "audio",
+              mimeType,
+              fileSizeBytes,
+              sha256Hex,
+              integrityStatus: "ok",
+              integrityNote,
+              audioUrl: file ? undefined : cleanUrl,
+              audioDurationSec: durationSec,
+              ocrStatus: "not-needed",
+              uploadedAt: now,
+              uploadedBy: "管理员",
+              note: file ? "首次上传音频经书" : "添加音频经书外链",
+            },
+          ],
+          toc: [],
+          pageTexts: transcript ? [{ page: 1, text: transcript, source: "text-layer" }] : [],
+          fullText: transcript,
+          ocrStatus: "not-needed",
+          integrityStatus: "ok",
+          integrityNote,
+          isBuiltin: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        saveSutras([record, ...sutras]);
+        void recordAuditLog({
+          actor: effectiveActor,
+          action: "sutra.upload",
+          target: record.title,
+          summary: `新增音频经书（${file ? formatSutraSize(file.size) : "外链"}）`,
+          result: "success",
+        });
+        setFile(null);
+        setTitle("");
+        setAuthor("");
+        setNarrator("");
+        setAudioUrlDraft("");
+        setAudioTranscript("");
+        setEdition("");
+        setSummary("");
+        setCoverDataUrl(undefined);
+        setShowUpload(false);
+        showNotice(`已收录音频经书「${record.title}」。`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!file) {
       showNotice("请先选择 PDF 或 TXT 格式的经书文件。", "warn");
       return;
@@ -268,6 +398,53 @@ export function V92SutraAdminPanel({
     try {
       const target = sutras.find((s) => s.id === targetId);
       if (!target) return;
+      if (isAcceptedAudioFile(f)) {
+        if (f.size > SUTRA_MAX_AUDIO_BYTES) {
+          showNotice("音频经书文件不能超过 100MB。", "warn");
+          return;
+        }
+        const nextVersion = Math.max(...target.versions.map((v) => v.version), 0) + 1;
+        const blobKey = `${target.id}@v${nextVersion}`;
+        await saveSutraBlob(blobKey, f);
+        const buf = await f.arrayBuffer();
+        const sha256Hex = await computeSha256Hex(buf);
+        const durationSec = await probeAudioDuration(f);
+        const sanitizedName = sanitizeFileName(f.name);
+        const now = Date.now();
+        const integrityNote = `音频文件校验通过（${formatSutraSize(f.size)}${durationSec ? ` · ${formatSutraDuration(durationSec)}` : ""}）`;
+        const nextRec: DigitalSutraRecord = {
+          ...target,
+          fileKind: "audio",
+          audioUrl: undefined,
+          audioDurationSec: durationSec,
+          activeVersion: nextVersion,
+          versions: [
+            ...target.versions,
+            {
+              version: nextVersion,
+              blobKey,
+              fileName: sanitizedName,
+              fileKind: "audio",
+              mimeType: f.type || "audio/mpeg",
+              fileSizeBytes: f.size,
+              sha256Hex,
+              integrityStatus: "ok",
+              integrityNote,
+              audioDurationSec: durationSec,
+              ocrStatus: "not-needed",
+              uploadedAt: now,
+              uploadedBy: "管理员",
+              note: `替换为新音频版本 v${nextVersion}`,
+            },
+          ],
+          integrityStatus: "ok",
+          integrityNote,
+          updatedAt: now,
+        };
+        saveSutras(sutras.map((s) => (s.id === target.id ? nextRec : s)));
+        showNotice(`已更新音频经书「${target.title}」至 v${nextVersion}。`);
+        return;
+      }
       const check = await validateAndInspectSutraFile(f);
       if (!check.ok || !check.detectedKind) {
         showNotice(check.error || "替换文件安全校验未通过。", "warn");
@@ -330,6 +507,15 @@ export function V92SutraAdminPanel({
         record.versions.find((v) => v.version === record.activeVersion) ??
         record.versions[record.versions.length - 1];
       if (!ver || !ver.blobKey) {
+        if (record.fileKind === "audio" && record.audioUrl) {
+          showNotice(
+            isSafeSutraAudioUrl(record.audioUrl)
+              ? `「${record.title}」为外链音频经书，链接格式有效。`
+              : `「${record.title}」音频链接格式异常，请检查。`,
+            isSafeSutraAudioUrl(record.audioUrl) ? "ok" : "warn",
+          );
+          return;
+        }
         showNotice(`「${record.title}」为内置文本，结构完好（${record.fullText.length} 字）。`);
         return;
       }
@@ -367,10 +553,11 @@ export function V92SutraAdminPanel({
         showNotice(note, matchHash ? "ok" : "warn");
       } else {
         const matchHash = ver.sha256Hex === sha;
+        const kindLabel = ver.fileKind === "audio" ? "音频" : "TXT";
         showNotice(
           matchHash
-            ? `「${record.title}」TXT 完整性与 SHA-256 校验通过。`
-            : `「${record.title}」警告：TXT 校验和不匹配。`,
+            ? `「${record.title}」${kindLabel}完整性与 SHA-256 校验通过。`
+            : `「${record.title}」警告：${kindLabel}校验和不匹配。`,
           matchHash ? "ok" : "warn",
         );
       }
@@ -440,8 +627,10 @@ export function V92SutraAdminPanel({
       ...editing,
       title: editing.title.trim(),
       pageTexts:
-        editing.fileKind === "txt"
-          ? [{ page: 1, text: editing.fullText, source: "text-layer" }]
+        editing.fileKind === "txt" || editing.fileKind === "audio"
+          ? editing.fullText.trim()
+            ? [{ page: 1, text: editing.fullText, source: "text-layer" }]
+            : []
           : editing.pageTexts,
       updatedAt: Date.now(),
     };
@@ -537,7 +726,7 @@ export function V92SutraAdminPanel({
       <input
         ref={replaceInputRef}
         type="file"
-        accept=".pdf,.txt"
+        accept=".pdf,.txt,.mp3,.wav,.aac,.ogg,.m4a"
         className="hidden"
         onChange={handleReplaceVersion}
       />
@@ -546,7 +735,7 @@ export function V92SutraAdminPanel({
         <div>
           <h2 className="text-[15px] font-bold">数字藏经阁 · 经书管理</h2>
           <p className={`mt-0.5 text-[11px] ${subCls}`}>
-            支持真实格式校验上传 PDF / TXT（大小限制、权限校验、完整性与扫描版 OCR 识别管理）、版本记录与书架定位。
+            支持文字经书（PDF / TXT）与音频经书（MP3 / WAV / AAC / OGG / M4A 或音频外链），含完整性校验与 OCR 校录。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -599,13 +788,49 @@ export function V92SutraAdminPanel({
       {/* Upload Form */}
       {showUpload && canUpload && (
         <div className={`space-y-3 rounded-xl border p-4 ${cardCls}`}>
-          <div className="flex items-center justify-between">
-            <h3 className="text-[13px] font-bold">上传新经书（PDF ≤ 50MB / TXT ≤ 10MB）</h3>
-            <span className="inline-flex items-center gap-1 text-[10px] text-[#2f855a]">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              真实文件头校验 · SHA-256 指纹 · 防脚本执行
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-bold">
+              {uploadKind === "audio"
+                ? "收录新音频经书（MP3/WAV/AAC/OGG/M4A ≤ 100MB 或外链）"
+                : "上传新文字经书（PDF ≤ 50MB / TXT ≤ 10MB）"}
+            </h3>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadKind("text");
+                  setFile(null);
+                }}
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] ${
+                  uploadKind === "text"
+                    ? isDark
+                      ? "bg-[#c9953c] font-semibold text-[#171f1a]"
+                      : "bg-[#922e25] font-semibold text-[#fff8eb]"
+                    : idleBtn
+                }`}
+              >
+                文字经书 (PDF/TXT)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadKind("audio");
+                  setFile(null);
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-[11px] ${
+                  uploadKind === "audio"
+                    ? isDark
+                      ? "bg-[#c9953c] font-semibold text-[#171f1a]"
+                      : "bg-[#922e25] font-semibold text-[#fff8eb]"
+                    : idleBtn
+                }`}
+              >
+                <Headphones className="h-3 w-3" />
+                音频经书
+              </button>
+            </div>
           </div>
+
           <label
             className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-4 py-4 text-center ${
               isDark
@@ -613,16 +838,26 @@ export function V92SutraAdminPanel({
                 : "border-[#c59a53] bg-[#f6f0e5]"
             }`}
           >
-            <Upload className="h-5 w-5 text-[#c9953c]" />
+            {uploadKind === "audio" ? (
+              <Headphones className="h-5 w-5 text-[#c9953c]" />
+            ) : (
+              <Upload className="h-5 w-5 text-[#c9953c]" />
+            )}
             <span className="text-[12px] font-medium">
-              {file ? file.name : "点击选择 PDF 或 TXT 经书文件"}
+              {file
+                ? file.name
+                : uploadKind === "audio"
+                  ? "点击选择音频经书文件（MP3 / WAV / AAC / OGG / M4A）"
+                  : "点击选择 PDF 或 TXT 经书文件"}
             </span>
             <span className={`text-[10px] ${subCls}`}>
-              系统将忽略虚假扩展名，按真实文件头识别格式并自动检测扫描版文字层
+              {uploadKind === "audio"
+                ? "音频文件将安全保存至本地藏经库，也可在下方改填外部音频链接"
+                : "系统将忽略虚假扩展名，按真实文件头识别格式并自动检测扫描版文字层"}
             </span>
             <input
               type="file"
-              accept=".pdf,.txt"
+              accept={uploadKind === "audio" ? ".mp3,.wav,.aac,.ogg,.m4a" : ".pdf,.txt"}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
@@ -631,6 +866,34 @@ export function V92SutraAdminPanel({
               }}
             />
           </label>
+
+          {uploadKind === "audio" && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className={`mb-1 block text-[10px] ${subCls}`}>
+                  诵读者 / 演播者（可选）
+                </label>
+                <input
+                  value={narrator}
+                  onChange={(e) => setNarrator(e.target.value)}
+                  placeholder="例如：寺院早课合唱 / 某法师诵读"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={`mb-1 block text-[10px] ${subCls}`}>
+                  或填写音频链接（未选择文件时使用）
+                </label>
+                <input
+                  value={audioUrlDraft}
+                  onChange={(e) => setAudioUrlDraft(e.target.value)}
+                  placeholder="https://example.com/heart-sutra.mp3"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
               <label className={`mb-1 block text-[10px] ${subCls}`}>经书名称</label>
@@ -733,6 +996,20 @@ export function V92SutraAdminPanel({
                 className={inputCls}
               />
             </div>
+            {uploadKind === "audio" && (
+              <div className="sm:col-span-2">
+                <label className={`mb-1 block text-[10px] ${subCls}`}>
+                  经文对照文本（可选，收听时可同步对照浏览与搜索）
+                </label>
+                <textarea
+                  rows={4}
+                  value={audioTranscript}
+                  onChange={(e) => setAudioTranscript(e.target.value)}
+                  placeholder="在此粘贴经文内容，便于访客边听边看…"
+                  className={inputCls}
+                />
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -758,6 +1035,8 @@ export function V92SutraAdminPanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {s.fileKind === "pdf" ? (
                       <FileText className="h-3.5 w-3.5 text-[#c9953c]" />
+                    ) : s.fileKind === "audio" ? (
+                      <Headphones className="h-3.5 w-3.5 text-[#e8be68]" />
                     ) : (
                       <BookOpen className="h-3.5 w-3.5 text-[#c9953c]" />
                     )}
@@ -765,8 +1044,14 @@ export function V92SutraAdminPanel({
                     <span className={`rounded px-1.5 py-0.5 text-[10px] ${idleBtn}`}>
                       {s.category}
                     </span>
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] ${idleBtn}`}>
-                      {s.fileKind.toUpperCase()} · v{s.activeVersion}
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] ${
+                        s.fileKind === "audio" ? "bg-[#2e4b37] text-[#e6f6e8]" : idleBtn
+                      }`}
+                    >
+                      {s.fileKind === "audio"
+                        ? `音频${s.audioDurationSec ? ` · ${formatSutraDuration(s.audioDurationSec)}` : ""} · v${s.activeVersion}`
+                        : `${s.fileKind.toUpperCase()} · v${s.activeVersion}`}
                     </span>
                     <span className={`rounded px-1.5 py-0.5 text-[10px] ${idleBtn}`}>
                       {shelfLabel} · {s.shelfSlotLabel}
@@ -783,7 +1068,10 @@ export function V92SutraAdminPanel({
                     )}
                   </div>
                   <p className={`text-[11px] ${subCls}`}>
-                    {s.authorOrTranslator} · {s.edition} · {formatSutraSize(s.versions[s.versions.length - 1]?.fileSizeBytes ?? 0)}
+                    {s.authorOrTranslator}
+                    {s.narrator ? ` · 诵读：${s.narrator}` : ""}
+                    {" · "}
+                    {s.edition} · {formatSutraSize(s.versions[s.versions.length - 1]?.fileSizeBytes ?? 0)}
                   </p>
                   <div className={`flex items-center gap-1 text-[10px] ${subCls}`}>
                     {s.integrityStatus === "ok" ? (
@@ -990,11 +1278,35 @@ export function V92SutraAdminPanel({
               </div>
             </div>
 
-            {editing.fileKind === "txt" && (
+            {editing.fileKind === "audio" && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className={`mb-1 block text-[10px] ${subCls}`}>诵读者 / 演播者</label>
+                  <input
+                    value={editing.narrator ?? ""}
+                    onChange={(e) => setEditing({ ...editing, narrator: e.target.value || undefined })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={`mb-1 block text-[10px] ${subCls}`}>音频链接（仅外链版使用）</label>
+                  <input
+                    value={editing.audioUrl ?? ""}
+                    onChange={(e) => setEditing({ ...editing, audioUrl: e.target.value || undefined })}
+                    placeholder="https://..."
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+            )}
+
+            {(editing.fileKind === "txt" || editing.fileKind === "audio") && (
               <div>
-                <label className={`mb-1 block text-[10px] ${subCls}`}>经书正文编辑</label>
+                <label className={`mb-1 block text-[10px] ${subCls}`}>
+                  {editing.fileKind === "audio" ? "经文对照文本（可选）" : "经书正文编辑"}
+                </label>
                 <textarea
-                  rows={8}
+                  rows={editing.fileKind === "audio" ? 6 : 8}
                   value={editing.fullText}
                   onChange={(e) => setEditing({ ...editing, fullText: e.target.value })}
                   className={`${inputCls} font-mono leading-5`}

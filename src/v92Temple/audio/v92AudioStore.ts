@@ -1,14 +1,27 @@
 import {
   AUDIO_BUILDING_OPTIONS,
+  AUDIO_MAJOR_SCENES,
   AUDIO_SCENE_RULES,
+  TEMPLE_SFX_META,
+  WEATHER_AUDIO_GROUPS,
+  type AudioMajorSceneId,
   type AudioSceneRule,
   type AudioUsageRef,
   type BackgroundAudioPrefs,
   type BackgroundAudioTrack,
+  type SceneTrackBindings,
+  type TempleSfxConfig,
+  type TempleSfxId,
+  type TempleSfxMap,
+  type WeatherAudioConfig,
+  type WeatherAudioGroupId,
 } from "./v92AudioTypes";
 
 const TRACKS_STORAGE_KEY = "v92_bg_audio_tracks_v1";
 const PREFS_STORAGE_KEY = "v92_bg_audio_prefs_v1";
+const SCENE_BINDINGS_STORAGE_KEY = "v92_bg_audio_scene_bindings_v1";
+const WEATHER_AUDIO_STORAGE_KEY = "v92_bg_audio_weather_bindings_v1";
+const TEMPLE_SFX_STORAGE_KEY = "v92_temple_sfx_v1";
 const IDB_NAME = "yunshang_bg_audio_db";
 const IDB_STORE = "blobs";
 const IDB_VERSION = 1;
@@ -153,6 +166,42 @@ export function createDefaultTracks(): BackgroundAudioTrack[] {
       sceneRules: [],
       updatedAt: now,
     },
+    {
+      id: "builtin-winter-wind",
+      name: "寒风凛冽 · 冬雪呼啸声",
+      category: "nature",
+      description: "冬日寒风呼啸山谷、卷雪掠檐的凛冽氛围声，下雪天默认自动切换。",
+      copyright: "系统内置 · 云上梵境合成音源（免费商用）",
+      sourceType: "builtin",
+      builtinKey: "winter-howling-wind",
+      defaultVolume: 0.62,
+      loop: true,
+      fadeInSec: 2.4,
+      fadeOutSec: 2.0,
+      enabled: true,
+      sortOrder: 8,
+      targetBuildings: [],
+      sceneRules: [],
+      updatedAt: now,
+    },
+    {
+      id: "builtin-thunder-rain",
+      name: "雷雨交加 · 滂沱骤雨声",
+      category: "nature",
+      description: "骤雨倾盆拍打青瓦并伴有稀疏远山闷雷，雷雨天默认自动切换。",
+      copyright: "系统内置 · 云上梵境合成音源（免费商用）",
+      sourceType: "builtin",
+      builtinKey: "thunder-rain",
+      defaultVolume: 0.64,
+      loop: true,
+      fadeInSec: 2.0,
+      fadeOutSec: 1.8,
+      enabled: true,
+      sortOrder: 9,
+      targetBuildings: [],
+      sceneRules: [],
+      updatedAt: now,
+    },
   ];
 }
 
@@ -167,7 +216,13 @@ function emitChange() {
 export function subscribeAudioStore(fn: Listener): () => void {
   listeners.add(fn);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === TRACKS_STORAGE_KEY || e.key === PREFS_STORAGE_KEY) {
+    if (
+      e.key === TRACKS_STORAGE_KEY ||
+      e.key === PREFS_STORAGE_KEY ||
+      e.key === SCENE_BINDINGS_STORAGE_KEY ||
+      e.key === WEATHER_AUDIO_STORAGE_KEY ||
+      e.key === TEMPLE_SFX_STORAGE_KEY
+    ) {
       fn();
     }
   };
@@ -184,15 +239,22 @@ export function subscribeAudioStore(fn: Listener): () => void {
 
 // --- Tracks Persistence ---
 export function loadAudioTracks(): BackgroundAudioTrack[] {
-  if (typeof window === "undefined") return createDefaultTracks();
+  const defaults = createDefaultTracks();
+  if (typeof window === "undefined") return defaults;
   try {
     const raw = window.localStorage.getItem(TRACKS_STORAGE_KEY);
-    if (!raw) return createDefaultTracks();
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as BackgroundAudioTrack[];
-    if (!Array.isArray(parsed) || parsed.length === 0) return createDefaultTracks();
-    return [...parsed].sort((a, b) => a.sortOrder - b.sortOrder);
+    if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
+    // Ensure newly added built-in tracks appear for returning users without wiping uploads/edits
+    const existingIds = new Set(parsed.map((t) => t.id));
+    const missingBuiltins = defaults.filter(
+      (t) => t.sourceType === "builtin" && !existingIds.has(t.id),
+    );
+    const merged = missingBuiltins.length > 0 ? [...parsed, ...missingBuiltins] : parsed;
+    return [...merged].sort((a, b) => a.sortOrder - b.sortOrder);
   } catch {
-    return createDefaultTracks();
+    return defaults;
   }
 }
 
@@ -255,8 +317,24 @@ export function resetAudioPrefs(): BackgroundAudioPrefs {
 export function getTrackUsages(
   track: BackgroundAudioTrack,
   prefs: BackgroundAudioPrefs,
+  sceneBindings?: SceneTrackBindings,
+  weatherConfig?: WeatherAudioConfig,
 ): AudioUsageRef[] {
   const refs: AudioUsageRef[] = [];
+  if (sceneBindings) {
+    for (const scene of AUDIO_MAJOR_SCENES) {
+      if (sceneBindings[scene.id] === track.id) {
+        refs.push({ kind: "major-scene", label: scene.label });
+      }
+    }
+  }
+  if (weatherConfig) {
+    for (const group of WEATHER_AUDIO_GROUPS) {
+      if (weatherConfig.bindings[group.id] === track.id) {
+        refs.push({ kind: "weather-group", label: group.label });
+      }
+    }
+  }
   for (const bid of track.targetBuildings) {
     const found = AUDIO_BUILDING_OPTIONS.find((b) => b.id === bid);
     refs.push({ kind: "building", label: found ? found.label : bid });
@@ -269,6 +347,288 @@ export function getTrackUsages(
     refs.push({ kind: "preference", label: "当前用户偏好选定" });
   }
   return refs;
+}
+
+// --- 10 Major Temple Audio Scene Bindings ---
+export function createDefaultSceneBindings(): SceneTrackBindings {
+  const out = {} as SceneTrackBindings;
+  for (const s of AUDIO_MAJOR_SCENES) {
+    out[s.id] = s.defaultTrackId;
+  }
+  return out;
+}
+
+export function loadSceneBindings(): SceneTrackBindings {
+  const defaults = createDefaultSceneBindings();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(SCENE_BINDINGS_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<SceneTrackBindings>;
+    const merged: SceneTrackBindings = { ...defaults };
+    for (const s of AUDIO_MAJOR_SCENES) {
+      const val = parsed[s.id];
+      if (val === null || typeof val === "string") {
+        merged[s.id] = val;
+      }
+    }
+    return merged;
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveSceneBindings(bindings: SceneTrackBindings): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SCENE_BINDINGS_STORAGE_KEY, JSON.stringify(bindings));
+  emitChange();
+}
+
+export function resetSceneBindings(): SceneTrackBindings {
+  const defaults = createDefaultSceneBindings();
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(SCENE_BINDINGS_STORAGE_KEY, JSON.stringify(defaults));
+  }
+  emitChange();
+  return defaults;
+}
+
+export function inferMajorSceneFromPlace(placeName: string): AudioMajorSceneId {
+  if (!placeName) return "entrance-courtyard";
+  if (placeName.includes("天王殿")) return "hall-tianwang";
+  if (placeName.includes("大雄宝殿") || placeName.includes("大雄殿")) return "hall-mahavira";
+  if (placeName.includes("地藏殿")) return "hall-dizang";
+  if (placeName.includes("观音殿")) return "hall-guanyin";
+  if (placeName.includes("文殊殿")) return "hall-wenshu";
+  if (placeName.includes("普贤殿")) return "hall-puxian";
+  if (placeName.includes("通天云径") || placeName.includes("云径")) return "cloud-path";
+  if (placeName.includes("云海观景台") || placeName.includes("观景台")) return "summit-deck";
+  if (
+    placeName.includes("静修") ||
+    placeName.includes("崖壁僧房") ||
+    placeName.includes("僧房") ||
+    placeName.includes("精舍") ||
+    placeName.includes("禅堂")
+  ) {
+    return "retreat-zone";
+  }
+  return "entrance-courtyard";
+}
+
+export function getMajorSceneLabel(sceneId: AudioMajorSceneId): string {
+  return AUDIO_MAJOR_SCENES.find((s) => s.id === sceneId)?.label ?? "寺庙入口及整个大院";
+}
+
+export function resolveTrackForMajorScene(
+  tracks: BackgroundAudioTrack[],
+  bindings: SceneTrackBindings,
+  sceneId: AudioMajorSceneId,
+): BackgroundAudioTrack | null {
+  const enabledTracks = [...tracks]
+    .filter((t) => t.enabled)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  if (enabledTracks.length === 0) return null;
+
+  const boundId = bindings[sceneId];
+  if (boundId === "mute") return null;
+  if (boundId) {
+    const matched = enabledTracks.find((t) => t.id === boundId);
+    if (matched) return matched;
+  }
+
+  const sceneMeta = AUDIO_MAJOR_SCENES.find((s) => s.id === sceneId);
+  if (sceneMeta) {
+    const fallback = enabledTracks.find((t) => t.id === sceneMeta.defaultTrackId);
+    if (fallback) return fallback;
+  }
+
+  return enabledTracks[0];
+}
+
+// --- Climate / Weather-Driven Background Audio Overrides ---
+export function createDefaultWeatherAudioConfig(): WeatherAudioConfig {
+  const bindings = {} as Record<WeatherAudioGroupId, string | null>;
+  for (const g of WEATHER_AUDIO_GROUPS) {
+    bindings[g.id] = g.defaultTrackId;
+  }
+  return {
+    enabled: true,
+    bindings,
+  };
+}
+
+export function loadWeatherAudioConfig(): WeatherAudioConfig {
+  const defaults = createDefaultWeatherAudioConfig();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(WEATHER_AUDIO_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<WeatherAudioConfig>;
+    const bindings: Record<WeatherAudioGroupId, string | null> = { ...defaults.bindings };
+    if (parsed.bindings && typeof parsed.bindings === "object") {
+      for (const g of WEATHER_AUDIO_GROUPS) {
+        const val = parsed.bindings[g.id];
+        if (val === null || typeof val === "string") {
+          bindings[g.id] = val;
+        }
+      }
+    }
+    return {
+      enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : defaults.enabled,
+      bindings,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveWeatherAudioConfig(config: WeatherAudioConfig): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(WEATHER_AUDIO_STORAGE_KEY, JSON.stringify(config));
+  emitChange();
+}
+
+export function resetWeatherAudioConfig(): WeatherAudioConfig {
+  const defaults = createDefaultWeatherAudioConfig();
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(WEATHER_AUDIO_STORAGE_KEY, JSON.stringify(defaults));
+  }
+  emitChange();
+  return defaults;
+}
+
+export function inferWeatherAudioGroup(weatherKind: string): WeatherAudioGroupId | null {
+  switch (weatherKind) {
+    case "light-rain":
+    case "moderate-rain":
+    case "heavy-rain":
+      return "rain";
+    case "thunderstorm":
+      return "thunderstorm";
+    case "light-snow":
+    case "moderate-snow":
+    case "heavy-snow":
+      return "snow";
+    case "windy":
+      return "windy";
+    case "fog":
+      return "fog";
+    default:
+      return null;
+  }
+}
+
+export function getWeatherAudioGroupLabel(groupId: WeatherAudioGroupId): string {
+  return WEATHER_AUDIO_GROUPS.find((g) => g.id === groupId)?.label ?? groupId;
+}
+
+export function resolveTrackForWeather(
+  tracks: BackgroundAudioTrack[],
+  config: WeatherAudioConfig,
+  weatherKind: string,
+): {
+  active: boolean;
+  muted: boolean;
+  track: BackgroundAudioTrack | null;
+  groupId: WeatherAudioGroupId | null;
+} {
+  if (!config.enabled) {
+    return { active: false, muted: false, track: null, groupId: null };
+  }
+  const groupId = inferWeatherAudioGroup(weatherKind);
+  if (!groupId) {
+    return { active: false, muted: false, track: null, groupId: null };
+  }
+  const boundId = config.bindings[groupId];
+  if (boundId === null || boundId === undefined || boundId === "") {
+    return { active: false, muted: false, track: null, groupId };
+  }
+  if (boundId === "mute") {
+    return { active: true, muted: true, track: null, groupId };
+  }
+  const matched = tracks.find((t) => t.id === boundId && t.enabled);
+  if (matched) {
+    return { active: true, muted: false, track: matched, groupId };
+  }
+  return { active: false, muted: false, track: null, groupId };
+}
+
+// --- Configurable Temple Specific SFX (木鱼声 / 钟声 / 鼓声) ---
+export function createDefaultTempleSfxConfigs(): TempleSfxMap {
+  const now = Date.now();
+  const map = {} as TempleSfxMap;
+  for (const m of TEMPLE_SFX_META) {
+    map[m.id] = {
+      id: m.id,
+      label: m.label,
+      description: m.description,
+      sourceType: "builtin",
+      volume: m.defaultVolume,
+      updatedAt: now,
+    };
+  }
+  return map;
+}
+
+export function isSafeAudioUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function loadTempleSfxConfigs(): TempleSfxMap {
+  const defaults = createDefaultTempleSfxConfigs();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(TEMPLE_SFX_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<TempleSfxMap>;
+    const merged: TempleSfxMap = { ...defaults };
+    for (const m of TEMPLE_SFX_META) {
+      const entry = parsed[m.id];
+      if (entry && typeof entry === "object") {
+        merged[m.id] = {
+          ...defaults[m.id],
+          ...entry,
+          id: m.id,
+          label: m.label,
+          description: m.description,
+          volume:
+            typeof entry.volume === "number"
+              ? Math.max(0, Math.min(1, entry.volume))
+              : m.defaultVolume,
+        };
+      }
+    }
+    return merged;
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveTempleSfxConfigs(map: TempleSfxMap): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TEMPLE_SFX_STORAGE_KEY, JSON.stringify(map));
+  emitChange();
+}
+
+export function getTempleSfxConfig(sfxId: TempleSfxId): TempleSfxConfig {
+  return loadTempleSfxConfigs()[sfxId];
+}
+
+export function resetTempleSfxConfig(sfxId: TempleSfxId): TempleSfxMap {
+  const current = loadTempleSfxConfigs();
+  const def = createDefaultTempleSfxConfigs()[sfxId];
+  const next: TempleSfxMap = { ...current, [sfxId]: def };
+  saveTempleSfxConfigs(next);
+  return next;
 }
 
 // --- Zone & Building Resolution ---

@@ -2,16 +2,21 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bell,
   Check,
+  CloudRain,
   Edit3,
   Eye,
   FileAudio,
+  MapPin,
   Pause,
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Upload,
+  Volume2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -20,11 +25,21 @@ import {
   formatDuration,
   formatFileSize,
   getTrackUsages,
+  isSafeAudioUrl,
   loadAudioPrefs,
   loadAudioTracks,
+  loadSceneBindings,
+  loadTempleSfxConfigs,
+  loadWeatherAudioConfig,
   probeAudioDuration,
+  resetSceneBindings,
+  resetTempleSfxConfig,
+  resetWeatherAudioConfig,
   saveAudioBlob,
   saveAudioTracks,
+  saveSceneBindings,
+  saveTempleSfxConfigs,
+  saveWeatherAudioConfig,
   subscribeAudioStore,
 } from "../audio/v92AudioStore";
 import { V92TempleAudioEngine } from "../audio/v92AudioEngine";
@@ -32,12 +47,21 @@ import {
   ACCEPTED_AUDIO_EXTENSIONS,
   AUDIO_BUILDING_OPTIONS,
   AUDIO_CATEGORIES,
+  AUDIO_MAJOR_SCENES,
   AUDIO_SCENE_RULES,
   MAX_UPLOAD_BYTES,
+  TEMPLE_SFX_META,
+  WEATHER_AUDIO_GROUPS,
   type AudioCategory,
+  type AudioMajorSceneId,
   type AudioSceneRule,
   type BackgroundAudioPrefs,
   type BackgroundAudioTrack,
+  type SceneTrackBindings,
+  type TempleSfxId,
+  type TempleSfxMap,
+  type WeatherAudioConfig,
+  type WeatherAudioGroupId,
 } from "../audio/v92AudioTypes";
 
 import {
@@ -56,6 +80,7 @@ interface V92AudioAdminPanelProps {
 }
 
 type FilterCategory = "all" | AudioCategory;
+type AdminSectionTab = "library" | "scenes" | "weather" | "sfx";
 
 function isAcceptedAudioFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -72,15 +97,29 @@ export function V92AudioAdminPanel({
   onClose,
 }: V92AudioAdminPanelProps) {
   const effectiveActor = actor ?? resolveCurrentActor();
-  const canUpload = hasPermission(effectiveActor, "audio.upload");
-  const canEdit = hasPermission(effectiveActor, "audio.edit");
-  const canPublish = hasPermission(effectiveActor, "audio.publish");
-  const canRules = hasPermission(effectiveActor, "audio.rules");
-  const canDelete = hasPermission(effectiveActor, "audio.delete");
+  const canUpload = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audio.upload");
+  const canEdit = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audio.edit");
+  const canPublish = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audio.publish");
+  const canRules = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audio.rules");
+  const canDelete = effectiveActor.isSuperAdmin || hasPermission(effectiveActor, "audio.delete");
 
   const isDark = theme === "dark";
+  const [sectionTab, setSectionTab] = useState<AdminSectionTab>("library");
   const [tracks, setTracks] = useState<BackgroundAudioTrack[]>(() => loadAudioTracks());
   const [prefs, setPrefs] = useState<BackgroundAudioPrefs>(() => loadAudioPrefs());
+  const [sceneBindings, setSceneBindings] = useState<SceneTrackBindings>(() => loadSceneBindings());
+  const [weatherConfig, setWeatherConfig] = useState<WeatherAudioConfig>(() => loadWeatherAudioConfig());
+  const [sfxMap, setSfxMap] = useState<TempleSfxMap>(() => loadTempleSfxConfigs());
+  const [sfxUrlDrafts, setSfxUrlDrafts] = useState<Record<TempleSfxId, string>>(() => {
+    const initial = loadTempleSfxConfigs();
+    return {
+      woodfish: initial.woodfish.audioUrl ?? "",
+      bell: initial.bell.audioUrl ?? "",
+      drum: initial.drum.audioUrl ?? "",
+    };
+  });
+  const [uploadingSfxId, setUploadingSfxId] = useState<TempleSfxId | null>(null);
+  const sfxFileInputRef = useRef<HTMLInputElement | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<FilterCategory>("all");
   const [notice, setNotice] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
   const [previewTrackId, setPreviewTrackId] = useState<string | null>(null);
@@ -119,6 +158,9 @@ export function V92AudioAdminPanel({
     const unsub = subscribeAudioStore(() => {
       setTracks(loadAudioTracks());
       setPrefs(loadAudioPrefs());
+      setSceneBindings(loadSceneBindings());
+      setWeatherConfig(loadWeatherAudioConfig());
+      setSfxMap(loadTempleSfxConfigs());
     });
     const eng = getEngine();
     eng.setOnPreviewEnded(() => setPreviewTrackId(null));
@@ -413,7 +455,7 @@ export function V92AudioAdminPanel({
       showNotice(permCheck.error || "无删除音效权限。", "warn");
       return;
     }
-    const usages = getTrackUsages(track, prefs);
+    const usages = getTrackUsages(track, prefs, sceneBindings, weatherConfig);
     if (usages.length > 0 && deleteConfirmId !== track.id) {
       setDeleteConfirmId(track.id);
       return;
@@ -435,6 +477,267 @@ export function V92AudioAdminPanel({
       result: "success",
     });
     showNotice(`已删除音效「${track.name}」。`);
+  };
+
+  const handleSceneBindingChange = (sceneId: AudioMajorSceneId, trackId: string) => {
+    const sceneMeta = AUDIO_MAJOR_SCENES.find((s) => s.id === sceneId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      sceneMeta?.label || sceneId,
+      "设置大场景背景音",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改场景配乐权限。", "warn");
+      return;
+    }
+    const next: SceneTrackBindings = {
+      ...sceneBindings,
+      [sceneId]: trackId === "mute" ? "mute" : trackId,
+    };
+    saveSceneBindings(next);
+    setSceneBindings(next);
+    const chosenName =
+      trackId === "mute"
+        ? "静音"
+        : tracks.find((t) => t.id === trackId)?.name ?? trackId;
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: sceneMeta?.label || sceneId,
+      summary: `设置场景背景音为「${chosenName}」`,
+      result: "success",
+    });
+    showNotice(`已将「${sceneMeta?.label || sceneId}」的背景音设为「${chosenName}」。`);
+  };
+
+  const handleResetAllSceneBindings = () => {
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      "全部10大场景配乐",
+      "恢复默认场景配乐",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改场景配乐权限。", "warn");
+      return;
+    }
+    const def = resetSceneBindings();
+    setSceneBindings(def);
+    showNotice("已恢复全部 10 大场景的默认背景音配置。");
+  };
+
+  const handleToggleWeatherAutoAudio = () => {
+    const nextEnabled = !weatherConfig.enabled;
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      "气候自动配乐总开关",
+      nextEnabled ? "启用气候自动切换背景音" : "关闭气候自动切换背景音",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改气候配乐权限。", "warn");
+      return;
+    }
+    const next: WeatherAudioConfig = { ...weatherConfig, enabled: nextEnabled };
+    saveWeatherAudioConfig(next);
+    setWeatherConfig(next);
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: "气候自动配乐",
+      summary: nextEnabled ? "启用气候自动切换背景音" : "关闭气候自动切换背景音",
+      result: "success",
+    });
+    showNotice(nextEnabled ? "已启用气候自动切换背景音。" : "已关闭气候自动切换，改为仅随场景切换。");
+  };
+
+  const handleWeatherBindingChange = (groupId: WeatherAudioGroupId, value: string) => {
+    const meta = WEATHER_AUDIO_GROUPS.find((g) => g.id === groupId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      meta?.label || groupId,
+      "设置气候背景音",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改气候配乐权限。", "warn");
+      return;
+    }
+    const normalized = value === "__follow__" ? null : value === "mute" ? "mute" : value;
+    const next: WeatherAudioConfig = {
+      ...weatherConfig,
+      bindings: { ...weatherConfig.bindings, [groupId]: normalized },
+    };
+    saveWeatherAudioConfig(next);
+    setWeatherConfig(next);
+    const chosenName =
+      normalized === null
+        ? "跟随当前场景"
+        : normalized === "mute"
+          ? "静音"
+          : tracks.find((t) => t.id === normalized)?.name ?? normalized;
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: `气候 · ${meta?.label || groupId}`,
+      summary: `设置气候背景音为「${chosenName}」`,
+      result: "success",
+    });
+    showNotice(`已将「${meta?.label || groupId}」的背景音设为「${chosenName}」。`);
+  };
+
+  const handleResetWeatherBindings = () => {
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      "全部气候配乐",
+      "恢复默认气候配乐",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改气候配乐权限。", "warn");
+      return;
+    }
+    const def = resetWeatherAudioConfig();
+    setWeatherConfig(def);
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: "全部气候配乐",
+      summary: "恢复默认气候配乐配置",
+      result: "success",
+    });
+    showNotice("已恢复全部气候条件的默认背景音配置。");
+  };
+
+  const handleSfxUploadFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    const targetId = uploadingSfxId;
+    setUploadingSfxId(null);
+    if (!file || !targetId) return;
+    const meta = TEMPLE_SFX_META.find((m) => m.id === targetId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.upload",
+      meta?.label || targetId,
+      `上传特定音效「${file.name}」`,
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无上传音效权限。", "warn");
+      return;
+    }
+    if (!isAcceptedAudioFile(file)) {
+      showNotice("仅支持 MP3、WAV、AAC、OGG、M4A 格式音频。", "warn");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      showNotice("音频文件大小不能超过 50MB。", "warn");
+      return;
+    }
+    setBusy(true);
+    try {
+      const blobKey = `sfx-${targetId}-${Date.now()}`;
+      await saveAudioBlob(blobKey, file);
+      const prevKey = sfxMap[targetId].blobKey;
+      if (prevKey && prevKey !== blobKey) {
+        await deleteAudioBlob(prevKey);
+      }
+      const next: TempleSfxMap = {
+        ...sfxMap,
+        [targetId]: {
+          ...sfxMap[targetId],
+          sourceType: "uploaded",
+          blobKey,
+          audioUrl: undefined,
+          fileName: file.name,
+          mimeType: file.type || "audio/mpeg",
+          fileSizeBytes: file.size,
+          updatedAt: Date.now(),
+        },
+      };
+      saveTempleSfxConfigs(next);
+      setSfxMap(next);
+      setSfxUrlDrafts((prev) => ({ ...prev, [targetId]: "" }));
+      void recordAuditLog({
+        actor: effectiveActor,
+        action: "audio.upload",
+        target: meta?.label || targetId,
+        summary: `上传法器音效「${file.name}」`,
+        result: "success",
+      });
+      showNotice(`已为「${meta?.label || targetId}」上传音频「${file.name}」。`);
+    } catch {
+      showNotice("保存音效文件失败，请稍后重试。", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSfxApplyUrl = (sfxId: TempleSfxId) => {
+    const meta = TEMPLE_SFX_META.find((m) => m.id === sfxId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.edit",
+      meta?.label || sfxId,
+      "配置特定音效链接",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无编辑音效权限。", "warn");
+      return;
+    }
+    const url = sfxUrlDrafts[sfxId].trim();
+    if (!isSafeAudioUrl(url)) {
+      showNotice("请输入有效的 http(s):// 或站内 / 开头音频链接。", "warn");
+      return;
+    }
+    const next: TempleSfxMap = {
+      ...sfxMap,
+      [sfxId]: {
+        ...sfxMap[sfxId],
+        sourceType: "url",
+        audioUrl: url,
+        fileName: undefined,
+        fileSizeBytes: undefined,
+        updatedAt: Date.now(),
+      },
+    };
+    saveTempleSfxConfigs(next);
+    setSfxMap(next);
+    showNotice(`已更新「${meta?.label || sfxId}」的音频链接。`);
+  };
+
+  const handleSfxVolumeChange = (sfxId: TempleSfxId, volume: number) => {
+    const next: TempleSfxMap = {
+      ...sfxMap,
+      [sfxId]: {
+        ...sfxMap[sfxId],
+        volume: Math.max(0, Math.min(1, volume)),
+        updatedAt: Date.now(),
+      },
+    };
+    saveTempleSfxConfigs(next);
+    setSfxMap(next);
+  };
+
+  const handleSfxReset = async (sfxId: TempleSfxId) => {
+    const meta = TEMPLE_SFX_META.find((m) => m.id === sfxId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.edit",
+      meta?.label || sfxId,
+      "恢复内置默认法器音效",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无编辑音效权限。", "warn");
+      return;
+    }
+    const prevKey = sfxMap[sfxId].blobKey;
+    if (prevKey) await deleteAudioBlob(prevKey);
+    const next = resetTempleSfxConfig(sfxId);
+    setSfxMap(next);
+    setSfxUrlDrafts((prev) => ({ ...prev, [sfxId]: "" }));
+    showNotice(`已恢复「${meta?.label || sfxId}」为系统内置音效。`);
   };
 
   const toggleChip = <T extends string>(arr: T[], val: T): T[] =>
@@ -465,31 +768,40 @@ export function V92AudioAdminPanel({
         className="hidden"
         onChange={handleReplaceFile}
       />
+      <input
+        ref={sfxFileInputRef}
+        type="file"
+        accept={ACCEPTED_AUDIO_EXTENSIONS.join(",")}
+        className="hidden"
+        onChange={handleSfxUploadFile}
+      />
 
       {/* Header bar */}
       <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3.5 ${cardCls}`}>
         <div>
           <h2 className="text-[15px] font-bold tracking-[0.04em]">
-            背景音效管理
+            寺院音效管理
           </h2>
           <p className={`mt-0.5 text-[11px] ${subTextCls}`}>
-            诵经声、自然声、冥想音乐与法器氛围独立分类管理；支持上传 MP3/WAV/AAC/OGG、试听、替换、排序及防误删保护。
+            管理背景音源库、10 大核心场景配乐、气候自动切换配乐及法器特定音效（木鱼声、钟声、鼓声）。
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={!canUpload}
-            onClick={() => setShowCreateForm((v) => !v)}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
-              isDark
-                ? "bg-[#c9953c] text-[#171f1a] hover:bg-[#d7a44d]"
-                : "bg-[#922e25] text-[#fff8eb] hover:bg-[#a8362b]"
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            上传新音效
-          </button>
+          {sectionTab === "library" && (
+            <button
+              type="button"
+              disabled={!canUpload}
+              onClick={() => setShowCreateForm((v) => !v)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
+                isDark
+                  ? "bg-[#c9953c] text-[#171f1a] hover:bg-[#d7a44d]"
+                  : "bg-[#922e25] text-[#fff8eb] hover:bg-[#a8362b]"
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              上传新音效
+            </button>
+          )}
           {onClose && (
             <button
               type="button"
@@ -501,6 +813,31 @@ export function V92AudioAdminPanel({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Primary Section Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[#e0b25c]/20 pb-2">
+        {[
+          { id: "library" as const, label: "背景音源库", icon: FileAudio },
+          { id: "scenes" as const, label: "10大场景配乐", icon: MapPin },
+          { id: "weather" as const, label: "气候配乐", icon: CloudRain },
+          { id: "sfx" as const, label: "法器特定音效（木鱼·钟·鼓）", icon: Bell },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSectionTab(t.id)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] transition ${
+                sectionTab === t.id ? tabActiveCls : tabIdleCls
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {notice && (
@@ -519,6 +856,321 @@ export function V92AudioAdminPanel({
         </div>
       )}
 
+      {/* === TAB: 10 Major Scenes Background Music === */}
+      {sectionTab === "scenes" && (
+        <div className="space-y-3">
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${cardCls}`}>
+            <p className={`text-[11px] leading-5 ${subTextCls}`}>
+              为以下 10 个寺院核心大场景分别指定背景音；访客进入对应区域时自动淡入切换。普通用户仅在静修区房间内静修时可自主更换背景音。
+            </p>
+            <button
+              type="button"
+              disabled={!canRules}
+              onClick={handleResetAllSceneBindings}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
+            >
+              <RotateCcw className="h-3 w-3" />
+              恢复默认场景配乐
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {AUDIO_MAJOR_SCENES.map((scene, idx) => {
+              const boundId = sceneBindings[scene.id] ?? scene.defaultTrackId;
+              const boundTrack =
+                boundId === "mute"
+                  ? null
+                  : tracks.find((t) => t.id === boundId && t.enabled) ?? null;
+              const isPreviewing = Boolean(boundTrack && previewTrackId === boundTrack.id);
+              return (
+                <div key={scene.id} className={`rounded-xl border p-3 space-y-2 ${cardCls}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold">
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#c9953c]/20 text-[10px] text-[#e8be68]">
+                          {idx + 1}
+                        </span>
+                        {scene.label}
+                      </div>
+                      <p className={`mt-0.5 text-[10px] leading-4 ${subTextCls}`}>
+                        {scene.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      disabled={!canRules}
+                      value={boundId}
+                      onChange={(e) => handleSceneBindingChange(scene.id, e.target.value)}
+                      className={`${inputCls} flex-1`}
+                      aria-label={`${scene.label}背景音`}
+                    >
+                      <option value="mute">静音（不播放背景音）</option>
+                      {[...tracks]
+                        .filter((t) => t.enabled)
+                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}（{t.sourceType === "builtin" ? "内置" : "上传"}）
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!boundTrack}
+                      onClick={() => boundTrack && handleTogglePreview(boundTrack)}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-40 ${
+                        isPreviewing ? "bg-[#c9953c] text-[#171f1a]" : tabIdleCls
+                      }`}
+                    >
+                      {isPreviewing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      {isPreviewing ? "停止" : "试听"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* === TAB: Climate / Weather Auto-Switch Background Music === */}
+      {sectionTab === "weather" && (
+        <div className="space-y-3">
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${cardCls}`}>
+            <div className="space-y-0.5">
+              <div className="text-[12px] font-semibold">气候自动切换背景音</div>
+              <p className={`text-[11px] leading-5 ${subTextCls}`}>
+                开启后，当实时天气进入雨天、雷雨、下雪或大风时，自动淡入切换为对应气候氛围音；晴朗、多云、阴天及雨后初晴自动跟随 10 大场景配乐。普通用户在静修区房间内静修时自主选定的声音仍具最高优先级。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!canRules}
+                onClick={handleToggleWeatherAutoAudio}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-40 ${
+                  weatherConfig.enabled ? tabActiveCls : tabIdleCls
+                }`}
+              >
+                {weatherConfig.enabled ? "已开启自动切换" : "已关闭自动切换"}
+              </button>
+              <button
+                type="button"
+                disabled={!canRules}
+                onClick={handleResetWeatherBindings}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
+              >
+                <RotateCcw className="h-3 w-3" />
+                恢复默认气候配乐
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {WEATHER_AUDIO_GROUPS.map((group) => {
+              const boundVal = weatherConfig.bindings[group.id];
+              const selectValue = boundVal === null ? "__follow__" : boundVal;
+              const boundTrack =
+                boundVal && boundVal !== "mute"
+                  ? tracks.find((t) => t.id === boundVal && t.enabled) ?? null
+                  : null;
+              const isPreviewing = Boolean(boundTrack && previewTrackId === boundTrack.id);
+              return (
+                <div
+                  key={group.id}
+                  className={`rounded-xl border p-3 space-y-2 ${cardCls} ${!weatherConfig.enabled ? "opacity-65" : ""}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold">
+                        <CloudRain className="h-4 w-4 text-[#e0b25c]" />
+                        {group.label}
+                      </div>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          boundVal === null
+                            ? tabIdleCls
+                            : boundVal === "mute"
+                              ? "bg-[#5b241f] text-[#ffdcd6]"
+                              : isDark
+                                ? "bg-[#264230] text-[#daf5df]"
+                                : "bg-[#dcebdc] text-[#264b2c]"
+                        }`}
+                      >
+                        {boundVal === null ? "跟随场景" : boundVal === "mute" ? "静音" : "覆盖场景"}
+                      </span>
+                    </div>
+                    <p className={`mt-0.5 text-[10px] leading-4 ${subTextCls}`}>
+                      {group.description}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      disabled={!canRules}
+                      value={selectValue}
+                      onChange={(e) => handleWeatherBindingChange(group.id, e.target.value)}
+                      className={`${inputCls} flex-1`}
+                      aria-label={`${group.label}背景音`}
+                    >
+                      <option value="__follow__">跟随当前场景（不覆盖）</option>
+                      <option value="mute">静音（不播放背景音）</option>
+                      {[...tracks]
+                        .filter((t) => t.enabled)
+                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}（{t.sourceType === "builtin" ? "内置" : "上传"}）
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!boundTrack}
+                      onClick={() => boundTrack && handleTogglePreview(boundTrack)}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-40 ${
+                        isPreviewing ? "bg-[#c9953c] text-[#171f1a]" : tabIdleCls
+                      }`}
+                    >
+                      {isPreviewing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      {isPreviewing ? "停止" : "试听"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* === TAB: Configurable Temple Specific SFX (木鱼声 / 钟声 / 鼓声) === */}
+      {sectionTab === "sfx" && (
+        <div className="space-y-3">
+          <div className={`rounded-xl border p-3 text-[11px] leading-5 ${cardCls} ${subTextCls}`}>
+            支持为寺院常用法器（木鱼声、钟声、鼓声）上传本地音频（MP3 / WAV / AAC / OGG / M4A，≤ 50MB）、填写音频链接或使用系统内置合成音效。保存后将在叩钟、击鼓、静修敲木鱼时立即生效。
+          </div>
+
+          <div className="space-y-2.5">
+            {TEMPLE_SFX_META.map((meta) => {
+              const cfg = sfxMap[meta.id];
+              const sourceLabel =
+                cfg.sourceType === "uploaded"
+                  ? `已上传：${cfg.fileName || "本地音频"}${cfg.fileSizeBytes ? ` (${formatFileSize(cfg.fileSizeBytes)})` : ""}`
+                  : cfg.sourceType === "url"
+                    ? `外链：${cfg.audioUrl || ""}`
+                    : "系统内置拟真合成音";
+              return (
+                <div key={meta.id} className={`rounded-xl border p-3.5 space-y-2.5 ${cardCls}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 text-[14px] font-bold">
+                        <Volume2 className="h-4 w-4 text-[#e0b25c]" />
+                        {meta.label}
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-normal ${
+                            cfg.sourceType === "builtin"
+                              ? tabIdleCls
+                              : "bg-[#2e4b37] text-[#e6f6e8]"
+                          }`}
+                        >
+                          {cfg.sourceType === "uploaded"
+                            ? "上传音频"
+                            : cfg.sourceType === "url"
+                              ? "音频链接"
+                              : "内置默认"}
+                        </span>
+                      </div>
+                      <p className={`mt-0.5 text-[11px] ${subTextCls}`}>{meta.description}</p>
+                      <p className={`mt-0.5 truncate text-[10px] ${subTextCls}`}>{sourceLabel}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void getEngine().playTempleSfx(cfg)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#c9953c] px-3 py-1.5 text-[11px] font-semibold text-[#171f1a] hover:bg-[#d7a44d]"
+                      >
+                        <Play className="h-3 w-3" />
+                        试听
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canUpload || busy}
+                        onClick={() => {
+                          setUploadingSfxId(meta.id);
+                          sfxFileInputRef.current?.click();
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
+                      >
+                        <Upload className="h-3 w-3" />
+                        上传音频
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canEdit || cfg.sourceType === "builtin"}
+                        onClick={() => void handleSfxReset(meta.id)}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        恢复内置
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <label className={`mb-1 block text-[10px] ${subTextCls}`}>
+                        播放音量：{Math.round(cfg.volume * 100)}%
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        disabled={!canEdit}
+                        value={Math.round(cfg.volume * 100)}
+                        onChange={(e) =>
+                          handleSfxVolumeChange(meta.id, Number(e.target.value) / 100)
+                        }
+                        className="w-full accent-[#c9953c]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className={`mb-1 block text-[10px] ${subTextCls}`}>
+                        或填写音频链接（https:// 或站内 / 路径）
+                      </label>
+                      <div className="flex gap-1.5">
+                        <input
+                          value={sfxUrlDrafts[meta.id]}
+                          disabled={!canEdit}
+                          onChange={(e) =>
+                            setSfxUrlDrafts((prev) => ({
+                              ...prev,
+                              [meta.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="https://example.com/woodfish.mp3"
+                          className={inputCls}
+                        />
+                        <button
+                          type="button"
+                          disabled={!canEdit || !sfxUrlDrafts[meta.id].trim()}
+                          onClick={() => handleSfxApplyUrl(meta.id)}
+                          className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-medium disabled:opacity-40 ${tabIdleCls}`}
+                        >
+                          应用链接
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* === TAB: Audio Library === */}
+      {sectionTab === "library" && (
+      <>
       {/* Separated Category Tabs */}
       <div className="flex flex-wrap gap-1.5">
         {[
@@ -733,7 +1385,7 @@ export function V92AudioAdminPanel({
           </div>
         )}
         {filteredTracks.map((tr) => {
-          const usages = getTrackUsages(tr, prefs);
+          const usages = getTrackUsages(tr, prefs, sceneBindings, weatherConfig);
           const isPreviewing = previewTrackId === tr.id;
           const catLabel =
             AUDIO_CATEGORIES.find((c) => c.id === tr.category)?.label ?? tr.category;
@@ -901,7 +1553,15 @@ export function V92AudioAdminPanel({
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {usages.map((u, idx) => (
                         <span key={idx} className={`rounded px-2 py-0.5 ${tabIdleCls}`}>
-                          {u.kind === "building" ? "建筑：" : u.kind === "scene" ? "场景：" : "偏好："}
+                          {u.kind === "major-scene"
+                            ? "大场景："
+                            : u.kind === "weather-group"
+                              ? "气候："
+                              : u.kind === "building"
+                                ? "建筑："
+                                : u.kind === "scene"
+                                  ? "场景："
+                                  : "偏好："}
                           {u.label}
                         </span>
                       ))}
@@ -941,6 +1601,8 @@ export function V92AudioAdminPanel({
           );
         })}
       </div>
+      </>
+      )}
 
       {/* Edit Modal */}
       {editing && (
