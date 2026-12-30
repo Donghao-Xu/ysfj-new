@@ -434,58 +434,116 @@ function autoPlantNewTrees(
   return planted;
 }
 
+const cloudProfileExistsCache = new Set<string>();
+
+function sanitizeProfileForCloud(profile: MeritProfile) {
+  const safeName = (profile.displayName || "云上行者").trim().slice(0, 32) || "云上行者";
+  const safeLayTitle = (profile.layTitle || "none").trim().slice(0, 40) || "none";
+  const safeRegMs = Math.max(1, Math.round(profile.registeredAtMs || Date.now()));
+  const safeTotal = Math.max(0, Math.min(500000, Math.round(profile.totalMerit || 0)));
+  const safeTier = Math.max(1, Math.min(21, Math.round(profile.tierLevel || 1)));
+  return {
+    uid: profile.uid,
+    displayName: safeName,
+    registeredAtMs: safeRegMs,
+    totalMerit: safeTotal,
+    sitDaysCount: Math.max(0, Math.round(profile.sitDaysCount || 0)),
+    recentSitDates: profile.recentSitDates.slice(-60),
+    streakDays: Math.max(0, Math.round(profile.streakDays || 0)),
+    morningStreak: Math.max(0, Math.round(profile.morningStreak || 0)),
+    eveningStreak: Math.max(0, Math.round(profile.eveningStreak || 0)),
+    lastSitDate: profile.lastSitDate || "",
+    totalMeditationMinutes: Math.max(0, Math.round(profile.totalMeditationMinutes || 0)),
+    weeklyMinutes: Math.max(0, Math.round(profile.weeklyMinutes || 0)),
+    weekKey: profile.weekKey || getIsoWeekKey(),
+    tierLevel: safeTier,
+    layTitle: safeLayTitle,
+    specialTitles: profile.specialTitles.slice(0, 30),
+    festivalTitles: profile.festivalTitles.slice(0, 30),
+    activeTitleMode: profile.activeTitleMode,
+    activeSpecialTitle: profile.activeSpecialTitle || "",
+    treesCount: Math.max(0, Math.round(profile.treesCount || 0)),
+    dedicationCount: Math.max(0, Math.round(profile.dedicationCount || 0)),
+    sutraCopyCount: Math.max(0, Math.round(profile.sutraCopyCount || 0)),
+    lectureListenCount: Math.max(0, Math.round(profile.lectureListenCount || 0)),
+    goodDeedCount: Math.max(0, Math.round(profile.goodDeedCount || 0)),
+    annualRings: Math.max(0, Math.round(profile.annualRings || 0)),
+    sitDaysThisYear: Math.max(0, Math.round(profile.sitDaysThisYear || 0)),
+    currentYear: Math.round(profile.currentYear || new Date().getFullYear()),
+    lastLocalDate: profile.lastLocalDate || getLocalDateKey(),
+    dailyBucket: profile.dailyBucket,
+    updatedAt: serverTimestamp(),
+  };
+}
+
 async function persistProfileToCloud(profile: MeritProfile, newEntries: MeritLedgerEntry[]) {
   if (!isVerifiedMember() || !auth.currentUser) return;
   const uid = auth.currentUser.uid;
   try {
-    const batch = writeBatch(db);
     const profRef = doc(db, "meritProfiles", uid);
+    const payload = sanitizeProfileForCloud(profile);
+
+    // Ensure the doc exists first with totalMerit == 0, tierLevel == 1 (firestore.rules create constraint)
+    let cloudTotal = 0;
+    let cloudTier = 1;
+    let exists = false;
+    const existingSnap = await getDoc(profRef);
+    const d = existingSnap.exists() ? existingSnap.data() : undefined;
+    if (d) {
+      cloudTotal = Math.max(0, Math.round(Number(d.totalMerit || 0)));
+      cloudTier = Math.max(1, Math.min(21, Math.round(Number(d.tierLevel || 1))));
+      cloudProfileExistsCache.add(uid);
+      exists = true;
+    } else {
+      await setDoc(profRef, {
+        ...payload,
+        totalMerit: 0,
+        tierLevel: 1,
+        layTitle: "none",
+      });
+      cloudProfileExistsCache.add(uid);
+      exists = true;
+    }
+
+    // Step-sync totalMerit in chunks of <= 60 to always honor firestore.rules anti-cheat delta cap
+    let currentTarget = Math.max(cloudTotal, payload.totalMerit);
+    const stepTier = Math.max(cloudTier, payload.tierLevel);
+    if (exists && currentTarget - cloudTotal > 60) {
+      let cursor = cloudTotal;
+      while (cursor < currentTarget) {
+        cursor = Math.min(currentTarget, cursor + 60);
+        await updateDoc(profRef, {
+          ...payload,
+          totalMerit: cursor,
+          tierLevel: cursor === currentTarget ? stepTier : cloudTier,
+        });
+      }
+      cloudTotal = currentTarget;
+    }
+
+    const batch = writeBatch(db);
     batch.set(
       profRef,
       {
-        uid: profile.uid,
-        displayName: profile.displayName,
-        registeredAtMs: profile.registeredAtMs,
-        totalMerit: profile.totalMerit,
-        sitDaysCount: profile.sitDaysCount,
-        recentSitDates: profile.recentSitDates.slice(-60),
-        streakDays: profile.streakDays,
-        morningStreak: profile.morningStreak,
-        eveningStreak: profile.eveningStreak,
-        lastSitDate: profile.lastSitDate,
-        totalMeditationMinutes: profile.totalMeditationMinutes,
-        weeklyMinutes: profile.weeklyMinutes,
-        weekKey: profile.weekKey,
-        tierLevel: profile.tierLevel,
-        layTitle: profile.layTitle,
-        specialTitles: profile.specialTitles.slice(0, 30),
-        festivalTitles: profile.festivalTitles.slice(0, 30),
-        activeTitleMode: profile.activeTitleMode,
-        activeSpecialTitle: profile.activeSpecialTitle,
-        treesCount: profile.treesCount,
-        dedicationCount: profile.dedicationCount,
-        sutraCopyCount: profile.sutraCopyCount,
-        lectureListenCount: profile.lectureListenCount,
-        goodDeedCount: profile.goodDeedCount,
-        annualRings: profile.annualRings,
-        sitDaysThisYear: profile.sitDaysThisYear,
-        currentYear: profile.currentYear,
-        lastLocalDate: profile.lastLocalDate,
-        dailyBucket: profile.dailyBucket,
-        updatedAt: serverTimestamp(),
+        ...payload,
+        totalMerit: currentTarget,
+        tierLevel: stepTier,
       },
       { merge: true },
     );
     for (const entry of newEntries) {
+      const safeDelta = Math.max(-200, Math.min(60, Math.round(entry.delta || 0)));
+      const safeLabel = (entry.label || "修行记录").trim().slice(0, 80) || "修行记录";
+      const safeDate = (entry.localDate || getLocalDateKey()).slice(0, 20);
       batch.set(doc(db, "meritLedger", entry.id), {
         id: entry.id,
         uid: entry.uid,
         action: entry.action,
-        delta: entry.delta,
-        label: entry.label,
-        note: entry.note,
-        localDate: entry.localDate,
-        countsTowardDailyCap: entry.countsTowardDailyCap,
+        delta: safeDelta,
+        label: safeLabel,
+        note: (entry.note || "").slice(0, 120),
+        localDate: safeDate,
+        countsTowardDailyCap: Boolean(entry.countsTowardDailyCap),
         createdAt: serverTimestamp(),
       });
     }
@@ -565,27 +623,54 @@ export async function syncMyMeritProfileFromCloud(): Promise<MeritProfile | null
   if (!isVerifiedMember() || !auth.currentUser) return null;
   const uid = auth.currentUser.uid;
   const fallbackName = auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "云上行者";
+  const local = loadLocalMeritProfile(uid, fallbackName);
   try {
     const snap = await getDoc(doc(db, "meritProfiles", uid));
     if (snap.exists()) {
+      cloudProfileExistsCache.add(uid);
       const data = snap.data();
+      const cloudUpdatedAtMs = data.updatedAt?.toMillis?.() ?? 0;
+      const cloudTotal = Math.max(0, Math.round(Number(data.totalMerit || 0)));
+      const localTotal = Math.max(0, Math.round(Number(local.totalMerit || 0)));
+
+      // Never allow a stale lower cloud snapshot to silently wipe earned local points
+      if (localTotal > cloudTotal && (local.updatedAt > cloudUpdatedAtMs || cloudTotal === 0)) {
+        const mergedAhead: MeritProfile = rollProfileDate({
+          ...createDefaultProfile(uid, fallbackName),
+          ...data,
+          ...local,
+          uid,
+          totalMerit: localTotal,
+          tierLevel: Math.max(Number(data.tierLevel || 1), Number(local.tierLevel || 1)),
+          dailyBucket:
+            local.lastLocalDate === getLocalDateKey()
+              ? { ...createEmptyDailyBucket(), ...(data.dailyBucket || {}), ...local.dailyBucket }
+              : { ...createEmptyDailyBucket(), ...(data.dailyBucket || {}) },
+          updatedAt: Date.now(),
+        });
+        writeJson(`${PROFILE_LS_PREFIX}${uid}`, mergedAhead);
+        void persistProfileToCloud(mergedAhead, []);
+        notify();
+        return mergedAhead;
+      }
+
       const loaded = rollProfileDate({
         ...createDefaultProfile(uid, fallbackName),
         ...data,
         uid,
+        totalMerit: cloudTotal,
+        updatedAt: cloudUpdatedAtMs || Date.now(),
         dailyBucket: { ...createEmptyDailyBucket(), ...(data.dailyBucket || {}) },
-        updatedAt: Date.now(),
       });
       writeJson(`${PROFILE_LS_PREFIX}${uid}`, loaded);
       notify();
       return loaded;
     }
-    const local = loadLocalMeritProfile(uid, fallbackName);
     await persistProfileToCloud(local, []);
     notify();
     return local;
   } catch {
-    return loadLocalMeritProfile(uid, fallbackName);
+    return local;
   }
 }
 

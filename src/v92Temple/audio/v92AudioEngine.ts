@@ -35,7 +35,13 @@ export class V92TempleAudioEngine {
   private onPreviewEnded?: (trackId: string | null) => void;
   private currentTrackId: string | null = null;
   private activeVoiceTargetGain = 0.55;
+  private activeVoiceIsNight = false;
+  private isNight = false;
   private transitionSeq = 0;
+
+  setNocturnalMode(isNight: boolean) {
+    this.isNight = isNight;
+  }
 
   setOnPreviewEnded(cb: (trackId: string | null) => void) {
     this.onPreviewEnded = cb;
@@ -117,7 +123,10 @@ export class V92TempleAudioEngine {
       );
       return;
     }
-    if (this.currentTrackId === track.id && this.activeVoice) {
+    const needsNocturnalRebuild =
+      this.activeVoiceIsNight !== this.isNight &&
+      (track.builtinKey === "birds-stream" || track.builtinKey === "courtyard-ambience");
+    if (this.currentTrackId === track.id && this.activeVoice && !needsNocturnalRebuild) {
       return;
     }
     if (!this.unlocked) {
@@ -166,6 +175,7 @@ export class V92TempleAudioEngine {
 
     this.activeVoice = voice;
     this.currentTrackId = track.id;
+    this.activeVoiceIsNight = this.isNight;
 
     // Fade out & clean up previous voice
     if (prev) {
@@ -467,7 +477,7 @@ export class V92TempleAudioEngine {
 
     // Built-in procedural authentic ambient synthesis
     const key: BuiltinAudioKey = track.builtinKey ?? "chant-soft";
-    const stopSynth = this.buildProceduralSynth(ctx, gain, key);
+    const stopSynth = this.buildProceduralSynth(ctx, gain, key, !isPreview && this.isNight);
     return {
       trackId: track.id,
       gain,
@@ -506,6 +516,7 @@ export class V92TempleAudioEngine {
     ctx: AudioContext,
     out: GainNode,
     key: BuiltinAudioKey,
+    suppressBirds = false,
   ): () => void {
     const nodes: AudioNode[] = [];
     const oscs: OscillatorNode[] = [];
@@ -749,7 +760,9 @@ export class V92TempleAudioEngine {
 
       addTimer(ringEavesChime, 500);
       addTimer(ringDistantBell, 2800);
-      addTimer(birdNote, 4500);
+      if (!suppressBirds) {
+        addTimer(birdNote, 4500);
+      }
     } else if (key === "rain-eaves") {
       // Clear rain wash on clay tiles + gentle water droplets from temple eaves
       makeLoopedNoise("bandpass", 1250, 0.5, 0.72);
@@ -966,8 +979,82 @@ export class V92TempleAudioEngine {
         addTimer(cricket, 2600 + Math.random() * 3400);
       };
 
-      addTimer(chirpBird, 900);
+      if (!suppressBirds) {
+        addTimer(chirpBird, 900);
+      }
       addTimer(cricket, 1900);
+    } else if (key === "night-quiet") {
+      // Tranquil nocturnal monastery ambience (ZERO bird calls):
+      // Soft hushed night mountain air, gentle low harmonic resonance, sparse distant bell & autumn crickets
+      const nightAir = makeLoopedNoise("lowpass", 240, 0.55, 0.14);
+      const airLfo = ctx.createOscillator();
+      airLfo.frequency.value = 0.045;
+      const airLg = ctx.createGain();
+      airLg.gain.value = 55;
+      airLfo.connect(airLg);
+      airLg.connect(nightAir.filter.frequency);
+      airLfo.start();
+      oscs.push(airLfo);
+      nodes.push(airLg);
+
+      // Subtle quiet warm night drone
+      const drone = ctx.createOscillator();
+      drone.type = "sine";
+      drone.frequency.value = 110; // A2 calm deep serenity
+      const droneG = ctx.createGain();
+      droneG.gain.value = 0.032;
+      drone.connect(droneG);
+      droneG.connect(out);
+      drone.start();
+      oscs.push(drone);
+      nodes.push(droneG);
+
+      // Gentle rhythmic nocturnal crickets (`夜虫轻鸣`)
+      const chirpCricket = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        const pulses = 2 + Math.floor(Math.random() * 3);
+        const pitch = 3650 + Math.random() * 520;
+        for (let i = 0; i < pulses; i++) {
+          const t0 = now + i * 0.085;
+          const o = ctx.createOscillator();
+          o.type = "sine";
+          o.frequency.value = pitch;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(0.018 + Math.random() * 0.009, t0 + 0.016);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.068);
+          o.connect(g);
+          g.connect(out);
+          o.start(t0);
+          o.stop(t0 + 0.078);
+        }
+        addTimer(chirpCricket, 2200 + Math.random() * 3200);
+      };
+
+      // Very sparse distant night bronze bell (`夜半钟声`)
+      const ringNightBell = () => {
+        if (!alive) return;
+        const now = ctx.currentTime;
+        [130.81, 261.63, 392.0].forEach((f, idx) => {
+          const o = ctx.createOscillator();
+          o.type = "sine";
+          o.frequency.setValueAtTime(f, now);
+          const g = ctx.createGain();
+          const peak = idx === 0 ? 0.07 : idx === 1 ? 0.035 : 0.016;
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(peak, now + 0.05);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + (6.8 - idx * 1.4));
+          o.connect(g);
+          g.connect(out);
+          o.start(now);
+          o.stop(now + 7.1);
+        });
+        addTimer(ringNightBell, 16000 + Math.random() * 9000);
+      };
+
+      addTimer(chirpCricket, 600);
+      addTimer(ringNightBell, 3600);
     } else if (key === "ethereal-meditation") {
       // Luminous pentatonic singing-bowl drone pads (C3-G3-A3-D4-E4)
       const tones = [130.81, 196.0, 220.0, 293.66, 329.63];

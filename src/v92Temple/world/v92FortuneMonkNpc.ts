@@ -6,60 +6,7 @@ export interface V92FortuneMonkNpcHandle {
   dispose: () => void;
 }
 
-function createMonkFresnelMaterial(
-  coreHex: number,
-  rimHex: number,
-  baseAlpha: number,
-  rimAlpha: number,
-  fresnelPow = 1.75,
-  doubleSide = false,
-): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uCoreColor: { value: new THREE.Color(coreHex) },
-      uRimColor: { value: new THREE.Color(rimHex) },
-      uTime: { value: 0 },
-      uBaseAlpha: { value: baseAlpha },
-      uRimAlpha: { value: rimAlpha },
-      uFresnelPow: { value: fresnelPow },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = -mvPos.xyz;
-        vNormalView = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uCoreColor;
-      uniform vec3 uRimColor;
-      uniform float uTime;
-      uniform float uBaseAlpha;
-      uniform float uRimAlpha;
-      uniform float uFresnelPow;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec3 n = normalize(vNormalView);
-        vec3 v = normalize(vViewPos);
-        float ndotv = clamp(abs(dot(n, v)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndotv, uFresnelPow);
-        float rimSharp = smoothstep(0.24, 0.9, fresnel);
-        float pulse = 0.95 + 0.05 * sin(uTime * 1.15);
-        vec3 col = mix(uCoreColor * 0.9, uRimColor * 1.18, rimSharp) * pulse;
-        float alpha = mix(uBaseAlpha, uRimAlpha, fresnel) * pulse;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
-  });
-}
+// Solid opaque PBR materials replace previous translucent ghost Fresnel shader.
 
 /**
  * Adds organic vertical drapery folds to a LatheGeometry skirt/robe so light catches real pleats.
@@ -259,10 +206,10 @@ function buildKasayaDrapeGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Full-scale, finely sculpted translucent frosted Fresnel Buddhist monk NPC tending the fortune stand (`灵签案`).
+ * Full-scale, finely sculpted solid opaque Buddhist monk NPC tending the fortune stand (`灵签案`).
  * Total standing height: ~2.16m (eye height ~2.00m, matching V9.3's monumental-temple player eye height of 2.02m).
- * Features pleated monastic robe (`海青`), draped kasaya sash with golden clasp (`袈裟`), inner crossed collar (`交领`),
- * waist sash with hanging ribbons (`腰带`), 21-bead chest mala with mother bead & tassel (`念珠`), sculpted head with
+ * Features pleated monastic robe (`海青`), draped saffron-ochre kasaya sash with golden clasp (`袈裟`), inner crossed collar (`交领`),
+ * waist sash with hanging ribbons (`腰带`), 21-bead sandalwood chest mala with mother bead & tassel (`念珠`), sculpted head with
  * serene brow/eyes/ears/ordination marks (`法相`), custom curved wide sleeves (`广袖`), and sculpted `合十` hands with fingers.
  */
 export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
@@ -280,42 +227,75 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
     return m;
   };
 
-  // Layered translucent frosted Fresnel materials for sculptural depth
-  const robeMat = trackMat(createMonkFresnelMaterial(0xd4cfc0, 0xfff5e0, 0.22, 0.88, 1.75, false));
-  const innerMat = trackMat(createMonkFresnelMaterial(0xeae3d2, 0xfffaf0, 0.26, 0.9, 1.65, true));
-  const sashMat = trackMat(createMonkFresnelMaterial(0xd5b170, 0xffe4a1, 0.28, 0.92, 1.6, true));
-  const detailMat = trackMat(createMonkFresnelMaterial(0xe5c78a, 0xffefbe, 0.42, 0.96, 1.35, true));
-  const skinMat = trackMat(createMonkFresnelMaterial(0xdfd6c5, 0xfff6e6, 0.28, 0.9, 1.85, false));
+  // Solid, opaque, grounded monastic PBR materials (zero ghost transparency)
+  const robeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x6c6558, // serene warm monastic grey-brown cotton `海青`
+      roughness: 0.88,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const innerMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6dccb, // clean warm ivory-linen inner collar & cuffs
+      roughness: 0.86,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const sashMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xb86d2a, // traditional saffron-ochre `袈裟`
+      roughness: 0.72,
+      metalness: 0.06,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const detailMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc99c4a, // muted antique bronze-gold clasp & trim
+      roughness: 0.42,
+      metalness: 0.42,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const skinMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd8b18f, // natural serene warm skin tone
+      roughness: 0.74,
+      metalness: 0.02,
+    }),
+  );
+  const featureMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x2f251f, // crisp dark eyebrows, eyes, smile & cloth shoes
+      roughness: 0.86,
+      metalness: 0.02,
+    }),
+  );
+  const beadMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x734224, // warm sandalwood prayer beads
+      roughness: 0.46,
+      metalness: 0.08,
+    }),
+  );
 
+  // Subtle floor mat shadow ring grounding the monk cleanly onto the sanctuary mat
   const auraMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xf5dca0,
+      color: 0x1e1812,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.16,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
   );
-  const auraInnerMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xffefc9,
-      transparent: true,
-      opacity: 0.09,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-
-  // Delicate double floor halo anchoring the monk onto the sanctuary mat
-  const floorAuraOuter = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.32, 0.52, 40)), auraMat);
-  floorAuraOuter.rotation.x = -Math.PI * 0.5;
-  floorAuraOuter.position.y = 0.006;
-  root.add(floorAuraOuter);
-
-  const floorAuraInner = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.18, 0.28, 32)), auraInnerMat);
-  floorAuraInner.rotation.x = -Math.PI * 0.5;
-  floorAuraInner.position.y = 0.008;
-  root.add(floorAuraInner);
+  const floorShadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.42, 32)), auraMat);
+  floorShadow.rotation.x = -Math.PI * 0.5;
+  floorShadow.position.y = 0.005;
+  root.add(floorShadow);
 
   // Slight monumental-temple scale so eyes sit naturally at ~2.00m (head crown ~2.16m) matching player EYE_H = 2.02m
   const figure = new THREE.Group();
@@ -368,11 +348,10 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
   // Subtle rounded monastic cloth shoe tips peeking cleanly below hem (`僧鞋`)
   const shoeGeo = trackGeo(new THREE.CapsuleGeometry(0.038, 0.07, 6, 10));
   for (const side of [-1, 1] as const) {
-    const shoe = new THREE.Mesh(shoeGeo, detailMat);
+    const shoe = new THREE.Mesh(shoeGeo, featureMat);
     shoe.rotation.x = Math.PI * 0.5;
     shoe.position.set(side * 0.09, 0.025, 0.245);
     shoe.scale.set(1.15, 1.0, 0.65);
-    shoe.renderOrder = 3;
     figure.add(shoe);
   }
 
@@ -472,7 +451,7 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
     const t = i / (beadCount - 1);
     const ang = Math.PI * (0.08 + t * 0.84);
     const isCenter = i === Math.floor(beadCount / 2);
-    const bead = new THREE.Mesh(beadGeo, isCenter ? detailMat : sashMat);
+    const bead = new THREE.Mesh(beadGeo, isCenter ? detailMat : beadMat);
     const drop = Math.sin(ang);
     bead.position.set(
       Math.cos(ang) * 0.128,
@@ -480,7 +459,6 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
       0.132 + drop * 0.056,
     );
     if (isCenter) bead.scale.setScalar(1.38);
-    bead.renderOrder = 5;
     upperPivot.add(bead);
   }
   const tassel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.005, 0.015, 0.07, 8)), detailMat);
@@ -523,8 +501,7 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
       new THREE.Vector3(side * 0.036, 0.033, 0.103),
       new THREE.Vector3(side * 0.056, 0.025, 0.092),
     ]);
-    const brow = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(browCurve, 10, 0.0032, 5, false)), detailMat);
-    brow.renderOrder = 4;
+    const brow = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(browCurve, 10, 0.0032, 5, false)), featureMat);
     headGroup.add(brow);
 
     const eyeCurve = new THREE.CatmullRomCurve3([
@@ -532,8 +509,7 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
       new THREE.Vector3(side * 0.036, 0.007, 0.104),
       new THREE.Vector3(side * 0.053, 0.011, 0.094),
     ]);
-    const eye = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(eyeCurve, 10, 0.0026, 5, false)), detailMat);
-    eye.renderOrder = 4;
+    const eye = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(eyeCurve, 10, 0.0026, 5, false)), featureMat);
     headGroup.add(eye);
   }
 
@@ -542,8 +518,7 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
     new THREE.Vector3(0, -0.058, 0.105),
     new THREE.Vector3(0.026, -0.052, 0.098),
   ]);
-  const smile = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(smileCurve, 10, 0.0025, 5, false)), detailMat);
-  smile.renderOrder = 4;
+  const smile = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(smileCurve, 10, 0.0025, 5, false)), featureMat);
   headGroup.add(smile);
 
   // Subtle elongated benevolent ears (`耳垂`)
@@ -552,23 +527,20 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
     earOuter.position.set(side * 0.102, -0.01, -0.008);
     earOuter.scale.set(0.42, 1.55, 0.78);
     earOuter.rotation.z = side * -0.08;
-    earOuter.renderOrder = 2;
     headGroup.add(earOuter);
 
     const earlobe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.015, 10, 8)), skinMat);
     earlobe.position.set(side * 0.101, -0.052, -0.006);
     earlobe.scale.set(0.55, 1.25, 0.8);
-    earlobe.renderOrder = 3;
     headGroup.add(earlobe);
   }
 
-  // Delicate traditional 6 ordination marks (`戒疤`) glowing softly near front crown
+  // Subtle traditional 6 ordination marks (`戒疤`) near front crown
   const markGeo = trackGeo(new THREE.SphereGeometry(0.0036, 6, 6));
   for (let row = 0; row < 2; row++) {
     for (let col = -1; col <= 1; col++) {
-      const m = new THREE.Mesh(markGeo, detailMat);
+      const m = new THREE.Mesh(markGeo, featureMat);
       m.position.set(col * 0.017, 0.114 - row * 0.008, 0.054 + row * 0.018);
-      m.renderOrder = 5;
       headGroup.add(m);
     }
   }
@@ -616,20 +588,28 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
 
     for (let f = 0; f < 4; f++) {
       const fLenScale = f === 0 ? 0.9 : f === 1 ? 1.06 : f === 2 ? 1.0 : 0.84;
-      const finger = new THREE.Mesh(fingerGeo, detailMat);
+      const finger = new THREE.Mesh(fingerGeo, skinMat);
       finger.position.set(0, 0.068 * fLenScale, -0.022 + f * 0.015);
       finger.scale.set(0.75, fLenScale, 0.85);
-      finger.renderOrder = 5;
       handGroup.add(finger);
     }
 
-    const thumb = new THREE.Mesh(thumbGeo, detailMat);
+    const thumb = new THREE.Mesh(thumbGeo, skinMat);
     thumb.position.set(0, 0.016, -0.038);
     thumb.rotation.x = 0.42;
     thumb.scale.set(0.75, 1.0, 0.88);
-    thumb.renderOrder = 5;
     handGroup.add(thumb);
   }
+
+  // Enable solid shadow casting and receiving across all monk meshes (excluding soft ground shadow disc)
+  figure.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 0;
+    }
+  });
 
   let elapsed = 0;
   let bowWeight = 0;
@@ -637,11 +617,6 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
   const update = (dt: number, isDrawing: boolean) => {
     const safeDt = Math.max(0, Math.min(0.1, dt));
     elapsed += safeDt;
-    robeMat.uniforms.uTime.value = elapsed;
-    innerMat.uniforms.uTime.value = elapsed;
-    sashMat.uniforms.uTime.value = elapsed;
-    detailMat.uniforms.uTime.value = elapsed;
-    skinMat.uniforms.uTime.value = elapsed;
 
     // Gentle living breathing
     const breath = Math.sin(elapsed * 1.38);
@@ -656,8 +631,6 @@ export function createV92FortuneMonkNpc(): V92FortuneMonkNpcHandle {
     upperPivot.rotation.x = 0.016 * Math.sin(elapsed * 0.85) + bowWeight * 0.21;
     headGroup.rotation.x = 0.02 * Math.sin(elapsed * 0.68 + 0.4) + bowWeight * 0.16;
     armsGroup.rotation.x = bowWeight * -0.12;
-    auraMat.opacity = 0.12 + 0.04 * Math.sin(elapsed * 1.15) + bowWeight * 0.09;
-    auraInnerMat.opacity = 0.07 + 0.03 * Math.sin(elapsed * 1.45 + 0.7) + bowWeight * 0.06;
   };
 
   return {

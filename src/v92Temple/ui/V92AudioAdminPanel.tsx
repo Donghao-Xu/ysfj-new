@@ -4,16 +4,21 @@ import {
   ArrowUp,
   Bell,
   Check,
+  Clock,
   CloudRain,
   Edit3,
   Eye,
   FileAudio,
   MapPin,
+  Moon,
   Pause,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Sun,
+  Sunrise,
+  Sunset,
   Trash2,
   Upload,
   Volume2,
@@ -30,15 +35,18 @@ import {
   loadAudioTracks,
   loadSceneBindings,
   loadTempleSfxConfigs,
+  loadTimeAudioConfig,
   loadWeatherAudioConfig,
   probeAudioDuration,
   resetSceneBindings,
   resetTempleSfxConfig,
+  resetTimeAudioConfig,
   resetWeatherAudioConfig,
   saveAudioBlob,
   saveAudioTracks,
   saveSceneBindings,
   saveTempleSfxConfigs,
+  saveTimeAudioConfig,
   saveWeatherAudioConfig,
   subscribeAudioStore,
 } from "../audio/v92AudioStore";
@@ -49,6 +57,7 @@ import {
   AUDIO_MAJOR_SCENES,
   MAX_UPLOAD_BYTES,
   TEMPLE_SFX_META,
+  TIME_AUDIO_SLOTS,
   WEATHER_AUDIO_GROUPS,
   type AudioCategory,
   type AudioMajorSceneId,
@@ -57,6 +66,8 @@ import {
   type SceneTrackBindings,
   type TempleSfxId,
   type TempleSfxMap,
+  type TimeAudioConfig,
+  type TimeAudioSlotId,
   type WeatherAudioConfig,
   type WeatherAudioGroupId,
 } from "../audio/v92AudioTypes";
@@ -77,7 +88,7 @@ interface V92AudioAdminPanelProps {
 }
 
 type FilterCategory = "all" | AudioCategory;
-type AdminSectionTab = "library" | "scenes" | "weather" | "sfx";
+type AdminSectionTab = "library" | "scenes" | "time" | "weather" | "sfx";
 
 function isAcceptedAudioFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -105,6 +116,7 @@ export function V92AudioAdminPanel({
   const [tracks, setTracks] = useState<BackgroundAudioTrack[]>(() => loadAudioTracks());
   const [prefs, setPrefs] = useState<BackgroundAudioPrefs>(() => loadAudioPrefs());
   const [sceneBindings, setSceneBindings] = useState<SceneTrackBindings>(() => loadSceneBindings());
+  const [timeConfig, setTimeConfig] = useState<TimeAudioConfig>(() => loadTimeAudioConfig());
   const [weatherConfig, setWeatherConfig] = useState<WeatherAudioConfig>(() => loadWeatherAudioConfig());
   const [sfxMap, setSfxMap] = useState<TempleSfxMap>(() => loadTempleSfxConfigs());
   const [sfxUrlDrafts, setSfxUrlDrafts] = useState<Record<TempleSfxId, string>>(() => {
@@ -154,6 +166,7 @@ export function V92AudioAdminPanel({
       setTracks(loadAudioTracks());
       setPrefs(loadAudioPrefs());
       setSceneBindings(loadSceneBindings());
+      setTimeConfig(loadTimeAudioConfig());
       setWeatherConfig(loadWeatherAudioConfig());
       setSfxMap(loadTempleSfxConfigs());
     });
@@ -448,7 +461,7 @@ export function V92AudioAdminPanel({
       showNotice(permCheck.error || "无删除音效权限。", "warn");
       return;
     }
-    const usages = getTrackUsages(track, prefs, sceneBindings, weatherConfig);
+    const usages = getTrackUsages(track, prefs, sceneBindings, weatherConfig, timeConfig);
     if (usages.length > 0 && deleteConfirmId !== track.id) {
       setDeleteConfirmId(track.id);
       return;
@@ -601,6 +614,89 @@ export function V92AudioAdminPanel({
       result: "success",
     });
     showNotice("已恢复全部气候条件的默认背景音配置。");
+  };
+
+  const handleToggleTimeAutoAudio = () => {
+    const nextEnabled = !timeConfig.enabled;
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      "时段自动切换总开关",
+      nextEnabled ? "启用时段自动切换背景音乐" : "关闭时段自动切换背景音乐",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改时段配乐权限。", "warn");
+      return;
+    }
+    const next: TimeAudioConfig = { ...timeConfig, enabled: nextEnabled };
+    saveTimeAudioConfig(next);
+    setTimeConfig(next);
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: "时段背景音乐",
+      summary: nextEnabled ? "启用时段自动切换背景音乐" : "关闭时段自动切换背景音乐",
+      result: "success",
+    });
+    showNotice(nextEnabled ? "已启用时段自动切换背景音乐。" : "已关闭时段自动切换，改为仅随气候与地点切换。");
+  };
+
+  const handleTimeBindingChange = (slotId: TimeAudioSlotId, value: string) => {
+    const meta = TIME_AUDIO_SLOTS.find((s) => s.id === slotId);
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      meta?.label || slotId,
+      "设置时段背景音乐",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改时段配乐权限。", "warn");
+      return;
+    }
+    const normalized = value === "__follow__" ? null : value === "mute" ? "mute" : value;
+    const next: TimeAudioConfig = {
+      ...timeConfig,
+      bindings: { ...timeConfig.bindings, [slotId]: normalized },
+    };
+    saveTimeAudioConfig(next);
+    setTimeConfig(next);
+    const chosenName =
+      normalized === null
+        ? "跟随当前地点背景音乐"
+        : normalized === "mute"
+          ? "静音"
+          : tracks.find((t) => t.id === normalized)?.name ?? normalized;
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: `时段 · ${meta?.label || slotId}`,
+      summary: `设置时段背景音为「${chosenName}」`,
+      result: "success",
+    });
+    showNotice(`已将「${meta?.label || slotId}」的背景音设为「${chosenName}」。`);
+  };
+
+  const handleResetTimeBindings = () => {
+    const permCheck = assertPermission(
+      effectiveActor,
+      "audio.rules",
+      "全部时段配乐",
+      "恢复默认时段配乐",
+    );
+    if (!permCheck.ok) {
+      showNotice(permCheck.error || "无修改时段配乐权限。", "warn");
+      return;
+    }
+    const def = resetTimeAudioConfig();
+    setTimeConfig(def);
+    void recordAuditLog({
+      actor: effectiveActor,
+      action: "audio.rules",
+      target: "全部时段配乐",
+      summary: "恢复默认时段配乐配置",
+      result: "success",
+    });
+    showNotice("已恢复清晨、白天、黄昏、夜晚的默认背景音配置。");
   };
 
   const handleSfxUploadFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -773,7 +869,7 @@ export function V92AudioAdminPanel({
             寺院音效管理
           </h2>
           <p className={`mt-0.5 text-[11px] ${subTextCls}`}>
-            统一管理背景音乐曲库、不同地点的背景音乐分配、气候自动切换及法器音效（木鱼声、钟声、鼓声）。
+            统一管理背景音乐曲库、地点背景音乐、时段（清晨/白天/黄昏/夜晚）、气候自动切换及法器音效（木鱼声、钟声、鼓声）。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -810,6 +906,7 @@ export function V92AudioAdminPanel({
         {[
           { id: "library" as const, label: "背景音乐曲库", icon: FileAudio },
           { id: "scenes" as const, label: "地点背景音乐", icon: MapPin },
+          { id: "time" as const, label: "时段背景音乐", icon: Clock },
           { id: "weather" as const, label: "气候背景音乐", icon: CloudRain },
           { id: "sfx" as const, label: "法器特定音效（木鱼·钟·鼓）", icon: Bell },
         ].map((t) => {
@@ -924,6 +1021,123 @@ export function V92AudioAdminPanel({
         </div>
       )}
 
+      {/* === TAB: Time-of-Day Auto-Switch Background Music (清晨 / 白天 / 黄昏 / 夜晚) === */}
+      {sectionTab === "time" && (
+        <div className="space-y-3">
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${cardCls}`}>
+            <div className="space-y-0.5">
+              <div className="text-[12px] font-semibold">时段自动切换背景音乐</div>
+              <p className={`text-[11px] leading-5 ${subTextCls}`}>
+                按当前所在地日出日落与时间自动切换「清晨、白天、黄昏、夜晚」背景音乐。默认清晨鸟鸣溪流、白天跟随各处地点音乐、黄昏暮钟木鱼、夜晚静夜虫鸣（绝无鸟鸣）。优先级：自选（静修/管理员） &gt; 气候 &gt; 时段 &gt; 地点。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!canRules}
+                onClick={handleToggleTimeAutoAudio}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-40 ${
+                  timeConfig.enabled ? tabActiveCls : tabIdleCls
+                }`}
+              >
+                {timeConfig.enabled ? "已开启自动切换" : "已关闭自动切换"}
+              </button>
+              <button
+                type="button"
+                disabled={!canRules}
+                onClick={handleResetTimeBindings}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] disabled:opacity-40 ${tabIdleCls}`}
+              >
+                <RotateCcw className="h-3 w-3" />
+                恢复默认时段音乐
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {TIME_AUDIO_SLOTS.map((slot) => {
+              const boundVal = timeConfig.bindings[slot.id];
+              const selectValue = boundVal === null ? "__follow__" : boundVal;
+              const boundTrack =
+                boundVal && boundVal !== "mute"
+                  ? tracks.find((t) => t.id === boundVal && t.enabled) ?? null
+                  : null;
+              const isPreviewing = Boolean(boundTrack && previewTrackId === boundTrack.id);
+              const SlotIcon =
+                slot.id === "dawn"
+                  ? Sunrise
+                  : slot.id === "day"
+                    ? Sun
+                    : slot.id === "dusk"
+                      ? Sunset
+                      : Moon;
+              return (
+                <div
+                  key={slot.id}
+                  className={`rounded-xl border p-3 space-y-2 ${cardCls} ${!timeConfig.enabled ? "opacity-65" : ""}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold">
+                        <SlotIcon className="h-4 w-4 text-[#e0b25c]" />
+                        {slot.label}
+                      </div>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          boundVal === null
+                            ? tabIdleCls
+                            : boundVal === "mute"
+                              ? "bg-[#5b241f] text-[#ffdcd6]"
+                              : isDark
+                                ? "bg-[#264230] text-[#daf5df]"
+                                : "bg-[#dcebdc] text-[#264b2c]"
+                        }`}
+                      >
+                        {boundVal === null ? "跟随地点" : boundVal === "mute" ? "静音" : "覆盖地点"}
+                      </span>
+                    </div>
+                    <p className={`mt-0.5 text-[10px] leading-4 ${subTextCls}`}>
+                      {slot.description}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      disabled={!canRules}
+                      value={selectValue}
+                      onChange={(e) => handleTimeBindingChange(slot.id, e.target.value)}
+                      className={`${inputCls} flex-1`}
+                      aria-label={`${slot.label}背景音乐`}
+                    >
+                      <option value="__follow__">跟随当前地点背景音乐（不覆盖）</option>
+                      <option value="mute">静音（不播放背景音乐）</option>
+                      {[...tracks]
+                        .filter((t) => t.enabled)
+                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}（{t.sourceType === "builtin" ? "内置" : "上传"}）
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!boundTrack}
+                      onClick={() => boundTrack && handleTogglePreview(boundTrack)}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-40 ${
+                        isPreviewing ? "bg-[#c9953c] text-[#171f1a]" : tabIdleCls
+                      }`}
+                    >
+                      {isPreviewing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      {isPreviewing ? "停止" : "试听"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* === TAB: Climate / Weather Auto-Switch Background Music === */}
       {sectionTab === "weather" && (
         <div className="space-y-3">
@@ -931,7 +1145,7 @@ export function V92AudioAdminPanel({
             <div className="space-y-0.5">
               <div className="text-[12px] font-semibold">气候自动切换背景音乐</div>
               <p className={`text-[11px] leading-5 ${subTextCls}`}>
-                开启后，当实时天气进入雨天、雷雨、下雪或大风时，自动切换为对应气候背景音乐；晴朗、多云、阴天及雨后初晴自动跟随各个地点的背景音乐。普通用户在静修区房间内静修时自主选定的声音仍具最高优先级。
+                开启后，可按实时天气（晴朗/少云、阴天、雨天、雷雨、下雪、大风、山雾）自动切换对应背景音乐；设为「跟随」时自动使用当前时段（清晨/白天/黄昏/夜晚）或地点背景音乐。优先级：自选（静修/管理员） &gt; 气候 &gt; 时段 &gt; 地点。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -988,7 +1202,7 @@ export function V92AudioAdminPanel({
                                 : "bg-[#dcebdc] text-[#264b2c]"
                         }`}
                       >
-                        {boundVal === null ? "跟随地点" : boundVal === "mute" ? "静音" : "覆盖地点"}
+                        {boundVal === null ? "跟随时间/地点" : boundVal === "mute" ? "静音" : "覆盖"}
                       </span>
                     </div>
                     <p className={`mt-0.5 text-[10px] leading-4 ${subTextCls}`}>
@@ -1003,7 +1217,7 @@ export function V92AudioAdminPanel({
                       className={`${inputCls} flex-1`}
                       aria-label={`${group.label}背景音乐`}
                     >
-                      <option value="__follow__">跟随当前地点背景音乐（不覆盖）</option>
+                      <option value="__follow__">跟随当前时段/地点背景音乐（不覆盖）</option>
                       <option value="mute">静音（不播放背景音乐）</option>
                       {[...tracks]
                         .filter((t) => t.enabled)
@@ -1343,7 +1557,7 @@ export function V92AudioAdminPanel({
           </div>
         )}
         {filteredTracks.map((tr) => {
-          const usages = getTrackUsages(tr, prefs, sceneBindings, weatherConfig);
+          const usages = getTrackUsages(tr, prefs, sceneBindings, weatherConfig, timeConfig);
           const isPreviewing = previewTrackId === tr.id;
           const catLabel =
             AUDIO_CATEGORIES.find((c) => c.id === tr.category)?.label ?? tr.category;
@@ -1506,20 +1720,22 @@ export function V92AudioAdminPanel({
                 >
                   <div className="font-semibold">完整使用位置（共 {usages.length} 处）</div>
                   {usages.length === 0 ? (
-                    <div className={`mt-1 ${subTextCls}`}>当前未绑定任何地点或气候，可安全删除。</div>
+                    <div className={`mt-1 ${subTextCls}`}>当前未绑定任何地点、时段或气候，可安全删除。</div>
                   ) : (
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {usages.map((u, idx) => (
                         <span key={idx} className={`rounded px-2 py-0.5 ${tabIdleCls}`}>
                           {u.kind === "major-scene"
                             ? "地点："
-                            : u.kind === "weather-group"
-                              ? "气候："
-                              : u.kind === "building"
-                                ? "旧建筑："
-                                : u.kind === "scene"
-                                  ? "旧规则："
-                                  : "偏好："}
+                            : u.kind === "time-slot"
+                              ? "时段："
+                              : u.kind === "weather-group"
+                                ? "气候："
+                                : u.kind === "building"
+                                  ? "旧建筑："
+                                  : u.kind === "scene"
+                                    ? "旧规则："
+                                    : "偏好："}
                           {u.label}
                         </span>
                       ))}
@@ -1534,7 +1750,7 @@ export function V92AudioAdminPanel({
                   <div className="flex items-center gap-1.5 text-[#ef4444]">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <span>
-                      该音频正被 <strong>{usages.length}</strong> 处地点/气候或用户偏好使用，建议先解除绑定或改用停用。仍要强制删除吗？
+                      该音频正被 <strong>{usages.length}</strong> 处地点/时段/气候或用户偏好使用，建议先解除绑定或改用停用。仍要强制删除吗？
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">

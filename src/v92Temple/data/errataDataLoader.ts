@@ -15,6 +15,7 @@ import {
   V93_SUMMIT_DEPTH_M,
   V93_SUMMIT_ELEVATION_Y,
   V93_SUMMIT_SOUTH_EDGE_Z,
+  V93_SUMMIT_STAIR_BOTTOM_Y,
   V93_SUMMIT_WIDTH_M,
   V93_TERRACE_SLOPE_NORTH_Z,
   V93_TERRACE_SLOPE_SOUTH_Z,
@@ -225,17 +226,16 @@ export function createV92TerrainHeightFn(
     // while keeping surrounding flanks dramatically lower so clouds wrap the peak below eye level!
     if (z < V93_PAGODA_SLOPE_NORTH_Z) {
       const baseNorthY = y;
-      // Sculpted peak Gaussian massif centered at (V93_SUMMIT_CENTER_X, V93_SUMMIT_CENTER_Z)
-      // Slightly broadened summit cap ensures seamless ground contact up to Z=-224.0 (Y=58.0)!
+      // Sculpt dramatic soaring cloud peak massif rising up to Y=92m with a sheer cliff face for embedded monk rooms
       const dxp = x - V93_SUMMIT_CENTER_X;
       const dzp = z - V93_SUMMIT_CENTER_Z;
-      const rPeak = Math.hypot(dxp * 1.08, dzp * 0.88);
-      const summitCap = V93_SUMMIT_ELEVATION_Y - 0.14;
-      const peakShape = Math.exp(-(rPeak * rPeak) / (60 * 60));
+      const rPeak = Math.hypot(dxp * 0.96, dzp * 0.84);
+      const summitCap = V93_SUMMIT_ELEVATION_Y - 0.22;
+      const peakShape = Math.exp(-(rPeak * rPeak) / (76 * 76));
       const peakY = Math.max(baseNorthY, 5.5 + (summitCap - 5.5) * peakShape);
 
-      // Gentle ridge shoulder supporting the curving VR21 switchback trail without cliff walls
-      const smoothedTrail = getSmoothedVr21Points();
+      // Gentle ridge shoulder supporting the curving 15-waypoint VR21 switchback trail without abrupt cliff walls
+      const smoothedTrail = getSmoothedVr21Points(192);
       let bestDistSq = Infinity;
       let bestSegY = y;
       for (let i = 0; i < smoothedTrail.length - 1; i++) {
@@ -259,53 +259,100 @@ export function createV92TerrainHeightFn(
       const bestDist = Math.sqrt(bestDistSq);
 
       const ridgeBlend = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 22);
-      const trailShoulder = Math.exp(-(bestDist * bestDist) / (28 * 28)) * ridgeBlend;
-      const shoulderTarget = bestSegY - 0.28;
+      const trailShoulder = Math.exp(-(bestDist * bestDist) / (26 * 26)) * ridgeBlend;
+      const shoulderTarget = bestSegY - 1.1;
 
       let naturalPeak = Math.max(baseNorthY, peakY, baseNorthY * (1 - trailShoulder) + shoulderTarget * trailShoulder);
 
       // Subtle rocky mountain ridge undulation away from the flat summit deck and trail bed
-      if (rPeak > 20 && bestDist > 12) {
+      if (rPeak > 24 && bestDist > 14) {
         const und =
-          Math.sin(x * 0.08 + z * 0.05) * 1.9 + Math.cos(x * 0.045 - z * 0.07) * 1.4;
-        naturalPeak += und * Math.min(1, (rPeak - 20) / 30) * Math.min(1, (bestDist - 12) / 10);
+          Math.sin(x * 0.08 + z * 0.05) * 2.4 + Math.cos(x * 0.045 - z * 0.07) * 1.8;
+        naturalPeak += und * Math.min(1, (rPeak - 24) / 30) * Math.min(1, (bestDist - 14) / 10);
       }
 
       // Fade north of V93_PAGODA_SLOPE_NORTH_Z smoothly so inflection stays glued at 5.686m
       const northFade = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 12);
       y = baseNorthY * (1 - northFade) + naturalPeak * northFade;
-      // Cap outer valley flanks gracefully so cloud sea @ Y=34..45m frames distant ridges dramatically
-      if (rPeak > 68 && y > 34) {
-        y = 34 + (y - 34) * 0.25;
+      // Cap outer valley flanks gracefully so cloud sea @ Y=74..98m wraps dramatically around the 124m cliff peak
+      if (rPeak > 82 && y > 68) {
+        y = 68 + (y - 68) * 0.22;
       }
 
-      // Carve a smooth natural mountain bed flush underneath the FULL winding VR21 switchback trail
-      // INCLUDING cleanly meeting the PLAT01 south threshold at Y=58.0!
+      // Carve a deep, clean mountain bed strictly BELOW the entire winding VR21 switchback trail
+      // so zero coarse terrain triangles ever poke through or Z-fight against any curve!
       const strictlyInsideSummit =
         z < V93_SUMMIT_SOUTH_EDGE_Z - 1.2 &&
         Math.abs(x - V93_SUMMIT_CENTER_X) <= V93_SUMMIT_WIDTH_M * 0.5 + 0.5;
       if (
         !strictlyInsideSummit &&
         z >= V93_SUMMIT_SOUTH_EDGE_Z - 2.0 &&
-        Math.abs(x) <= 34
+        Math.abs(x) <= 36
       ) {
-        if (bestDist < 13.0) {
-          const rawT = Math.max(0, Math.min(1, (bestDist - 2.5) / (13.0 - 2.5)));
+        if (bestDist < 19.0) {
+          const rawT = Math.max(0, Math.min(1, (bestDist - 5.2) / (19.0 - 5.2)));
           const smoothW = 1 - rawT * rawT * (3 - 2 * rawT);
           const entryFade = Math.min(1, (V93_PAGODA_SLOPE_NORTH_Z - z) / 2.2);
           const w = smoothW * entryFade;
-          const targetBedY = bestSegY - 0.14;
+          const targetBedY = bestSegY - 1.25;
           y = y * (1 - w) + targetBedY * w;
         }
       }
-      // Guarantee smooth abutment directly beneath PLAT01 south entrance pad (Z=[-226..-224], X=[-18..+18])
-      if (z <= V93_SUMMIT_SOUTH_EDGE_Z + 0.4 && z >= V93_SUMMIT_SOUTH_EDGE_Z - 4.0 && Math.abs(x) <= V93_SUMMIT_WIDTH_M * 0.5 + 2.0) {
-        const edgeMix = Math.max(0, Math.min(1, (Math.abs(x) - 16.0) / 4.0));
-        const zMix = Math.max(0, Math.min(1, (V93_SUMMIT_SOUTH_EDGE_Z + 0.4 - z) / 2.4));
-        const supportW = (1 - edgeMix) * zMix;
-        const targetCap = V93_SUMMIT_ELEVATION_Y - 0.16;
-        if (y < targetCap) {
-          y = y * (1 - supportW) + targetCap * supportW;
+      // Deep clean pocket directly beneath the straight stone arrival stair & extended landing (Z in [-270.8, -258.5], |X| <= 11)
+      if (z <= V93_SUMMIT_SOUTH_EDGE_Z + 12.0 && z >= V93_SUMMIT_SOUTH_EDGE_Z - 1.5 && Math.abs(x) <= 11.0) {
+        const axFade = 1 - Math.max(0, Math.min(1, (Math.abs(x) - 5.6) / 5.4));
+        const stairT = Math.max(0, Math.min(1, (V93_SUMMIT_SOUTH_EDGE_Z + 12.0 - z) / 12.0));
+        const stairY =
+          V93_SUMMIT_STAIR_BOTTOM_Y +
+          Math.min(1, Math.max(0, (V93_SUMMIT_SOUTH_EDGE_Z + 8.0 - z) / 8.0)) * 3.4;
+        const pocketCap = stairY - 1.6;
+        if (y > pocketCap) {
+          const sW = axFade * (stairT * stairT * (3 - 2 * stairT));
+          y = y * (1 - sW) + pocketCap * sW;
+        }
+      }
+      // Crisp drop-off directly NORTH of PLAT01's sheer cliff wall (Z <= -298.5) down to the flat 山下 basin (5.72m)
+      // so the embedded Cliffside Monk Rooms (`崖壁僧房`) carved into PLAT01's own north cliff face are fully clear!
+      if (z < -296.5 && z > -358.0 && Math.abs(x) < 78) {
+        const gx = 1 - Math.max(0, Math.min(1, (Math.abs(x) - 48) / 30));
+        const gz = z > -300.0 ? (-296.5 - z) / 3.5 : z < -346.0 ? Math.max(0, (z - -358.0) / 12.0) : 1.0;
+        const basinW = gx * (gz * gz * (3 - 2 * gz));
+        const basinFloor = 5.72;
+        if (y > basinFloor) {
+          y = y * (1 - basinW) + basinFloor * basinW;
+        }
+      }
+      // Low scenic eastern valley foothill corridor (`山下`) leading from Pagoda Forest (X=76, Z=-185, Y=5.3)
+      // north to the Cliffside Monk Rooms mountain-foot entrance plaza (X=54, Z=-320, Y=6.0)!
+      if (z <= -184 && z >= -340 && x >= 34 && x <= 106) {
+        const pathT = Math.max(0, Math.min(1, (-184 - z) / 138));
+        const pathCx = z > -245 ? 76 : z > -312 ? 76 - ((-245 - z) / 67) * 22 : 54;
+        const dPath = Math.abs(x - pathCx);
+        if (dPath < 22) {
+          const pw = 1 - Math.max(0, Math.min(1, (dPath - 5.5) / 16.5));
+          const smoothPw = pw * pw * (3 - 2 * pw);
+          const northIn = Math.min(1, (-184 - z) / 6.0);
+          const pathTargetY = 5.3 + pathT * 0.7;
+          const blend = smoothPw * northIn;
+          y = y * (1 - blend) + (pathTargetY - 0.18) * blend;
+        }
+      }
+      // Flat mountain-foot entrance plaza basin right beneath PLAT01's sheer north cliff wall (X in [-46, 66], Z in [-336, -299])
+      if (z <= -298.5 && z >= -340 && x >= -50 && x <= 70) {
+        const pzFade = Math.min(1, (z - -340) / 8) * Math.min(1, (-298.5 - z) / 2.5);
+        const pxFade = Math.min(1, (x - -50) / 10) * Math.min(1, (70 - x) / 10);
+        const plazaW = Math.max(0, Math.min(1, pzFade * pxFade));
+        y = y * (1 - plazaW) + 5.75 * plazaW;
+      }
+      // Deep excavated floor pocket strictly beneath `示范石窟 · 云栖禅房` (world X in [24..40], Z in [-306..-290])
+      // — completely east of PLAT01 deck (X in [-18..+18]) — so ZERO dark green grass terrain slices through the room!
+      if (x >= 23.0 && x <= 41.0 && z >= -307.0 && z <= -289.0) {
+        const dxFade = Math.min(1, (x - 23.0) / 3.5) * Math.min(1, (41.0 - x) / 3.5);
+        const dzFade = Math.min(1, (z - -307.0) / 2.5) * Math.min(1, (-289.0 - z) / 3.5);
+        const caveW = Math.max(0, Math.min(1, dxFade * dzFade));
+        const smoothCaveW = caveW * caveW * (3 - 2 * caveW);
+        if (y > 5.65) {
+          y = y * (1 - smoothCaveW) + 5.65 * smoothCaveW;
         }
       }
     }

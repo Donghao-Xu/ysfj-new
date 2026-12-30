@@ -257,7 +257,7 @@ export function buildV92Terrain(
       else skirtChunks += 1;
 
       const chunkId = `V92-C-${row}-${col}`;
-      const isVr21RidgeChunk = minZ < -140 && maxZ > -245 && minX < 55 && maxX > -55;
+      const isVr21RidgeChunk = minZ < -140 && maxZ > -360 && minX < 92 && maxX > -65;
       const segsX = isVr21RidgeChunk ? 40 : isActive ? 20 : 8;
       const segsZ = isVr21RidgeChunk ? 36 : isActive ? 18 : 8;
 
@@ -395,12 +395,12 @@ export function buildV92Terrain(
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
     quat.setFromAxisAngle(upVec, yaw);
 
-    // Open grand south entrance gate portal (x in [-7.5, 7.5]) along the south wall edge (z=220)
+    // Open grand south entrance gate portal (x in [-7.62, 7.62]) flush with masonry piers (zero overlap/Z-fighting)
     const isSouthMainWall = Math.abs(a.z - 220) < 0.5 && Math.abs(b.z - 220) < 0.5 && a.x * b.x < 0;
     const subEdges: Array<[number, number, number, number]> = isSouthMainWall
       ? [
-          [a.x, a.z, a.x > 0 ? 7.5 : -7.5, 220],
-          [b.x > 0 ? 7.5 : -7.5, 220, b.x, b.z],
+          [a.x, a.z, a.x > 0 ? 7.62 : -7.62, 220],
+          [b.x > 0 ? 7.62 : -7.62, 220, b.x, b.z],
         ]
       : [[a.x, a.z, b.x, b.z]];
 
@@ -516,7 +516,7 @@ export function buildV92Terrain(
     inst.computeBoundingSphere();
     wallGroup.add(inst);
   };
-  addWallLayer("V92_Wall_GranitePlinth", baseMats, mats.mountainGranite);
+  addWallLayer("V92_Wall_GranitePlinth", baseMats, mats.wallGreyBrick);
   addWallLayer("V92_Wall_StuccoBody", bodyMats, mats.boundaryWall);
   addWallLayer("V92_Wall_TileCoping", capMats, mats.greyRoofTile);
   addWallLayer("V92_Wall_TileRidge", ridgeMats, mats.greyRoofTile);
@@ -538,12 +538,18 @@ export function buildV92Terrain(
     mainGateG.add(m);
   };
   // Heavy weathered masonry piers framing the wide 10.6m main carriageway opening & flanking crimson gate pillars
+  // Strictly non-overlapping vertical & depth tiers to prevent any coplanar Z-fighting flicker
   for (const sgn of [-1, 1] as const) {
-    addMgBox(2.2, 5.2, 2.2, sgn * 6.5, 2.6, 0, mats.boundaryWall);
-    addMgBox(2.5, 0.72, 2.5, sgn * 6.5, 0.36, 0, mats.mountainGranite);
-    addMgBox(0.56, 5.0, 0.56, sgn * 5.2, 2.5, 0, mats.cinnabarWood);
-    // Open crimson wooden double-gate leaves folded welcomingly inward beside the piers
-    addMgBox(0.18, 4.3, 2.15, sgn * 4.95, 2.15, -1.25, mats.cinnabarWood);
+    // Unified grey-brick foundation plinth matching perimeter wall base height (0.48m, buried 0.4m below grade)
+    addMgBox(2.44, 0.88, 2.44, sgn * 6.5, 0.04, 0, mats.wallGreyBrick);
+    // Main red-brick masonry pier seated cleanly atop plinth (y: 0.48 -> 5.06, d: 2.20)
+    addMgBox(2.2, 4.58, 2.2, sgn * 6.5, 2.77, 0, mats.boundaryWall);
+    // Flanking crimson timber pillar seated strictly inside pier face (y: 0.0 -> 5.04, d: 0.56)
+    addMgBox(0.56, 5.04, 0.56, sgn * 5.12, 2.52, 0, mats.cinnabarWood);
+    // Subtle dark-bronze door frame plinth collars seated on unified grey brick
+    addMgBox(0.68, 0.48, 0.68, sgn * 5.12, 0.24, 0, mats.wallGreyBrick);
+    // Open crimson wooden double-gate leaves folded welcomingly inward (offset clear of pillar face)
+    addMgBox(0.18, 4.26, 2.1, sgn * 4.76, 2.18, -1.32, mats.cinnabarWood);
     colliders.push({
       id: `COL_MAIN_GATE_PIER_${sgn}`,
       minX: sgn * 6.5 - 1.25,
@@ -555,25 +561,47 @@ export function buildV92Terrain(
       kind: "wall",
     });
   }
-  // Timber crossbeam lintel + overhanging double-slope grey slate tiled roof (`黛瓦寺院大门`)
-  addMgBox(15.8, 0.72, 2.2, 0, 5.15, 0, mats.darkTimber);
-  addMgBox(16.6, 0.32, 2.65, 0, 5.65, 0, mats.cinnabarWood);
-  const mgRoofSlope = new THREE.BoxGeometry(18.2, 0.28, 3.05);
+  // Stacked non-overlapping timber crossbeam lintel (y: 5.06 -> 5.68, d: 2.42) & cinnabar cornice beam (y: 5.68 -> 6.02, d: 2.76)
+  addMgBox(15.6, 0.62, 2.42, 0, 5.37, 0, mats.darkTimber);
+  addMgBox(16.6, 0.34, 2.76, 0, 5.85, 0, mats.cinnabarWood);
+  // Recessed dark timber gable infill strictly behind overhanging roof eaves (y: 6.02 -> 6.82, d: 1.92)
+  addMgBox(15.8, 0.80, 1.92, 0, 6.42, 0, mats.darkTimber);
+  // Clean non-intersecting double-slope grey slate tiled roof (`黛瓦寺院大门`) meeting cleanly inside ridge beam
+  const mgHalfSpan = 1.56;
+  const mgRise = 0.96;
+  const mgTilt = Math.atan2(mgRise, mgHalfSpan);
+  const mgSlopeLen = Math.hypot(mgHalfSpan, mgRise) + 0.16;
+  const mgRoofSlope = new THREE.BoxGeometry(18.6, 0.24, mgSlopeLen);
   geometries.push(mgRoofSlope);
   const mgS = new THREE.Mesh(mgRoofSlope, mats.greyRoofTile);
-  mgS.position.set(0, 6.26, 1.32);
-  mgS.rotation.x = 0.34;
+  mgS.position.set(0, 6.14 + mgRise * 0.5, mgHalfSpan * 0.5 + 0.14);
+  mgS.rotation.x = mgTilt;
   mgS.castShadow = true;
+  mgS.receiveShadow = true;
   mainGateG.add(mgS);
   const mgN = new THREE.Mesh(mgRoofSlope, mats.greyRoofTile);
-  mgN.position.set(0, 6.26, -1.32);
-  mgN.rotation.x = -0.34;
+  mgN.position.set(0, 6.14 + mgRise * 0.5, -(mgHalfSpan * 0.5 + 0.14));
+  mgN.rotation.x = -mgTilt;
   mgN.castShadow = true;
+  mgN.receiveShadow = true;
   mainGateG.add(mgN);
-  addMgBox(18.6, 0.44, 0.56, 0, 6.92, 0, mats.greyRoofTile);
-  // Subtle stone guardian drum plinths flanking the south entrance face
+  // Continuous ridge cap strictly covering the top seam (y: 6.94 -> 7.36) + end ridge ornaments
+  addMgBox(18.9, 0.42, 0.58, 0, 7.15, 0, mats.greyRoofTile);
+  addMgBox(18.5, 0.18, 0.34, 0, 7.45, 0, mats.darkCharcoalStone);
   for (const sgn of [-1, 1] as const) {
-    addMgBox(0.85, 0.9, 1.05, sgn * 5.8, 0.45, 1.6, mats.whiteMarble);
+    addMgBox(0.32, 0.42, 0.44, sgn * 9.25, 7.50, 0, mats.darkCharcoalStone);
+  }
+  // Subtle unified grey-brick flanking shoulder aprons keeping pier foot aligned cleanly with perimeter wall base
+  for (const sgn of [-1, 1] as const) {
+    addMgBox(0.92, 0.48, 0.88, sgn * 6.5, 0.24, 1.56, mats.wallGreyBrick);
+    const drumGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.30, 14);
+    geometries.push(drumGeo);
+    const drum = new THREE.Mesh(drumGeo, mats.whiteMarble);
+    drum.position.set(sgn * 6.5, 0.76, 1.56);
+    drum.rotation.z = Math.PI * 0.5;
+    drum.castShadow = true;
+    drum.receiveShadow = true;
+    mainGateG.add(drum);
   }
   wallGroup.add(mainGateG);
   group.add(wallGroup);
@@ -684,7 +712,7 @@ export function buildV92Terrain(
     inst.computeBoundingSphere();
     retWallGroup.add(inst);
   };
-  addRetWallLayer("V92_RetreatWall_Plinth", rBaseMats, mats.mountainGranite);
+  addRetWallLayer("V92_RetreatWall_Plinth", rBaseMats, mats.wallGreyBrick);
   addRetWallLayer("V92_RetreatWall_Body", rBodyMats, mats.boundaryWall);
   addRetWallLayer("V92_RetreatWall_Coping", rCapMats, mats.greyRoofTile);
   addRetWallLayer("V92_RetreatWall_Ridge", rRidgeMats, mats.greyRoofTile);
@@ -708,7 +736,7 @@ export function buildV92Terrain(
   // Heavy masonry piers flanking the 4.1m entry + timber posts + cross lintel
   for (const sgn of [-1, 1] as const) {
     addGateBox(0.95, 3.6, 0.72, 0, 1.8, sgn * (retGateHalfW + 0.36), mats.boundaryWall);
-    addGateBox(1.06, 0.65, 0.84, 0, 0.325, sgn * (retGateHalfW + 0.36), mats.mountainGranite);
+    addGateBox(1.06, 0.48, 0.84, 0, 0.24, sgn * (retGateHalfW + 0.36), mats.wallGreyBrick);
     addGateBox(0.32, 3.5, 0.32, 0, 1.75, sgn * retGateHalfW, mats.cinnabarWood);
   }
   addGateBox(0.76, 0.56, retGateHalfW * 2 + 1.5, 0, 3.45, 0, mats.darkTimber);
@@ -727,18 +755,18 @@ export function buildV92Terrain(
   rSlopeE.castShadow = true;
   gateG.add(rSlopeE);
   addGateBox(0.38, 0.34, retGateHalfW * 2 + 3.35, 0, 4.62, 0, mats.greyRoofTile);
-  // Hanging weathered gold-on-black plaques on both west (entry) and east (exit) faces
-  const retPlaqueMat = mats.getPlaqueMaterial("静修院林");
-  const retPlaqueGeo = new THREE.PlaneGeometry(1.95, 0.58);
+  // Framed gold-on-black plaques with matched aspect ratio on both west (entry) and east (exit) faces
+  const retPlaqueMat = mats.getPlaqueMaterial("静修院林", 1.96 / 0.66);
+  const retPlaqueGeo = new THREE.PlaneGeometry(1.96, 0.66);
   geometries.push(retPlaqueGeo);
-  const pqW = new THREE.Mesh(retPlaqueGeo, retPlaqueMat);
-  pqW.position.set(-0.46, 3.46, 0);
-  pqW.rotation.y = -Math.PI * 0.5;
-  gateG.add(pqW);
-  const pqE = new THREE.Mesh(retPlaqueGeo, retPlaqueMat);
-  pqE.position.set(0.46, 3.46, 0);
-  pqE.rotation.y = Math.PI * 0.5;
-  gateG.add(pqE);
+  for (const side of [-1, 1] as const) {
+    addGateBox(0.10, 0.78, 2.08, side * 0.44, 3.46, 0, mats.darkTimber);
+    addGateBox(0.05, 0.74, 2.02, side * 0.485, 3.46, 0, mats.gildedBronze);
+    const pq = new THREE.Mesh(retPlaqueGeo, retPlaqueMat);
+    pq.position.set(side * 0.52, 3.46, 0);
+    pq.rotation.y = side * Math.PI * 0.5;
+    gateG.add(pq);
+  }
   retWallGroup.add(gateG);
   group.add(retWallGroup);
 
@@ -880,6 +908,10 @@ export function buildV92Terrain(
     [-263.5, -256.5, -27.5, -2.5], // WEST_CONN_22_NS
     [-272.0, -256.0, -27.5, -20.5], // WEST_CONN_22_IN
     [70.0 + ex, 114.0 + ex, 68.0, 80.0], // VR16-B16 cottage connector (dynamic)
+    // Cliffside Monk Rooms mountain-foot (`山下`) approach trail & archway plaza
+    [70.0, 82.0, -252.0, -184.0],
+    [48.0, 82.0, -324.0, -248.0],
+    [14.0, 62.0, -349.0, -320.0],
   ];
 
   // Exact bounds of ALL rendered roads, spurs, junctions, turn caps, plazas & stairs (except VR21 which uses centerline dist)

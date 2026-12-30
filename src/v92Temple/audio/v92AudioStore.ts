@@ -3,6 +3,7 @@ import {
   AUDIO_MAJOR_SCENES,
   AUDIO_SCENE_RULES,
   TEMPLE_SFX_META,
+  TIME_AUDIO_SLOTS,
   WEATHER_AUDIO_GROUPS,
   type AudioMajorSceneId,
   type AudioSceneRule,
@@ -13,6 +14,8 @@ import {
   type TempleSfxConfig,
   type TempleSfxId,
   type TempleSfxMap,
+  type TimeAudioConfig,
+  type TimeAudioSlotId,
   type WeatherAudioConfig,
   type WeatherAudioGroupId,
 } from "./v92AudioTypes";
@@ -20,6 +23,7 @@ import {
 const TRACKS_STORAGE_KEY = "v92_bg_audio_tracks_v1";
 const PREFS_STORAGE_KEY = "v92_bg_audio_prefs_v1";
 const SCENE_BINDINGS_STORAGE_KEY = "v92_bg_audio_scene_bindings_v1";
+const TIME_AUDIO_STORAGE_KEY = "v92_bg_audio_time_bindings_v1";
 const WEATHER_AUDIO_STORAGE_KEY = "v92_bg_audio_weather_bindings_v1";
 const TEMPLE_SFX_STORAGE_KEY = "v92_temple_sfx_v1";
 const IDB_NAME = "yunshang_bg_audio_db";
@@ -202,6 +206,24 @@ export function createDefaultTracks(): BackgroundAudioTrack[] {
       sceneRules: [],
       updatedAt: now,
     },
+    {
+      id: "builtin-night-quiet",
+      name: "静夜虫鸣 · 古刹夜韵",
+      category: "nature",
+      description: "夜幕降临后的幽静山风、稀疏远钟与轻柔秋虫低鸣，无鸟鸣声，夜晚默认自动切换。",
+      copyright: "系统内置 · 云上梵境合成音源（免费商用）",
+      sourceType: "builtin",
+      builtinKey: "night-quiet",
+      defaultVolume: 0.54,
+      loop: true,
+      fadeInSec: 2.2,
+      fadeOutSec: 2.0,
+      enabled: true,
+      sortOrder: 10,
+      targetBuildings: [],
+      sceneRules: [],
+      updatedAt: now,
+    },
   ];
 }
 
@@ -220,6 +242,7 @@ export function subscribeAudioStore(fn: Listener): () => void {
       e.key === TRACKS_STORAGE_KEY ||
       e.key === PREFS_STORAGE_KEY ||
       e.key === SCENE_BINDINGS_STORAGE_KEY ||
+      e.key === TIME_AUDIO_STORAGE_KEY ||
       e.key === WEATHER_AUDIO_STORAGE_KEY ||
       e.key === TEMPLE_SFX_STORAGE_KEY
     ) {
@@ -319,12 +342,20 @@ export function getTrackUsages(
   prefs: BackgroundAudioPrefs,
   sceneBindings?: SceneTrackBindings,
   weatherConfig?: WeatherAudioConfig,
+  timeConfig?: TimeAudioConfig,
 ): AudioUsageRef[] {
   const refs: AudioUsageRef[] = [];
   if (sceneBindings) {
     for (const scene of AUDIO_MAJOR_SCENES) {
       if (sceneBindings[scene.id] === track.id) {
         refs.push({ kind: "major-scene", label: scene.label });
+      }
+    }
+  }
+  if (timeConfig) {
+    for (const slot of TIME_AUDIO_SLOTS) {
+      if (timeConfig.bindings[slot.id] === track.id) {
+        refs.push({ kind: "time-slot", label: slot.label });
       }
     }
   }
@@ -499,6 +530,12 @@ export function resetWeatherAudioConfig(): WeatherAudioConfig {
 
 export function inferWeatherAudioGroup(weatherKind: string): WeatherAudioGroupId | null {
   switch (weatherKind) {
+    case "clear":
+    case "cloudy":
+    case "post-rain-clear":
+      return "clear";
+    case "overcast":
+      return "overcast";
     case "light-rain":
     case "moderate-rain":
     case "heavy-rain":
@@ -551,6 +588,106 @@ export function resolveTrackForWeather(
     return { active: true, muted: false, track: matched, groupId };
   }
   return { active: false, muted: false, track: null, groupId };
+}
+
+// --- Time-of-Day Driven Background Audio Overrides (清晨 / 白天 / 黄昏 / 夜晚) ---
+export function createDefaultTimeAudioConfig(): TimeAudioConfig {
+  const bindings = {} as Record<TimeAudioSlotId, string | null>;
+  for (const slot of TIME_AUDIO_SLOTS) {
+    bindings[slot.id] = slot.defaultTrackId;
+  }
+  return {
+    enabled: true,
+    bindings,
+  };
+}
+
+export function loadTimeAudioConfig(): TimeAudioConfig {
+  const defaults = createDefaultTimeAudioConfig();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(TIME_AUDIO_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<TimeAudioConfig>;
+    const bindings: Record<TimeAudioSlotId, string | null> = { ...defaults.bindings };
+    if (parsed.bindings && typeof parsed.bindings === "object") {
+      for (const slot of TIME_AUDIO_SLOTS) {
+        const val = parsed.bindings[slot.id];
+        if (val === null || typeof val === "string") {
+          bindings[slot.id] = val;
+        }
+      }
+    }
+    return {
+      enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : defaults.enabled,
+      bindings,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveTimeAudioConfig(config: TimeAudioConfig): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TIME_AUDIO_STORAGE_KEY, JSON.stringify(config));
+  emitChange();
+}
+
+export function resetTimeAudioConfig(): TimeAudioConfig {
+  const defaults = createDefaultTimeAudioConfig();
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(TIME_AUDIO_STORAGE_KEY, JSON.stringify(defaults));
+  }
+  emitChange();
+  return defaults;
+}
+
+export function inferTimeAudioSlot(timePhase: string): TimeAudioSlotId {
+  switch (timePhase) {
+    case "dawn":
+      return "dawn";
+    case "dusk":
+      return "dusk";
+    case "night":
+      return "night";
+    case "morning":
+    case "noon":
+    case "afternoon":
+    default:
+      return "day";
+  }
+}
+
+export function getTimeAudioSlotLabel(slotId: TimeAudioSlotId): string {
+  return TIME_AUDIO_SLOTS.find((s) => s.id === slotId)?.label ?? slotId;
+}
+
+export function resolveTrackForTime(
+  tracks: BackgroundAudioTrack[],
+  config: TimeAudioConfig,
+  timePhase: string,
+): {
+  active: boolean;
+  muted: boolean;
+  track: BackgroundAudioTrack | null;
+  slotId: TimeAudioSlotId;
+} {
+  const slotId = inferTimeAudioSlot(timePhase);
+  if (!config.enabled) {
+    return { active: false, muted: false, track: null, slotId };
+  }
+  const boundId = config.bindings[slotId];
+  if (boundId === null || boundId === undefined || boundId === "") {
+    return { active: false, muted: false, track: null, slotId };
+  }
+  if (boundId === "mute") {
+    return { active: true, muted: true, track: null, slotId };
+  }
+  const matched = tracks.find((t) => t.id === boundId && t.enabled);
+  if (matched) {
+    return { active: true, muted: false, track: matched, slotId };
+  }
+  return { active: false, muted: false, track: null, slotId };
 }
 
 // --- Configurable Temple Specific SFX (木鱼声 / 钟声 / 鼓声) ---

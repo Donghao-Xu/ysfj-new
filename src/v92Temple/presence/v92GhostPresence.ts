@@ -87,56 +87,39 @@ function shortestAngleDelta(from: number, to: number): number {
   return d;
 }
 
+interface VisitorMaterials {
+  robe: THREE.MeshStandardMaterial;
+  skin: THREE.MeshStandardMaterial;
+  shoe: THREE.MeshStandardMaterial;
+}
+
 /**
- * Custom translucent frosted icy-silver Fresnel silhouette shader inspired by figure 2:
- * soft semi-transparent core with crisp luminous pale-white grazing contour edges,
- * silent, ethereal, non-interactive co-presence in both bright courtyards and dim halls.
+ * Solid opaque lay-practitioner materials so remote connected visitors appear
+ * as grounded, dignified real figures (zero translucent ghosting).
  */
-function createGhostSilhouetteMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uCoreColor: { value: new THREE.Color(0xcbd5df) },
-      uRimColor: { value: new THREE.Color(0xf6f9fc) },
-      uTime: { value: 0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = -mvPos.xyz;
-        vNormalView = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uCoreColor;
-      uniform vec3 uRimColor;
-      uniform float uTime;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec3 n = normalize(vNormalView);
-        vec3 v = normalize(vViewPos);
-        float ndotv = clamp(abs(dot(n, v)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndotv, 1.85);
-        float rimSharp = smoothstep(0.32, 0.92, fresnel);
-        float pulse = 0.95 + 0.05 * sin(uTime * 1.4);
-        vec3 col = mix(uCoreColor * 0.85, uRimColor * 1.18, rimSharp) * pulse;
-        float alpha = mix(0.22, 0.84, fresnel) * pulse;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    side: THREE.FrontSide,
-  });
+function createSolidVisitorMaterials(): VisitorMaterials {
+  return {
+    robe: new THREE.MeshStandardMaterial({
+      color: 0x5c6368, // serene slate-linen lay robe (`居士海青`)
+      roughness: 0.88,
+      metalness: 0.02,
+    }),
+    skin: new THREE.MeshStandardMaterial({
+      color: 0xd8b698, // natural warm skin tone
+      roughness: 0.74,
+      metalness: 0.02,
+    }),
+    shoe: new THREE.MeshStandardMaterial({
+      color: 0x2c2723, // dark cloth monastic shoes
+      roughness: 0.88,
+      metalness: 0.02,
+    }),
+  };
 }
 
 function buildArticulatedGhostRig(
   id: string,
-  mat: THREE.Material,
+  mats: VisitorMaterials,
   sharedGeos: {
     head: THREE.BufferGeometry;
     neck: THREE.BufferGeometry;
@@ -153,29 +136,29 @@ function buildArticulatedGhostRig(
   },
 ): RemoteGhostRig {
   const root = new THREE.Group();
-  root.name = `GHOST_VISITOR_${id}`;
+  root.name = `VISITOR_AVATAR_${id}`;
   const body = new THREE.Group();
   body.position.set(0, 0.96, 0);
   root.add(body);
 
   // Sculpted torso (pelvis -> waist -> rounded chest)
-  const pelvis = new THREE.Mesh(sharedGeos.pelvis, mat);
+  const pelvis = new THREE.Mesh(sharedGeos.pelvis, mats.robe);
   pelvis.position.set(0, 0.02, 0);
   pelvis.scale.set(1.05, 0.72, 0.72);
-  const waist = new THREE.Mesh(sharedGeos.waist, mat);
+  const waist = new THREE.Mesh(sharedGeos.waist, mats.robe);
   waist.position.set(0, 0.19, 0);
   waist.scale.set(0.95, 1.0, 0.66);
-  const chest = new THREE.Mesh(sharedGeos.chest, mat);
+  const chest = new THREE.Mesh(sharedGeos.chest, mats.robe);
   chest.position.set(0, 0.42, 0);
   chest.scale.set(1.12, 1.0, 0.72);
-  const neck = new THREE.Mesh(sharedGeos.neck, mat);
+  const neck = new THREE.Mesh(sharedGeos.neck, mats.skin);
   neck.position.set(0, 0.61, 0);
   body.add(pelvis, waist, chest, neck);
 
   // Head
   const head = new THREE.Group();
   head.position.set(0, 0.73, 0.01);
-  const headMesh = new THREE.Mesh(sharedGeos.head, mat);
+  const headMesh = new THREE.Mesh(sharedGeos.head, mats.skin);
   headMesh.scale.set(0.92, 1.12, 1.0);
   head.add(headMesh);
   body.add(head);
@@ -184,15 +167,15 @@ function buildArticulatedGhostRig(
   const makeArm = (side: -1 | 1) => {
     const arm = new THREE.Group();
     arm.position.set(side * 0.255, 0.51, 0);
-    const sh = new THREE.Mesh(sharedGeos.shoulder, mat);
+    const sh = new THREE.Mesh(sharedGeos.shoulder, mats.robe);
     sh.scale.set(1.0, 0.92, 0.9);
-    const ua = new THREE.Mesh(sharedGeos.upperArm, mat);
+    const ua = new THREE.Mesh(sharedGeos.upperArm, mats.robe);
     ua.position.set(0, -0.15, 0);
     const forearm = new THREE.Group();
     forearm.position.set(0, -0.30, 0);
-    const fa = new THREE.Mesh(sharedGeos.forearm, mat);
+    const fa = new THREE.Mesh(sharedGeos.forearm, mats.robe);
     fa.position.set(0, -0.14, 0);
-    const hand = new THREE.Mesh(sharedGeos.hand, mat);
+    const hand = new THREE.Mesh(sharedGeos.hand, mats.skin);
     hand.position.set(0, -0.30, 0.01);
     hand.scale.set(0.75, 1.15, 0.55);
     forearm.add(fa, hand);
@@ -207,13 +190,13 @@ function buildArticulatedGhostRig(
   const makeLeg = (side: -1 | 1) => {
     const leg = new THREE.Group();
     leg.position.set(side * 0.115, -0.02, 0);
-    const th = new THREE.Mesh(sharedGeos.thigh, mat);
+    const th = new THREE.Mesh(sharedGeos.thigh, mats.robe);
     th.position.set(0, -0.22, 0);
     const shin = new THREE.Group();
     shin.position.set(0, -0.44, 0);
-    const sh = new THREE.Mesh(sharedGeos.shin, mat);
+    const sh = new THREE.Mesh(sharedGeos.shin, mats.robe);
     sh.position.set(0, -0.22, 0);
-    const foot = new THREE.Mesh(sharedGeos.foot, mat);
+    const foot = new THREE.Mesh(sharedGeos.foot, mats.shoe);
     foot.position.set(0, -0.46, 0.06);
     foot.scale.set(0.85, 0.52, 1.65);
     shin.add(sh, foot);
@@ -224,13 +207,13 @@ function buildArticulatedGhostRig(
   const { leg: legL, shin: shinL } = makeLeg(-1);
   const { leg: legR, shin: shinR } = makeLeg(1);
 
-  // Ensure ghost renders smoothly over/behind solid geometry with crisp layering
+  // Solid opaque character shadows
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh) {
-      m.castShadow = false;
-      m.receiveShadow = false;
-      m.renderOrder = 4;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.renderOrder = 0;
     }
   });
 
@@ -274,7 +257,7 @@ export function createV92GhostPresence(scene: THREE.Scene): V92GhostPresenceCont
   group.name = "V92_SILENT_GHOST_PRESENCE";
   scene.add(group);
 
-  const ghostMat = createGhostSilhouetteMaterial();
+  const visitorMats = createSolidVisitorMaterials();
   const sharedGeos = {
     head: new THREE.SphereGeometry(0.118, 16, 14),
     neck: new THREE.CylinderGeometry(0.052, 0.062, 0.12, 12),
@@ -311,7 +294,7 @@ export function createV92GhostPresence(scene: THREE.Scene): V92GhostPresenceCont
 
     let rig = ghosts.get(v.id);
     if (!rig) {
-      rig = buildArticulatedGhostRig(v.id, ghostMat, sharedGeos);
+      rig = buildArticulatedGhostRig(v.id, visitorMats, sharedGeos);
       rig.curPos.set(wx, wy, wz);
       rig.targetPos.set(wx, wy, wz);
       rig.curYawRad = yawRad;
@@ -392,7 +375,6 @@ export function createV92GhostPresence(scene: THREE.Scene): V92GhostPresenceCont
   connect();
 
   const update = (dt: number, elapsed: number, localPose: V92GhostLocalPose) => {
-    ghostMat.uniforms.uTime.value = elapsed;
 
     const nowMs = performance.now();
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -506,7 +488,9 @@ export function createV92GhostPresence(scene: THREE.Scene): V92GhostPresenceCont
     }
     scene.remove(group);
     Object.values(sharedGeos).forEach((g) => g.dispose());
-    ghostMat.dispose();
+    visitorMats.robe.dispose();
+    visitorMats.skin.dispose();
+    visitorMats.shoe.dispose();
     ghosts.clear();
   };
 

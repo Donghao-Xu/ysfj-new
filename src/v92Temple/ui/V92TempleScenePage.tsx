@@ -27,6 +27,7 @@ import {
   Hand,
   Lock,
   MapPin,
+  Moon,
   Mountain,
   MousePointerClick,
   RotateCcw,
@@ -100,6 +101,10 @@ import {
   type V92FortuneNearby,
 } from "../world/v92FortuneSystem";
 import {
+  createV92TempleMonkNpcs,
+  type ExtraHallMonkAnchor,
+} from "../world/v92TempleMonkNpcs";
+import {
   buildV92PrayerPlaques,
   type V92NearbyWishRack,
 } from "../world/v92PrayerPlaques";
@@ -131,14 +136,18 @@ import { V92TempleAudioEngine } from "../audio/v92AudioEngine";
 import {
   getMajorSceneLabel,
   getTempleSfxConfig,
+  getTimeAudioSlotLabel,
   inferMajorSceneFromPlace,
   inferSceneRuleFromPlace,
+  inferTimeAudioSlot,
   loadAudioPrefs,
   loadAudioTracks,
   loadSceneBindings,
+  loadTimeAudioConfig,
   loadWeatherAudioConfig,
   resetAudioPrefs,
   resolveTrackForMajorScene,
+  resolveTrackForTime,
   resolveTrackForWeather,
   saveAudioPrefs,
   subscribeAudioStore,
@@ -147,6 +156,7 @@ import type {
   BackgroundAudioPrefs,
   BackgroundAudioTrack,
   SceneTrackBindings,
+  TimeAudioConfig,
   WeatherAudioConfig,
 } from "../audio/v92AudioTypes";
 const V92AudioControlPanel = lazy(() =>
@@ -189,6 +199,7 @@ import {
   isVerifiedMember,
   loadLocalCliffRooms,
   loadLocalMeritForest,
+  loadLocalMeritProfile,
   recordPracticeEvent,
   subscribeMeritStore,
   syncCliffRoomsFromCloud,
@@ -204,10 +215,10 @@ import {
   type V92MeritWorldHandle,
 } from "../world/v92MeritWorldBuilder";
 
-type TimePreset = "dawn" | "noon" | "dusk";
+type TimePreset = "dawn" | "noon" | "dusk" | "night";
 
-const V92_NORMAL_WALK_SPEED_MPS = 1.55;
-const V92_FAST_WALK_SPEED_MPS = 2.8;
+const V92_NORMAL_WALK_SPEED_MPS = 2.8;
+const V92_FAST_WALK_SPEED_MPS = 5.6;
 
 interface Landmark {
   id: string;
@@ -244,7 +255,7 @@ const LANDMARKS: Landmark[] = [
   { id: "rest", label: "东净房阶", x: 72, z: 202, yawDeg: -90 },
   { id: "vr21", label: "通天云径", x: 0, z: -191.6, yawDeg: 36 },
   { id: "summit", label: "云海观景台", x: 0, z: -277, yawDeg: 0 },
-  { id: "cliffRooms", label: "崖壁僧房", x: 172, z: -214, yawDeg: 0 },
+  { id: "cliffRooms", label: "崖壁僧房", x: 76.0, z: -194.5, yawDeg: 0 },
   { id: "meritForest", label: "功德林", x: MERIT_FOREST_CENTER_X, z: MERIT_FOREST_CENTER_Z + 14, yawDeg: 0 },
 ];
 
@@ -311,6 +322,21 @@ const SKY_PRESETS: Record<
     exposure: 0.96,
     lanternInt: 2.8,
   },
+  night: {
+    bg: 0x161c2c,
+    fog: 0x1b2236,
+    fogDensity: 0.0026,
+    zenith: "#0c1324",
+    horizon: "#232e4a",
+    sunColor: 0xaabfe6,
+    sunInt: 0.72,
+    sunPos: [-120, 140, -110],
+    hemiSky: 0x3b496e,
+    hemiGround: 0x16191a,
+    hemiInt: 0.36,
+    exposure: 0.88,
+    lanternInt: 3.6,
+  },
 };
 
 function hexNumToCss(hex: number): string {
@@ -370,7 +396,30 @@ const TIME_PRESET_MINUTES: Record<TimePreset, number> = {
   dawn: 6 * 60 + 15,
   noon: 12 * 60 + 15,
   dusk: 18 * 60 + 5,
+  night: 21 * 60 + 30,
 };
+
+function resolvePresetMinutesForSolar(
+  preset: TimePreset,
+  solar: Pick<V80SolarSnapshot, "sunriseMinutes" | "sunsetMinutes">,
+): number {
+  const sr = solar.sunriseMinutes;
+  const ss = solar.sunsetMinutes;
+  if (!Number.isFinite(sr) || !Number.isFinite(ss) || ss <= sr + 120) {
+    return TIME_PRESET_MINUTES[preset];
+  }
+  const wrap = (m: number) => ((Math.round(m) % 1440) + 1440) % 1440;
+  switch (preset) {
+    case "dawn":
+      return wrap(sr + 22);
+    case "noon":
+      return wrap((sr + ss) / 2);
+    case "dusk":
+      return wrap(ss - 22);
+    case "night":
+      return wrap(ss + 160);
+  }
+}
 
 function detectSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
@@ -445,6 +494,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const [audioTracks, setAudioTracks] = useState<BackgroundAudioTrack[]>(() => loadAudioTracks());
   const [audioPrefs, setAudioPrefs] = useState<BackgroundAudioPrefs>(() => loadAudioPrefs());
   const [sceneBindings, setSceneBindings] = useState<SceneTrackBindings>(() => loadSceneBindings());
+  const [timeAudioConfig, setTimeAudioConfig] = useState<TimeAudioConfig>(() =>
+    loadTimeAudioConfig(),
+  );
   const [weatherAudioConfig, setWeatherAudioConfig] = useState<WeatherAudioConfig>(() =>
     loadWeatherAudioConfig(),
   );
@@ -499,8 +551,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const [loadingStage, setLoadingStage] = useState("正在进入云上梵境…");
   const [loadingDismissed, setLoadingDismissed] = useState(false);
   const [myCliffRoom, setMyCliffRoom] = useState<{ doorNumber: number; ownerName: string } | null>(null);
+  const [meritTotal, setMeritTotal] = useState<number>(0);
   const authUidRef = useRef<string | null>(null);
   authUidRef.current = authUser?.uid ?? null;
+  const isEmailVerifiedRef = useRef<boolean>(false);
+  isEmailVerifiedRef.current = isEmailVerified;
 
   // Isolated per-tab session identifier so fortune-stick results never bleed across sessions
   const sessionIdRef = useRef<string>("");
@@ -560,6 +615,15 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     setMyCliffRoom(own ? { doorNumber: own.doorNumber, ownerName: own.ownerName } : null);
   };
 
+  const refreshMyMeritTotal = () => {
+    const uid = authUidRef.current;
+    if (!uid || !isEmailVerifiedRef.current) {
+      setMeritTotal(0);
+      return;
+    }
+    setMeritTotal(loadLocalMeritProfile(uid).totalMerit);
+  };
+
   // Lifecycle & reactive sync for the background audio engine
   useEffect(() => {
     const engine = new V92TempleAudioEngine();
@@ -568,6 +632,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       setAudioTracks(loadAudioTracks());
       setAudioPrefs(loadAudioPrefs());
       setSceneBindings(loadSceneBindings());
+      setTimeAudioConfig(loadTimeAudioConfig());
       setWeatherAudioConfig(loadWeatherAudioConfig());
     });
     const unsubSutra = subscribeSutraStore(() => {
@@ -577,6 +642,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       meritWorldRef.current?.syncCliffRooms(loadLocalCliffRooms());
       meritWorldRef.current?.syncForestTrees(loadLocalMeritForest());
       refreshMyCliffRoom();
+      refreshMyMeritTotal();
     });
     return () => {
       unsub();
@@ -626,11 +692,14 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   // Show gentle entry auth / guest dialog & sync cloud merit state AFTER the first 3D frame renders
   useEffect(() => {
     refreshMyCliffRoom();
+    refreshMyMeritTotal();
     if (!sceneReady || !authReady) return;
     if (!authUser && !guestAcknowledged) {
       setAuthModalOpen(true);
     } else if (authUser && isEmailVerified) {
-      void syncMyMeritProfileFromCloud();
+      void syncMyMeritProfileFromCloud().then((p) => {
+        if (p) setMeritTotal(p.totalMerit);
+      });
     }
     void syncMeritConfigFromCloud();
     void syncCliffRoomsFromCloud().then((rooms) => {
@@ -665,10 +734,18 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     }
   }, [canChooseCustomAudio, audioPrefs.selectedTrackId]);
 
+  const currentTimeAudioSlot = inferTimeAudioSlot(solarSnap.timePhase);
+  const currentTimeAudioSlotLabel = getTimeAudioSlotLabel(currentTimeAudioSlot);
+
   const weatherResolution = resolveTrackForWeather(
     audioTracks,
     weatherAudioConfig,
     envState.weatherMode,
+  );
+  const timeResolution = resolveTrackForTime(
+    audioTracks,
+    timeAudioConfig,
+    solarSnap.timePhase,
   );
   const sceneFallbackTrack = resolveTrackForMajorScene(
     audioTracks,
@@ -681,12 +758,14 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       ? audioTracks.find((t) => t.id === audioPrefs.selectedTrackId && t.enabled) ?? null
       : null;
 
-  const audioSourceReason: "custom" | "weather" | "scene" =
+  const audioSourceReason: "custom" | "weather" | "time" | "scene" =
     hasCustomSelection && (audioPrefs.selectedTrackId === "mute" || customMatchedTrack)
       ? "custom"
       : weatherResolution.active
         ? "weather"
-        : "scene";
+        : timeResolution.active
+          ? "time"
+          : "scene";
 
   const resolvedAudioTrack: BackgroundAudioTrack | null =
     audioSourceReason === "custom"
@@ -697,9 +776,14 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         ? weatherResolution.muted
           ? null
           : weatherResolution.track
-        : sceneFallbackTrack;
+        : audioSourceReason === "time"
+          ? timeResolution.muted
+            ? null
+            : timeResolution.track
+          : sceneFallbackTrack;
 
   const isWeatherMutedEffective = audioSourceReason === "weather" && weatherResolution.muted;
+  const isTimeMutedEffective = audioSourceReason === "time" && timeResolution.muted;
 
   // Automatically resume previously consented AudioContext on the user's first gesture after reload
   useEffect(() => {
@@ -724,10 +808,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   useEffect(() => {
     const engine = audioEngineRef.current;
     if (!engine) return;
+    engine.setNocturnalMode(currentTimeAudioSlot === "night");
     const isMutedEffective =
       audioPrefs.muted ||
       (canChooseCustomAudio && audioPrefs.selectedTrackId === "mute") ||
-      isWeatherMutedEffective;
+      isWeatherMutedEffective ||
+      isTimeMutedEffective;
     engine.setSettings({
       enabled: audioPrefs.enabled,
       muted: isMutedEffective,
@@ -741,7 +827,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     if (audioUnlocked) {
       void engine.switchToTrack(
         resolvedAudioTrack,
-        audioSourceReason === "weather" ? 0.6 : 0.35,
+        audioSourceReason === "weather" ? 0.6 : audioSourceReason === "time" ? 0.5 : 0.35,
       );
     }
   }, [
@@ -751,6 +837,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     audioUnlocked,
     canChooseCustomAudio,
     isWeatherMutedEffective,
+    isTimeMutedEffective,
+    currentTimeAudioSlot,
   ]);
 
   const handleUnlockAndEnableAudio = async () => {
@@ -780,7 +868,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           ? weatherResolution.muted
             ? null
             : weatherResolution.track
-          : sceneFallbackTrack);
+          : timeResolution.active
+            ? timeResolution.muted
+              ? null
+              : timeResolution.track
+            : sceneFallbackTrack);
+      engine.setNocturnalMode(currentTimeAudioSlot === "night");
       await engine.switchToTrack(target);
       showToast(target ? `已开启背景音：${target.name}` : "已开启寺院背景音");
     }
@@ -797,6 +890,108 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
   const handleResetAudioPrefs = () => {
     setAudioPrefs(resetAudioPrefs());
     showToast("已恢复默认声音偏好");
+  };
+
+  const applyResolvedEnvironmentAudio = async (
+    nextWeather: V80WeatherKind,
+    nextTimePhase: string,
+    toastPrefix: string,
+  ) => {
+    const nextSlot = inferTimeAudioSlot(nextTimePhase);
+    const nextWeatherRes = resolveTrackForWeather(audioTracks, weatherAudioConfig, nextWeather);
+    const nextTimeRes = resolveTrackForTime(audioTracks, timeAudioConfig, nextTimePhase);
+    const nextTargetMuted = nextWeatherRes.active
+      ? nextWeatherRes.muted
+      : nextTimeRes.active
+        ? nextTimeRes.muted
+        : false;
+    const nextTargetTrack = nextWeatherRes.active
+      ? nextWeatherRes.muted
+        ? null
+        : nextWeatherRes.track
+      : nextTimeRes.active
+        ? nextTimeRes.muted
+          ? null
+          : nextTimeRes.track
+        : sceneFallbackTrack;
+
+    // Clear stale non-retreat custom track lock (e.g. admin previously auditioning a track)
+    // so explicit climate/time switching immediately reflects auto audio.
+    let effectivePrefs = audioPrefs;
+    if (
+      !isMeditatingInRetreatRoom &&
+      audioPrefs.selectedTrackId &&
+      audioPrefs.selectedTrackId !== "mute"
+    ) {
+      effectivePrefs = saveAudioPrefs({ selectedTrackId: null, autoSwitch: true });
+      setAudioPrefs(effectivePrefs);
+    }
+
+    const explicitlyMuted =
+      !effectivePrefs.enabled ||
+      effectivePrefs.muted ||
+      (canChooseCustomAudio && effectivePrefs.selectedTrackId === "mute");
+
+    if (explicitlyMuted) {
+      showToast(`${toastPrefix}（背景音当前已关闭/静音）`);
+      return;
+    }
+    if (isMeditatingInRetreatRoom && effectivePrefs.selectedTrackId) {
+      showToast(`${toastPrefix}（保留当前静修自选背景音）`);
+      return;
+    }
+
+    const engine = audioEngineRef.current;
+    if (engine) {
+      engine.setNocturnalMode(nextSlot === "night");
+      let unlockedNow = audioUnlocked || engine.isUnlocked();
+      if (!unlockedNow) {
+        unlockedNow = await engine.unlock();
+        if (unlockedNow) {
+          setAudioUnlocked(true);
+          if (!effectivePrefs.consentGranted) {
+            setAudioPrefs(saveAudioPrefs({ consentGranted: true, promptDismissed: true }));
+          }
+        }
+      }
+      if (unlockedNow) {
+        engine.setSettings({
+          enabled: effectivePrefs.enabled,
+          muted: nextTargetMuted,
+          masterVolume: effectivePrefs.masterVolume,
+          fadeEnabled: effectivePrefs.fadeEnabled,
+        });
+        void engine.switchToTrack(nextTargetTrack, 0.55);
+      }
+    }
+
+    if (nextTargetMuted) {
+      showToast(`${toastPrefix} · 当前设为静音`);
+    } else if (nextTargetTrack) {
+      showToast(`${toastPrefix} · 背景音：${nextTargetTrack.name}`);
+    } else {
+      showToast(toastPrefix);
+    }
+  };
+
+  const handleQuickTimePreset = (preset: TimePreset) => {
+    apiRef.current?.applyTime(preset);
+    const currentSolar = computeV80SolarSnapshot(
+      envStateRef.current,
+      Date.now() + envClockOffsetRef.current,
+    );
+    const nextEnv: V80EnvironmentState = {
+      ...envStateRef.current,
+      timeMode: "manual",
+      manualMinutesOfDay: resolvePresetMinutesForSolar(preset, currentSolar),
+    };
+    const nextSolar = computeV80SolarSnapshot(nextEnv, Date.now() + envClockOffsetRef.current);
+    const slotLabel = getTimeAudioSlotLabel(inferTimeAudioSlot(nextSolar.timePhase));
+    void applyResolvedEnvironmentAudio(
+      envStateRef.current.weatherMode,
+      nextSolar.timePhase,
+      `已切换时段：${slotLabel}`,
+    );
   };
 
   useEffect(() => {
@@ -968,7 +1163,8 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     envStateRef.current = optimistic;
     envDirtyRef.current = true;
     setEnvState(optimistic);
-    setSolarSnap(computeV80SolarSnapshot(optimistic, Date.now() + envClockOffsetRef.current));
+    const nextSolarSnap = computeV80SolarSnapshot(optimistic, Date.now() + envClockOffsetRef.current);
+    setSolarSnap(nextSolarSnap);
 
     if (payload.resetRealtime === true) {
       showToast("已恢复现实时间与天气同步");
@@ -977,67 +1173,20 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       (V80_ALL_WEATHERS as readonly string[]).includes(payload.weatherMode)
     ) {
       const nextWeather = payload.weatherMode as V80WeatherKind;
-      const weatherLabel = V80_WEATHER_LABELS[nextWeather];
-      const nextWeatherRes = resolveTrackForWeather(audioTracks, weatherAudioConfig, nextWeather);
-      const nextTargetTrack = nextWeatherRes.active
-        ? nextWeatherRes.muted
-          ? null
-          : nextWeatherRes.track
-        : sceneFallbackTrack;
-
-      // Clear stale non-retreat custom track lock (e.g. admin previously auditioning a track)
-      // so explicit weather switching immediately reflects climate audio.
-      let effectivePrefs = audioPrefs;
-      if (
-        !isMeditatingInRetreatRoom &&
-        audioPrefs.selectedTrackId &&
-        audioPrefs.selectedTrackId !== "mute"
-      ) {
-        effectivePrefs = saveAudioPrefs({ selectedTrackId: null, autoSwitch: true });
-        setAudioPrefs(effectivePrefs);
-      }
-
-      const explicitlyMuted =
-        !effectivePrefs.enabled ||
-        effectivePrefs.muted ||
-        (canChooseCustomAudio && effectivePrefs.selectedTrackId === "mute");
-
-      if (explicitlyMuted) {
-        showToast(`已切换天气：${weatherLabel}（背景音当前已关闭/静音）`);
-      } else if (isMeditatingInRetreatRoom && effectivePrefs.selectedTrackId) {
-        showToast(`已切换天气：${weatherLabel}（保留当前静修自选背景音）`);
-      } else {
-        const engine = audioEngineRef.current;
-        if (engine) {
-          let unlockedNow = audioUnlocked || engine.isUnlocked();
-          if (!unlockedNow) {
-            unlockedNow = await engine.unlock();
-            if (unlockedNow) {
-              setAudioUnlocked(true);
-              if (!effectivePrefs.consentGranted) {
-                setAudioPrefs(saveAudioPrefs({ consentGranted: true, promptDismissed: true }));
-              }
-            }
-          }
-          if (unlockedNow) {
-            engine.setSettings({
-              enabled: effectivePrefs.enabled,
-              muted: nextWeatherRes.active && nextWeatherRes.muted,
-              masterVolume: effectivePrefs.masterVolume,
-              fadeEnabled: effectivePrefs.fadeEnabled,
-            });
-            void engine.switchToTrack(nextTargetTrack, 0.9);
-          }
-        }
-        if (nextWeatherRes.active && nextWeatherRes.muted) {
-          showToast(`已切换天气：${weatherLabel} · 当前气候设为静音`);
-        } else if (nextWeatherRes.active && nextWeatherRes.track) {
-          showToast(`已切换天气：${weatherLabel} · 背景音：${nextWeatherRes.track.name}`);
-        } else if (nextTargetTrack) {
-          showToast(`已切换天气：${weatherLabel} · 背景音：${nextTargetTrack.name}`);
-        } else {
-          showToast(`已切换天气：${weatherLabel}`);
-        }
+      await applyResolvedEnvironmentAudio(
+        nextWeather,
+        nextSolarSnap.timePhase,
+        `已切换天气：${V80_WEATHER_LABELS[nextWeather]}`,
+      );
+    } else if (typeof payload.manualMinutesOfDay === "number" && Number.isFinite(payload.manualMinutesOfDay)) {
+      const prevSlot = inferTimeAudioSlot(solarSnap.timePhase);
+      const nextSlot = inferTimeAudioSlot(nextSolarSnap.timePhase);
+      if (prevSlot !== nextSlot) {
+        await applyResolvedEnvironmentAudio(
+          optimistic.weatherMode,
+          nextSolarSnap.timePhase,
+          `已切换时段：${getTimeAudioSlotLabel(nextSlot)}`,
+        );
       }
     }
 
@@ -1339,6 +1488,26 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       disposers.push(() => interactions.dispose());
       const fortuneSystem = createV92FortuneSystem(mats);
       disposers.push(() => fortuneSystem.dispose());
+      const extraHallMonks: ExtraHallMonkAnchor[] = [];
+      const hall14 = bundle.entities.find((e) => e.id === "#14");
+      if (hall14) {
+        extraHallMonks.push({
+          hallId: "#14",
+          anchor: hall14.anchor,
+          rotYDeg: hall14.rotYDeg,
+          stylobateH: hall14.stylobate?.height ?? 0.55,
+        });
+      }
+      const sampleMonkGroundY = (x: number, z: number, hintY: number): number => {
+        const ty = bundle.getTerrainY(x, z);
+        return hintY > 0.25 ? Math.max(ty, hintY) : ty;
+      };
+      const templeMonks = createV92TempleMonkNpcs(
+        buildings.offeringStations,
+        sampleMonkGroundY,
+        extraHallMonks,
+      );
+      disposers.push(() => templeMonks.dispose());
       const prayerPlaques = buildV92PrayerPlaques(mats);
       disposers.push(() => prayerPlaques.dispose());
       const incenseRig = createV92IncenseRig(mats);
@@ -1385,7 +1554,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     const walkSystem = createV92WalkSystem(
       bundle,
       terrain.sampler,
-      [...roads.walkables, ...buildings.walkables],
+      [...roads.walkables, ...buildings.walkables, ...meritWorld.walkables],
       [
         ...terrain.colliders,
         ...roads.colliders,
@@ -1393,7 +1562,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         ...doorSystem.colliders,
         ...interactions.colliders,
         ...fortuneSystem.colliders,
+        ...templeMonks.colliders,
         ...prayerPlaques.colliders,
+        ...meritWorld.colliders,
       ],
     );
 
@@ -1404,6 +1575,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       doorSystem.group,
       interactions.group,
       fortuneSystem.group,
+      templeMonks.group,
       prayerPlaques.group,
       meritWorld.group,
     );
@@ -1434,7 +1606,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       trees: terrain.treeCount,
     });
 
-    // Multi-tier billowing cloud sea (64 soft layered puffs at Y=33..45m surrounding the 58m summit peak!)
+    // Multi-tier billowing cloud sea (88 soft layered puffs at Y=74..98m wrapping BELOW the 124m summit & ABOVE the 44..61m cliffside cave rooms!)
     const cloudGroup = new THREE.Group();
     const cloudLayerA = new THREE.Group();
     const cloudLayerB = new THREE.Group();
@@ -1444,32 +1616,43 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       roughness: 1.0,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.72,
     });
     const cloudMatHigh = new THREE.MeshStandardMaterial({
       color: 0xfff8ee,
       roughness: 1.0,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.58,
     });
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 88; i++) {
       const ringIdx = i % 3;
-      const ang = (i / 64) * Math.PI * 2 + ringIdx * 0.37;
-      const rad = ringIdx === 0 ? 52 + (i % 5) * 9 : ringIdx === 1 ? 102 + (i % 6) * 11 : 152 + (i % 7) * 8;
+      const ang = (i / 88) * Math.PI * 2 + ringIdx * 0.37;
+      const rad = ringIdx === 0 ? 52 + (i % 5) * 10 : ringIdx === 1 ? 104 + (i % 6) * 13 : 164 + (i % 7) * 11;
       const isUpper = i % 2 === 0;
       const puff = new THREE.Mesh(cloudGeo, isUpper ? cloudMatHigh : cloudMatLow);
-      const sx = 20 + (i % 5) * 5.8;
-      const sy = isUpper ? 3.8 + (i % 3) * 1.4 : 4.8 + (i % 3) * 1.8;
-      const sz = 14 + (i % 4) * 4.5;
+      const sx = 28 + (i % 5) * 7.2;
+      const sy = isUpper ? 5.6 + (i % 3) * 1.9 : 6.8 + (i % 3) * 2.2;
+      const sz = 20 + (i % 4) * 5.6;
       puff.scale.set(sx, sy, sz);
+      const px = V93_SUMMIT_CENTER_X + Math.cos(ang) * rad;
+      const pz = V93_SUMMIT_CENTER_Z + Math.sin(ang) * (rad * 0.88);
       puff.position.set(
-        V93_SUMMIT_CENTER_X + Math.cos(ang) * rad,
-        isUpper ? 40.5 + (i % 4) * 1.45 : 33.2 + (i % 4) * 1.65,
-        V93_SUMMIT_CENTER_Z + Math.sin(ang) * (rad * 0.86),
+        px,
+        isUpper ? 88.5 + (i % 4) * 2.8 : 74.2 + (i % 4) * 2.6,
+        pz,
       );
       if (isUpper) cloudLayerB.add(puff);
       else cloudLayerA.add(puff);
+    }
+    // Soft continuous cloud blanket directly north below PLAT01 so looking north from 124m shows only boundless clouds
+    for (let i = 0; i < 10; i++) {
+      const cx = -90 + i * 20;
+      const cz = -336 - (i % 2) * 18;
+      const veil = new THREE.Mesh(cloudGeo, i % 2 === 0 ? cloudMatLow : cloudMatHigh);
+      veil.scale.set(34, 6.4, 24);
+      veil.position.set(cx, 78.5 + (i % 3) * 4.5, cz);
+      (i % 2 === 0 ? cloudLayerA : cloudLayerB).add(veil);
     }
     cloudGroup.add(cloudLayerA, cloudLayerB);
     scene.add(cloudGroup);
@@ -1680,7 +1863,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         seatStartedAtMsRef.current = 0;
         if (elapsedMin >= 3) {
           const res = recordPracticeEvent({ action: "meditation", minutes: elapsedMin, note: "寺院坐禅完成" });
-          showToast(res.message);
+          showToast(
+            res.ok && res.profile
+              ? `${res.message}（总功德 ${res.profile.totalMerit}）`
+              : res.message,
+          );
         } else if (!isVerifiedMember()) {
           showToast("游客模式体验结束（未累计功德与静修时间，登录后可记录）");
         }
@@ -1864,7 +2051,13 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       incenseRig.startOffering(() => {
         const msg = interactions.offerIncense(targetStationId);
         const mRes = recordPracticeEvent({ action: "offering", note: "上香礼敬" });
-        showToast(mRes.ok && mRes.awarded > 0 ? `${msg} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${msg}（游客不计功德）` : msg);
+        showToast(
+          mRes.ok && mRes.awarded > 0 && mRes.profile
+            ? `${msg} · 功德 +${mRes.awarded}（总功德 ${mRes.profile.totalMerit}）`
+            : mRes.guestBlocked
+              ? `${msg}（游客不计功德）`
+              : msg,
+        );
       });
     };
     const triggerFlowers = () => {
@@ -1875,7 +2068,13 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       incenseRig.startRitual("flowers", () => {
         const msg = interactions.offerFlowers(targetStationId);
         const mRes = recordPracticeEvent({ action: "offering", note: "供花礼敬" });
-        showToast(mRes.ok && mRes.awarded > 0 ? `${msg} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${msg}（游客不计功德）` : msg);
+        showToast(
+          mRes.ok && mRes.awarded > 0 && mRes.profile
+            ? `${msg} · 功德 +${mRes.awarded}（总功德 ${mRes.profile.totalMerit}）`
+            : mRes.guestBlocked
+              ? `${msg}（游客不计功德）`
+              : msg,
+        );
       });
     };
     const triggerLamp = () => {
@@ -1887,7 +2086,13 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         incenseRig.startRitual("lamp", () => {
           const res = interactions.toggleLamp(targetStationId);
           const mRes = recordPracticeEvent({ action: "offering", note: "点灯礼敬" });
-          showToast(mRes.ok && mRes.awarded > 0 ? `${res.message} · 功德 +${mRes.awarded}` : mRes.guestBlocked ? `${res.message}（游客不计功德）` : res.message);
+          showToast(
+            mRes.ok && mRes.awarded > 0 && mRes.profile
+              ? `${res.message} · 功德 +${mRes.awarded}（总功德 ${mRes.profile.totalMerit}）`
+              : mRes.guestBlocked
+                ? `${res.message}（游客不计功德）`
+                : res.message,
+          );
           lastNearbyKey = "";
         });
       } else {
@@ -1931,6 +2136,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           showToast("有人正在静修，门已锁闭，暂不可进入");
           return;
         }
+      }
+      if (!soloRoom && activeDoor.door.isOpen) {
+        showToast("大殿与公共殿门保持常开，仅静修区静修房间可关闭");
+        return;
       }
       const res = doorSystem.toggleDoor(activeDoor.door.spec.id);
       if (res.ok) {
@@ -2051,7 +2260,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     };
 
     const applyTime = (preset: TimePreset) => {
-      const targetMin = TIME_PRESET_MINUTES[preset];
+      const currentSolar = computeV80SolarSnapshot(
+        envStateRef.current,
+        Date.now() + envClockOffsetRef.current,
+      );
+      const targetMin = resolvePresetMinutesForSolar(preset, currentSolar);
       const next: V80EnvironmentState = {
         ...envStateRef.current,
         timeMode: "manual",
@@ -2261,6 +2474,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       }
       interactions.update(dt, elapsed);
       fortuneSystem.update(dt);
+      templeMonks.update(dt);
       prayerPlaques.update(elapsed);
       meritWorld.update(dt, camera.position.x, camera.position.z);
 
@@ -2728,10 +2942,18 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             if (document.pointerLockElement) document.exitPointerLock();
             setMeritModalOpen(true);
           }}
+          title={
+            authUser && isEmailVerified
+              ? `当前累计总功德：${meritTotal} 分（点击打开功德中心）`
+              : "查看功德系统（登录后累计功德分）"
+          }
           className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e0b25c]/50 bg-[#2b2418]/90 px-2.5 py-1.5 text-xs font-medium text-[#f8e7c1] transition hover:bg-[#3a3020]"
         >
           <Award className="h-3.5 w-3.5 text-[#e6be6a]" />
           <span>功德</span>
+          {authUser && isEmailVerified && (
+            <span className="tabular-nums font-semibold text-[#f3cb72]">· {meritTotal}</span>
+          )}
         </button>
         <button
           type="button"
@@ -3001,7 +3223,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
                     : "多人静修 [C]"}
             </button>
           )}
-          {nearbyDoor && (
+          {nearbyDoor && (Boolean(getSoloRoomByDoor(nearbyDoor.door.spec.id)) || !nearbyDoor.door.isOpen) && (
             <button
               type="button"
               disabled={doorLockedByOther}
@@ -3254,17 +3476,18 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
               {(
                 [
-                  { id: "dawn", label: "晨曦", icon: Sunrise },
-                  { id: "noon", label: "正午", icon: Sun },
-                  { id: "dusk", label: "暮霞", icon: Sunset },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
+                  { id: "dawn" as const, slot: "dawn" as const, label: "清晨", icon: Sunrise },
+                  { id: "noon" as const, slot: "day" as const, label: "白天", icon: Sun },
+                  { id: "dusk" as const, slot: "dusk" as const, label: "黄昏", icon: Sunset },
+                  { id: "night" as const, slot: "night" as const, label: "夜晚", icon: Moon },
+                ]
+              ).map(({ id, slot, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => apiRef.current?.applyTime(id)}
+                  onClick={() => handleQuickTimePreset(id)}
                   className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] transition ${
-                    timePreset === id
+                    currentTimeAudioSlot === slot
                       ? "bg-[#e0b25c]/25 text-[#f6d692] ring-1 ring-[#e0b25c]/50"
                       : "bg-[#222c25] text-[#cfc6b5] hover:bg-[#2f3c33]"
                   }`}
@@ -3404,6 +3627,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             majorSceneLabel={currentMajorSceneLabel}
             activeTrack={resolvedAudioTrack}
             audioSourceReason={audioSourceReason}
+            timeSlotLabel={currentTimeAudioSlotLabel}
             weatherStatusText={V80_WEATHER_LABELS[envState.weatherMode]}
             audioUnlocked={audioUnlocked}
             canChooseCustomTrack={canChooseCustomAudio}

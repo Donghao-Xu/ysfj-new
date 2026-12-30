@@ -52,33 +52,42 @@ export const V93_HALL32_Z = 200.0; // door west at X=77.0, Z=202.0; VR02-REST en
  */
 export const V93_SUMMIT_CENTER_X = 0;
 export const V93_SUMMIT_CENTER_Z = -238 + V93_NORTH_SHIFT_M; // -284
-export const V93_SUMMIT_ELEVATION_Y = 58.0;
+export const V93_SUMMIT_ELEVATION_Y = 124.0;
 export const V93_SUMMIT_WIDTH_M = 36.0;
 export const V93_SUMMIT_DEPTH_M = 28.0;
 export const V93_SUMMIT_SOUTH_EDGE_Z = V93_SUMMIT_CENTER_Z + V93_SUMMIT_DEPTH_M * 0.5; // -270.0
-export const V93_SUMMIT_TREELINE_MAX_Y = 36.0;
-export const V93_SUMMIT_CLEAR_RADIUS_M = 38.0;
+export const V93_SUMMIT_TREELINE_MAX_Y = 58.0;
+export const V93_SUMMIT_CLEAR_RADIUS_M = 44.0;
 
 /**
- * Natural winding ancient mountain switchback trail (`通天云径`), shifted north by V93_NORTH_SHIFT_M:
+ * Natural winding ancient mountain switchback trail (`通天云径`), climbing smoothly to the 124m Cloud Sea Peak:
+ * 15 wide S-curve control points keep trail grade manageable while arriving flush at PLAT01 south edge (Z=-270.0).
  */
+export const V93_SUMMIT_STAIR_SOUTH_Z = V93_SUMMIT_SOUTH_EDGE_Z + 8.0; // -262.0
+export const V93_SUMMIT_STAIR_BOTTOM_Y = 120.6;
+export const V93_SUMMIT_STAIR_WIDTH_M = 7.2;
+
 export const V93_VR21_WAYPOINTS: Array<{
   pos: [number, number, number];
   kind: "trail" | "steps";
   steps?: number;
   widthM: number;
 }> = [
-  { pos: [0.0, 5.686, -145.9 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.4 },
-  { pos: [-10.5, 9.8, -153.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.3 },
-  { pos: [-18.5, 14.2, -160.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
-  { pos: [-10.0, 19.6, -168.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
-  { pos: [8.5, 25.4, -176.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
-  { pos: [18.5, 31.2, -184.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
-  { pos: [10.0, 36.8, -192.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
-  { pos: [-9.0, 42.6, -200.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
-  { pos: [-16.0, 48.0, -208.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.1 },
-  { pos: [-6.0, 53.2, -216.5 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.2 },
-  { pos: [0.0, 58.0, -224.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.4 },
+  { pos: [0.0, 5.686, -145.9 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.8 },
+  { pos: [-8.5, 13.3, -150.8 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.6 },
+  { pos: [-15.5, 21.4, -156.2 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.6 },
+  { pos: [-8.0, 29.7, -161.6 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [7.5, 38.7, -166.8 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [15.5, 47.7, -172.4 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [8.0, 56.7, -177.8 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [-7.5, 65.7, -183.2 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [-15.0, 74.7, -188.6 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [-7.0, 83.7, -193.8 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.5 },
+  { pos: [6.0, 92.7, -198.8 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.6 },
+  { pos: [9.5, 101.0, -203.6 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 3.8 },
+  { pos: [3.0, 110.2, -208.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 4.4 },
+  { pos: [0.0, 117.6, -212.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 5.9 },
+  { pos: [0.0, V93_SUMMIT_STAIR_BOTTOM_Y, -216.0 + V93_NORTH_SHIFT_M], kind: "trail", widthM: 7.2 },
 ];
 
 export interface V93SmoothedTrailPoint {
@@ -91,8 +100,8 @@ export interface V93SmoothedTrailPoint {
 
 let cachedSmoothedVr21: V93SmoothedTrailPoint[] | null = null;
 
-export function getSmoothedVr21Points(samples = 72): readonly V93SmoothedTrailPoint[] {
-  if (samples === 72 && cachedSmoothedVr21) return cachedSmoothedVr21;
+export function getSmoothedVr21Points(samples = 96): readonly V93SmoothedTrailPoint[] {
+  if (samples === 96 && cachedSmoothedVr21) return cachedSmoothedVr21;
 
   const ctrl = V93_VR21_WAYPOINTS;
   const n = ctrl.length;
@@ -209,6 +218,8 @@ export const V93_EXTRA_PAGODAS: readonly V93ExtraPagodaSpec[] = (() => {
         if (Math.hypot(Math.abs(x) - 52, z + 174) < 8.5) continue;
         if (Math.hypot(Math.abs(x) - 66, z + 173.5) < 7.5) continue;
         if (x > 78.2 && x < 93.8 && z > -164.5 && z < -151.5) continue;
+        // Clear the wooded Cliffside Monk Rooms entrance pailou & trail corridor around (76, -206)
+        if (x > 63.0 && x < 89.0 && z > -226.0 && z < -193.0) continue;
         const tiers = r > 0.78 ? 7 : r > 0.34 ? 5 : 3;
         const style: V93ExtraPagodaSpec["style"] =
           tiers === 7 ? "octagonal" : r2 > 0.48 ? "octagonal" : "square-tang";

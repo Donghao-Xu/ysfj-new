@@ -28,7 +28,8 @@ interface V92AudioControlPanelProps {
   currentSceneRule: AudioSceneRule;
   majorSceneLabel: string;
   activeTrack: BackgroundAudioTrack | null;
-  audioSourceReason?: "custom" | "weather" | "scene";
+  audioSourceReason?: "custom" | "weather" | "time" | "scene";
+  timeSlotLabel?: string;
   weatherStatusText?: string;
   audioUnlocked: boolean;
   canChooseCustomTrack: boolean;
@@ -50,6 +51,7 @@ export function V92AudioControlPanel({
   majorSceneLabel,
   activeTrack,
   audioSourceReason = "scene",
+  timeSlotLabel,
   weatherStatusText,
   audioUnlocked,
   canChooseCustomTrack,
@@ -133,35 +135,45 @@ export function V92AudioControlPanel({
           </button>
         </div>
 
-        {/* Row 2: 当前地点与气候背景音乐状态 */}
+        {/* Row 2: 当前地点、时段与气候背景音乐状态 */}
         <div className="rounded-lg border border-[#e0b25c]/18 bg-[#1e2822] px-3 py-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="font-medium text-[#f5e7ca]">
-                {audioSourceReason === "weather" ? "当前气候背景音乐" : "当前地点背景音乐"}
+                {audioSourceReason === "weather"
+                  ? "当前气候背景音乐"
+                  : audioSourceReason === "time"
+                    ? "当前时段背景音乐"
+                    : "当前地点背景音乐"}
               </div>
               <div className="text-[10px] text-[#e8be68]">
-                {audioSourceReason === "weather" && weatherStatusText
-                  ? `当前气候：${weatherStatusText} · ${sceneLabel}`
-                  : weatherStatusText
-                    ? `${sceneLabel} · 气候：${weatherStatusText}`
-                    : sceneLabel}
+                {[
+                  sceneLabel,
+                  timeSlotLabel ? `时段：${timeSlotLabel}` : null,
+                  weatherStatusText ? `气候：${weatherStatusText}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             </div>
             <span
-              className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
+              className={`rounded-md px-2 py-0.5 text-[10px] font-medium shrink-0 ${
                 audioSourceReason === "weather"
                   ? "bg-[#234552] text-[#c7f0ff]"
-                  : audioSourceReason === "custom"
-                    ? "bg-[#5b4720] text-[#f8e1a6]"
-                    : "bg-[#2d4034] text-[#d8f3dd]"
+                  : audioSourceReason === "time"
+                    ? "bg-[#352f59] text-[#e6dcff]"
+                    : audioSourceReason === "custom"
+                      ? "bg-[#5b4720] text-[#f8e1a6]"
+                      : "bg-[#2d4034] text-[#d8f3dd]"
               }`}
             >
               {audioSourceReason === "custom"
                 ? "自主选定"
                 : audioSourceReason === "weather"
                   ? "随气候切换"
-                  : "随地点切换"}
+                  : audioSourceReason === "time"
+                    ? "随时段切换"
+                    : "随地点切换"}
             </span>
           </div>
           <div className="text-[11px] text-[#d9ccb2]">
@@ -171,7 +183,9 @@ export function V92AudioControlPanel({
                 ? `正在播放：${activeTrack.name}`
                 : audioSourceReason === "weather"
                   ? "当前气候：静音"
-                  : "当前地点：静音"}
+                  : audioSourceReason === "time"
+                    ? "当前时段：静音"
+                    : "当前地点：静音"}
           </div>
         </div>
 
@@ -258,7 +272,7 @@ export function V92AudioControlPanel({
                   : "bg-[#26312a] text-[#ded0b4] hover:bg-[#2f3d34]"
               }`}
             >
-              <span>跟随地点与气候自动切换（{sceneLabel}）</span>
+              <span>跟随地点、时段与气候自动切换</span>
               {prefs.selectedTrackId === null && prefs.autoSwitch && (
                 <Check className="h-3.5 w-3.5" />
               )}
@@ -332,9 +346,9 @@ export function V92AudioControlPanel({
           <div className="rounded-lg border border-[#e0b25c]/18 bg-[#1b241f] px-3 py-2.5 text-[11px] leading-5 text-[#bfb195]">
             <div className="mb-1 flex items-center gap-1.5 font-medium text-[#e8d5ae]">
               <Lock className="h-3.5 w-3.5 text-[#e0b25c]" />
-              背景音乐随地点与气候自动切换
+              背景音乐随地点、时段与气候自动切换
             </div>
-            背景音乐会随所在地点及实时气候自动切换（如下雨自动雨声、下雪自动寒风凛冽声）；在
+            背景音乐会随所在地点、当前时段（清晨/白天/黄昏/夜晚，夜间绝无鸟鸣）及实时气候自动切换；在
             <span className="font-medium text-[#e8be68]">静修区房间内静修</span>
             时，可自主选择背景音乐。
           </div>
@@ -368,7 +382,7 @@ export function V92AudioControlPanel({
             className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#e0b25c]/35 bg-[#232f28] py-1.5 text-[11px] font-medium text-[#f1e1bc] hover:bg-[#2d3c33]"
           >
             <Settings2 className="h-3.5 w-3.5 text-[#e0b25c]" />
-            打开音效管理（曲库 · 地点 · 气候 · 法器）
+            打开音效管理（曲库 · 地点 · 时段 · 气候 · 法器）
           </button>
         </div>
       )}

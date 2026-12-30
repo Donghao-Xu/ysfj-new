@@ -16,6 +16,7 @@ export type BuiltinAudioKey =
   | "winter-howling-wind"
   | "thunder-rain"
   | "birds-stream"
+  | "night-quiet"
   | "ethereal-meditation";
 
 export interface BackgroundAudioTrack {
@@ -181,6 +182,8 @@ export const TEMPLE_SFX_META: Array<{
 ];
 
 export type WeatherAudioGroupId =
+  | "clear"
+  | "overcast"
   | "rain"
   | "thunderstorm"
   | "snow"
@@ -191,10 +194,22 @@ export interface WeatherAudioGroupMeta {
   id: WeatherAudioGroupId;
   label: string;
   description: string;
-  defaultTrackId: string | null; // null = follow current scene
+  defaultTrackId: string | null; // null = follow current time/location
 }
 
 export const WEATHER_AUDIO_GROUPS: WeatherAudioGroupMeta[] = [
+  {
+    id: "clear",
+    label: "晴朗 / 少云",
+    description: "晴朗、少云、雨后初晴时的背景音乐（默认跟随当前时段/地点）",
+    defaultTrackId: null,
+  },
+  {
+    id: "overcast",
+    label: "阴天",
+    description: "云层厚重阴天时的背景音乐（默认跟随当前时段/地点）",
+    defaultTrackId: null,
+  },
   {
     id: "rain",
     label: "雨天",
@@ -222,18 +237,59 @@ export const WEATHER_AUDIO_GROUPS: WeatherAudioGroupMeta[] = [
   {
     id: "fog",
     label: "山雾天",
-    description: "大雾弥漫时的背景音（默认跟随当前场景）",
+    description: "大雾弥漫时的背景音（默认跟随当前时段/地点）",
     defaultTrackId: null,
   },
 ];
 
 export interface WeatherAudioConfig {
   enabled: boolean;
-  bindings: Record<WeatherAudioGroupId, string | null>; // null = follow scene, "mute" = silent
+  bindings: Record<WeatherAudioGroupId, string | null>; // null = follow time/location, "mute" = silent
+}
+
+export type TimeAudioSlotId = "dawn" | "day" | "dusk" | "night";
+
+export interface TimeAudioSlotMeta {
+  id: TimeAudioSlotId;
+  label: string;
+  description: string;
+  defaultTrackId: string | null; // null = follow current location
+}
+
+export const TIME_AUDIO_SLOTS: TimeAudioSlotMeta[] = [
+  {
+    id: "dawn",
+    label: "清晨",
+    description: "日出前后与清晨微曦时段，默认播放晨鸟清鸣与溪流声",
+    defaultTrackId: "builtin-birds-stream",
+  },
+  {
+    id: "day",
+    label: "白天",
+    description: "上午、正午与午后朗照时段（默认跟随各处地点背景音乐）",
+    defaultTrackId: null,
+  },
+  {
+    id: "dusk",
+    label: "黄昏",
+    description: "日落前后与傍晚暮霞时段，默认播放暮钟与轻柔木鱼声",
+    defaultTrackId: "builtin-woodfish-bell",
+  },
+  {
+    id: "night",
+    label: "夜晚",
+    description: "入夜至黎明前，默认切换为静夜虫鸣与古刹夜韵（无鸟鸣）",
+    defaultTrackId: "builtin-night-quiet",
+  },
+];
+
+export interface TimeAudioConfig {
+  enabled: boolean;
+  bindings: Record<TimeAudioSlotId, string | null>; // null = follow location, "mute" = silent
 }
 
 export interface AudioUsageRef {
-  kind: "building" | "scene" | "major-scene" | "weather-group" | "preference";
+  kind: "building" | "scene" | "major-scene" | "time-slot" | "weather-group" | "preference";
   label: string;
 }
 

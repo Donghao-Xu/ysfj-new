@@ -177,26 +177,26 @@ export function createV92InteractionSystem(
   const colliders: V92CollisionBox[] = [];
   const handlesMap = new Map<string, VisualStationHandles>();
 
-  // Shared geometries for censer, table, vase, lamp, cushion, realistic incense, sculpted lotus bouquet & flame halo
-  const tableTopGeo = new THREE.BoxGeometry(2.4, 0.14, 0.92);
-  const tableLegGeo = new THREE.BoxGeometry(0.14, 0.88, 0.72);
-  const censerBodyGeo = new THREE.CylinderGeometry(0.26, 0.21, 0.3, 12);
-  const censerLegGeo = new THREE.CylinderGeometry(0.04, 0.03, 0.14, 6);
-  const vaseGeo = new THREE.CylinderGeometry(0.1, 0.12, 0.38, 10);
-  const lampBaseGeo = new THREE.CylinderGeometry(0.09, 0.12, 0.14, 10);
-  const flameGeo = new THREE.ConeGeometry(0.058, 0.19, 8);
-  const flameCoreGeo = new THREE.ConeGeometry(0.03, 0.12, 6);
-  const flameHaloGeo = new THREE.SphereGeometry(0.11, 8, 6);
-  const wickGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5);
-  const cushionGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.1, 14);
-  // Realistic incense stick proportions (0.78m secondary, scaled 1.51× = 1.18m for #03 grand censer!)
-  const stickGeo = new THREE.CylinderGeometry(0.014, 0.012, 0.78, 6);
-  const tipGeo = new THREE.SphereGeometry(0.024, 6, 6);
-  const flowerOuterGeo = new THREE.ConeGeometry(0.085, 0.13, 6);
-  const flowerInnerGeo = new THREE.DodecahedronGeometry(0.072, 0);
-  const lotusPadGeo = new THREE.CylinderGeometry(0.095, 0.02, 0.025, 7);
-  const stemGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.44, 6);
-  const smokeGeo = new THREE.SphereGeometry(0.095, 7, 6);
+  // Shared geometries proportioned realistically to adult visitors & seated monks
+  const tableTopGeo = new THREE.BoxGeometry(2.0, 0.11, 0.78);
+  const tableLegGeo = new THREE.BoxGeometry(0.11, 0.78, 0.62);
+  const censerBodyGeo = new THREE.CylinderGeometry(0.18, 0.14, 0.22, 12);
+  const censerLegGeo = new THREE.CylinderGeometry(0.032, 0.024, 0.11, 6);
+  const vaseGeo = new THREE.CylinderGeometry(0.072, 0.088, 0.28, 10);
+  const lampBaseGeo = new THREE.CylinderGeometry(0.068, 0.092, 0.10, 10);
+  const flameGeo = new THREE.ConeGeometry(0.042, 0.14, 8);
+  const flameCoreGeo = new THREE.ConeGeometry(0.022, 0.085, 6);
+  const flameHaloGeo = new THREE.SphereGeometry(0.082, 8, 6);
+  const wickGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.045, 5);
+  const cushionGeo = new THREE.CylinderGeometry(0.42, 0.46, 0.095, 14);
+  // Realistic incense stick proportions (0.44m base length instead of oversized 0.78m!)
+  const stickGeo = new THREE.CylinderGeometry(0.0095, 0.0085, 0.44, 6);
+  const tipGeo = new THREE.SphereGeometry(0.015, 6, 6);
+  const flowerOuterGeo = new THREE.ConeGeometry(0.062, 0.095, 6);
+  const flowerInnerGeo = new THREE.DodecahedronGeometry(0.052, 0);
+  const lotusPadGeo = new THREE.CylinderGeometry(0.072, 0.018, 0.02, 7);
+  const stemGeo = new THREE.CylinderGeometry(0.009, 0.010, 0.34, 6);
+  const smokeGeo = new THREE.SphereGeometry(0.078, 7, 6);
   geometries.push(
     tableTopGeo,
     tableLegGeo,
@@ -234,7 +234,53 @@ export function createV92InteractionSystem(
     depthWrite: false,
   });
   const wickMat = new THREE.MeshBasicMaterial({ color: 0x2a1d14 });
-  ownMats.push(smokeMat, flameMat, flameCoreMat, flameHaloMat, wickMat);
+  const sootInnerMat = new THREE.MeshStandardMaterial({
+    color: 0x25201c,
+    roughness: 0.94,
+    metalness: 0.1,
+    side: THREE.BackSide,
+  });
+  const ashBedMat = new THREE.MeshStandardMaterial({
+    color: 0x9b968d,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  ownMats.push(smokeMat, flameMat, flameCoreMat, flameHaloMat, wickMat, sootInnerMat, ashBedMat);
+
+  const buildHollowRoundCenser = (
+    rTop: number,
+    rBot: number,
+    h: number,
+    segs: number,
+    outerMat: THREE.Material,
+    rimMat: THREE.Material,
+    ashRatio = 0.56,
+  ): THREE.Group => {
+    const cg = new THREE.Group();
+    const outerGeo = new THREE.CylinderGeometry(rTop, rBot, h, segs, 1, true);
+    const innerGeo = new THREE.CylinderGeometry(rTop * 0.87, rBot * 0.84, h * 0.9, segs, 1, true);
+    const botGeo = new THREE.CircleGeometry(rBot, segs);
+    const ashGeo = new THREE.CircleGeometry(rTop * 0.84, segs);
+    const rimGeo = new THREE.TorusGeometry(rTop * 0.94, Math.max(0.02, rTop * 0.095), 8, Math.max(16, segs));
+    geometries.push(outerGeo, innerGeo, botGeo, ashGeo, rimGeo);
+
+    const outer = new THREE.Mesh(outerGeo, outerMat);
+    outer.castShadow = true;
+    const inner = new THREE.Mesh(innerGeo, sootInnerMat);
+    inner.position.y = h * 0.04;
+    const bot = new THREE.Mesh(botGeo, outerMat);
+    bot.rotation.x = Math.PI / 2;
+    bot.position.y = -h * 0.5;
+    const ash = new THREE.Mesh(ashGeo, ashBedMat);
+    ash.rotation.x = -Math.PI / 2;
+    ash.position.y = -h * 0.5 + h * ashRatio;
+    ash.receiveShadow = true;
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = h * 0.5 - 0.01;
+    cg.add(outer, inner, bot, ash, rim);
+    return cg;
+  };
 
   const buildFlameAssembly = (scaleFactor: number): THREE.Mesh => {
     const outer = new THREE.Mesh(flameGeo, flameMat);
@@ -258,28 +304,28 @@ export function createV92InteractionSystem(
 
     // Sculpted layered lotus blossom (outer petal ring + luminous inner lotus cup + golden heart)
     const bloom = new THREE.Group();
-    bloom.position.y = 0.44;
+    bloom.position.y = 0.34;
     const outerCount = isHero ? 8 : 6;
     for (let p = 0; p < outerCount; p++) {
       const ang = (p / outerCount) * Math.PI * 2;
       const petal = new THREE.Mesh(flowerOuterGeo, mats.lotusPink);
       petal.rotation.z = Math.PI * 0.62;
       petal.rotation.y = ang;
-      petal.position.set(Math.cos(ang) * 0.055, -0.02, Math.sin(ang) * 0.055);
+      petal.position.set(Math.cos(ang) * 0.042, -0.016, Math.sin(ang) * 0.042);
       petal.scale.set(0.75, 1.0, 0.35);
       bloom.add(petal);
     }
     const coreCup = new THREE.Mesh(flowerInnerGeo, mats.lotusPink);
-    coreCup.position.y = 0.03;
+    coreCup.position.y = 0.022;
     const seedHeart = new THREE.Mesh(tipGeo, mats.gildedBronze);
-    seedHeart.position.y = 0.075;
-    seedHeart.scale.setScalar(1.35);
+    seedHeart.position.y = 0.055;
+    seedHeart.scale.setScalar(1.3);
     bloom.add(coreCup, seedHeart);
     stemGrp.add(bloom);
 
     // Lush fanned green lotus leaf collar halfway down the stem
     const leaf = new THREE.Mesh(lotusPadGeo, mats.lotusLeaf);
-    leaf.position.set(0.055, 0.26, 0.03);
+    leaf.position.set(0.042, 0.20, 0.025);
     leaf.rotation.set(0.42, 0.3, -0.35);
     stemGrp.add(leaf);
 
@@ -312,11 +358,11 @@ export function createV92InteractionSystem(
 
     if (spec.kind === "altar" || spec.kind === "summit-censer") {
       if (spec.kind === "altar" && spec.hallId === "#03") {
-        // Monumental imperial carved & gilded offering table (`大型传统描金供案`) for #03 大雄宝殿
-        // Dimensions: 11.80m (L) × 1.85m (D) × 1.28m (H)
-        const tw = 11.8;
-        const td = 1.85;
-        const th = 1.28;
+        // Refined imperial carved & gilded offering table (`传统描金供案`) proportioned naturally for #03 大雄宝殿
+        // Dimensions: 8.40m (L) × 1.38m (D) × 1.02m (H)
+        const tw = 8.4;
+        const td = 1.38;
+        const th = 1.02;
         const addPart = (
           w: number,
           h: number,
@@ -337,148 +383,134 @@ export function createV92InteractionSystem(
           return m;
         };
 
-        // Thick overhanging lacquered tabletop + non-coplanar gilded perimeter molding strips (`描金包边`) + upturned scroll ends (`翘头`)
-        // Zero overlapping faces: tabletop top is exact y=th, edge molding sits strictly outside/recessed below th.
-        addPart(tw, 0.18, td, 0, th - 0.09, 0, mats.cinnabarWood, true);
-        addPart(tw + 0.14, 0.06, 0.07, 0, th - 0.036, td * 0.5 + 0.036, mats.gildedBronze);
-        addPart(tw + 0.14, 0.06, 0.07, 0, th - 0.036, -(td * 0.5 + 0.036), mats.gildedBronze);
-        addPart(0.07, 0.06, td + 0.02, -tw * 0.5 - 0.036, th - 0.036, 0, mats.gildedBronze);
-        addPart(0.07, 0.06, td + 0.02, tw * 0.5 + 0.036, th - 0.036, 0, mats.gildedBronze);
-        addPart(0.32, 0.24, td + 0.08, -tw * 0.5 - 0.18, th + 0.03, 0, mats.gildedBronze);
-        addPart(0.32, 0.24, td + 0.08, tw * 0.5 + 0.18, th + 0.03, 0, mats.gildedBronze);
+        // Thick overhanging lacquered tabletop + non-coplanar gilded perimeter molding strips + upturned scroll ends
+        addPart(tw, 0.14, td, 0, th - 0.07, 0, mats.cinnabarWood, true);
+        addPart(tw + 0.12, 0.05, 0.06, 0, th - 0.03, td * 0.5 + 0.03, mats.gildedBronze);
+        addPart(tw + 0.12, 0.05, 0.06, 0, th - 0.03, -(td * 0.5 + 0.03), mats.gildedBronze);
+        addPart(0.06, 0.05, td + 0.02, -tw * 0.5 - 0.03, th - 0.03, 0, mats.gildedBronze);
+        addPart(0.06, 0.05, td + 0.02, tw * 0.5 + 0.03, th - 0.03, 0, mats.gildedBronze);
+        addPart(0.24, 0.18, td + 0.06, -tw * 0.5 - 0.14, th + 0.02, 0, mats.gildedBronze);
+        addPart(0.24, 0.18, td + 0.06, tw * 0.5 + 0.14, th + 0.02, 0, mats.gildedBronze);
 
-        // Deep carved waist frieze (`束腰`) with non-coplanar proud relief panels on front & back faces
-        const waistCoreD = td - 0.34;
-        addPart(tw - 0.48, 0.26, waistCoreD, 0, th - 0.31, 0, mats.darkTimber);
-        for (const px of [-4.6, -2.3, 0, 2.3, 4.6]) {
-          addPart(1.85, 0.16, 0.035, px, th - 0.31, waistCoreD * 0.5 + 0.02, mats.gildedBronze);
-          addPart(1.85, 0.16, 0.035, px, th - 0.31, -(waistCoreD * 0.5 + 0.02), mats.gildedBronze);
+        // Deep carved waist frieze (`束腰`)
+        const waistCoreD = td - 0.28;
+        addPart(tw - 0.42, 0.20, waistCoreD, 0, th - 0.24, 0, mats.darkTimber);
+        for (const px of [-3.2, -1.6, 0, 1.6, 3.2]) {
+          addPart(1.3, 0.13, 0.03, px, th - 0.24, waistCoreD * 0.5 + 0.018, mats.gildedBronze);
+          addPart(1.3, 0.13, 0.03, px, th - 0.24, -(waistCoreD * 0.5 + 0.018), mats.gildedBronze);
         }
 
-        // 6 massive square legs (`六足云纹案腿`) with bronze foot-shoes + lower stretcher beams
-        for (const lx of [-5.25, -2.62, 0, 2.62, 5.25]) {
-          const isOuter = Math.abs(lx) > 4.0 || lx === 0;
-          if (!isOuter) continue;
-          for (const lz of [-0.66, 0.66]) {
-            addPart(0.28, th - 0.2, 0.28, lx, (th - 0.2) * 0.5, lz, mats.darkTimber, true);
-            addPart(0.34, 0.12, 0.34, lx, 0.06, lz, mats.gildedBronze);
+        // 6 carved square legs with bronze foot-shoes + lower stretcher beams
+        for (const lx of [-3.75, 0, 3.75]) {
+          for (const lz of [-0.49, 0.49]) {
+            addPart(0.21, th - 0.16, 0.21, lx, (th - 0.16) * 0.5, lz, mats.darkTimber, true);
+            addPart(0.26, 0.09, 0.26, lx, 0.045, lz, mats.gildedBronze);
           }
-          addPart(0.22, 0.14, 1.04, lx, 0.24, 0, mats.cinnabarWood);
+          addPart(0.16, 0.11, 0.78, lx, 0.20, 0, mats.cinnabarWood);
         }
-        // Lower longitudinal stretcher (`托泥底枨`) linking all legs solidly
-        addPart(10.8, 0.14, 0.18, 0, 0.24, -0.66, mats.darkTimber);
-        addPart(10.8, 0.14, 0.18, 0, 0.24, 0.66, mats.darkTimber);
-        // Subtle front brocade altar valance (`桌围绣幔`) spaced cleanly forward in Z
-        addPart(tw - 1.1, 0.52, 0.05, 0, th - 0.68, td * 0.5 - 0.06, mats.cinnabarWood);
-        addPart(tw - 1.4, 0.07, 0.055, 0, th - 0.96, td * 0.5 - 0.03, mats.gildedBronze);
+        addPart(7.7, 0.11, 0.14, 0, 0.20, -0.49, mats.darkTimber);
+        addPart(7.7, 0.11, 0.14, 0, 0.20, 0.49, mats.darkTimber);
+        addPart(tw - 0.9, 0.40, 0.045, 0, th - 0.54, td * 0.5 - 0.05, mats.cinnabarWood);
+        addPart(tw - 1.1, 0.055, 0.05, 0, th - 0.76, td * 0.5 - 0.025, mats.gildedBronze);
 
-        // Micro-lift (4mm) for every prop resting on tabletop so bottom faces are never coplanar with y=th
         const propY = th + 0.004;
 
-        // Grand central bronze tripod censer (`三足双耳大香炉`, dia 1.32m, top ~2.46m above floor)
-        const bigCenserBody = new THREE.CylinderGeometry(0.66, 0.52, 0.72, 16);
-        const bigCenserRim = new THREE.TorusGeometry(0.66, 0.07, 8, 20);
-        const bigCenserBase = new THREE.CylinderGeometry(0.74, 0.8, 0.18, 12);
-        const bigCenserLeg = new THREE.CylinderGeometry(0.08, 0.06, 0.34, 8);
-        const earGeo = new THREE.BoxGeometry(0.12, 0.38, 0.16);
-        geometries.push(bigCenserBody, bigCenserRim, bigCenserBase, bigCenserLeg, earGeo);
+        // Refined central hollow bronze tripod censer (0.88m dia instead of giant 1.32m!)
+        const bigCenserBase = new THREE.CylinderGeometry(0.49, 0.54, 0.12, 12);
+        const bigCenserLeg = new THREE.CylinderGeometry(0.055, 0.042, 0.24, 8);
+        const earGeo = new THREE.BoxGeometry(0.085, 0.25, 0.11);
+        geometries.push(bigCenserBase, bigCenserLeg, earGeo);
         const cBase = new THREE.Mesh(bigCenserBase, mats.whiteMarble);
-        cBase.position.y = propY + 0.09;
-        const cBody = new THREE.Mesh(bigCenserBody, mats.bronzeBell);
-        cBody.position.y = propY + 0.78;
-        cBody.castShadow = true;
-        const cRim = new THREE.Mesh(bigCenserRim, mats.gildedBronze);
-        cRim.rotation.x = Math.PI / 2;
-        cRim.position.y = th + 1.12;
-        sGroup.add(cBase, cBody, cRim);
+        cBase.position.y = propY + 0.06;
+        const cBody = buildHollowRoundCenser(0.44, 0.35, 0.46, 18, mats.bronzeBell, mats.gildedBronze, 0.58);
+        cBody.position.y = propY + 0.50;
+        sGroup.add(cBase, cBody);
         for (let i = 0; i < 3; i++) {
           const ang = (i / 3) * Math.PI * 2 + Math.PI / 6;
           const leg = new THREE.Mesh(bigCenserLeg, mats.gildedBronze);
-          leg.position.set(Math.cos(ang) * 0.42, th + 0.34, Math.sin(ang) * 0.42);
+          leg.position.set(Math.cos(ang) * 0.28, propY + 0.22, Math.sin(ang) * 0.28);
           sGroup.add(leg);
         }
-        for (const sx of [-0.72, 0.72]) {
+        for (const sx of [-0.48, 0.48]) {
           const ear = new THREE.Mesh(earGeo, mats.gildedBronze);
-          ear.position.set(sx, th + 1.06, 0);
+          ear.position.set(sx, propY + 0.68, 0);
           sGroup.add(ear);
         }
 
-        // Twin grand gilded flower vases (`大供花瓶`) at X = ±3.8m
-        const bigVaseLow = new THREE.CylinderGeometry(0.28, 0.22, 0.62, 12);
-        const bigVaseNeck = new THREE.CylinderGeometry(0.16, 0.24, 0.38, 12);
-        const bigVaseRim = new THREE.TorusGeometry(0.19, 0.035, 8, 16);
+        // Twin refined gilded flower vases (`供花瓶`) at X = ±2.7m
+        const bigVaseLow = new THREE.CylinderGeometry(0.18, 0.14, 0.40, 12);
+        const bigVaseNeck = new THREE.CylinderGeometry(0.105, 0.155, 0.24, 12);
+        const bigVaseRim = new THREE.TorusGeometry(0.125, 0.022, 8, 16);
         geometries.push(bigVaseLow, bigVaseNeck, bigVaseRim);
-        for (const sx of [-3.8, 3.8]) {
+        for (const sx of [-2.7, 2.7]) {
           const vLow = new THREE.Mesh(bigVaseLow, mats.gildedBronze);
-          vLow.position.set(sx, propY + 0.31, 0);
+          vLow.position.set(sx, propY + 0.20, 0);
           const vNeck = new THREE.Mesh(bigVaseNeck, mats.gildedBronze);
-          vNeck.position.set(sx, propY + 0.81, 0);
+          vNeck.position.set(sx, propY + 0.52, 0);
           const vRim = new THREE.Mesh(bigVaseRim, mats.gildedBronze);
           vRim.rotation.x = Math.PI / 2;
-          vRim.position.set(sx, propY + 1.01, 0);
+          vRim.position.set(sx, propY + 0.65, 0);
           sGroup.add(vLow, vNeck, vRim);
-          // Permanent modest lotus buds in each grand vase (offered bouquets soar dramatically larger!)
           for (let b = 0; b < 3; b++) {
-            const stem = buildLotusBouquetStem(1.25, false);
-            stem.position.set(sx + (b - 1) * 0.12, propY + 0.96, b === 1 ? -0.05 : 0.05);
+            const stem = buildLotusBouquetStem(0.82, false);
+            stem.position.set(sx + (b - 1) * 0.075, propY + 0.62, b === 1 ? -0.03 : 0.03);
             stem.rotation.z = (b - 1) * -0.18;
             sGroup.add(stem);
           }
         }
 
-        // Twin grand butter-oil candelabra lamps (`供灯烛台`) at X = ±2.1m with multi-layer flame & halo (default OFF)
-        const bigLampFoot = new THREE.CylinderGeometry(0.22, 0.3, 0.18, 12);
-        const bigLampStem = new THREE.CylinderGeometry(0.06, 0.09, 0.56, 10);
-        const bigLampBowl = new THREE.CylinderGeometry(0.26, 0.12, 0.18, 12);
+        // Twin refined butter-oil candelabra lamps at X = ±1.48m
+        const bigLampFoot = new THREE.CylinderGeometry(0.14, 0.19, 0.12, 12);
+        const bigLampStem = new THREE.CylinderGeometry(0.04, 0.058, 0.36, 10);
+        const bigLampBowl = new THREE.CylinderGeometry(0.16, 0.078, 0.12, 12);
         geometries.push(bigLampFoot, bigLampStem, bigLampBowl);
-        for (const sx of [-2.1, 2.1]) {
+        for (const sx of [-1.48, 1.48]) {
           const lf = new THREE.Mesh(bigLampFoot, mats.gildedBronze);
-          lf.position.set(sx, propY + 0.09, 0.22);
+          lf.position.set(sx, propY + 0.06, 0.16);
           const ls = new THREE.Mesh(bigLampStem, mats.gildedBronze);
-          ls.position.set(sx, propY + 0.44, 0.22);
+          ls.position.set(sx, propY + 0.28, 0.16);
           const lb = new THREE.Mesh(bigLampBowl, mats.gildedBronze);
-          lb.position.set(sx, propY + 0.78, 0.22);
+          lb.position.set(sx, propY + 0.50, 0.16);
           const wick = new THREE.Mesh(wickGeo, wickMat);
-          wick.position.set(sx, propY + 0.89, 0.22);
-          wick.scale.set(1.8, 1.8, 1.8);
-          const flame = buildFlameAssembly(2.15);
-          flame.position.set(sx, propY + 1.07, 0.22);
+          wick.position.set(sx, propY + 0.57, 0.16);
+          wick.scale.set(1.25, 1.25, 1.25);
+          const flame = buildFlameAssembly(1.25);
+          flame.position.set(sx, propY + 0.68, 0.16);
           flame.visible = state.lampsLit;
           lampFlames.push(flame);
           sGroup.add(lf, ls, lb, wick, flame);
         }
 
-        // Twin tiered offering fruit platters (`果品供盘`) at X = ±5.05m
-        const platterGeo = new THREE.CylinderGeometry(0.42, 0.24, 0.14, 12);
-        const fruitGeo = new THREE.SphereGeometry(0.11, 8, 6);
+        // Twin realistic offering fruit platters (`果品供盘`, realistic peach/orange scale!) at X = ±3.6m
+        const platterGeo = new THREE.CylinderGeometry(0.26, 0.15, 0.09, 12);
+        const fruitGeo = new THREE.SphereGeometry(0.058, 8, 6);
         geometries.push(platterGeo, fruitGeo);
-        for (const sx of [-5.05, 5.05]) {
+        for (const sx of [-3.6, 3.6]) {
           const pl = new THREE.Mesh(platterGeo, mats.gildedBronze);
-          pl.position.set(sx, propY + 0.07, 0.12);
+          pl.position.set(sx, propY + 0.045, 0.10);
           sGroup.add(pl);
           for (const [fx, fy, fz] of [
-            [0, 0.22, 0],
-            [-0.14, 0.18, 0.1],
-            [0.14, 0.18, 0.1],
-            [0, 0.18, -0.14],
-            [0, 0.34, 0],
+            [0, 0.135, 0],
+            [-0.08, 0.115, 0.06],
+            [0.08, 0.115, 0.06],
+            [0, 0.115, -0.08],
+            [0, 0.20, 0],
           ] as Array<[number, number, number]>) {
             const fr = new THREE.Mesh(fruitGeo, mats.incenseGlow);
-            fr.position.set(sx + fx, th + fy, 0.12 + fz);
+            fr.position.set(sx + fx, propY + fy, 0.10 + fz);
             sGroup.add(fr);
           }
         }
 
-        incenseGroup.position.set(0, th + 1.15, 0);
-        flowerGroup.position.set(0, th + 1.05, 0);
+        incenseGroup.position.set(0, propY + 0.56, 0);
+        flowerGroup.position.set(0, propY + 0.66, 0);
         sGroup.add(incenseGroup, flowerGroup);
 
-        // Single warm altar PointLight inside #03 main hall (paired with glowing flames & dynamic visitor light)
+        // Single warm altar PointLight inside #03 main hall
         lampLight = new THREE.PointLight(0xffc978, state.lampsLit ? 5.2 : 0, 42, 1.15);
-        lampLight.position.set(0, th + 4.8, 2.2);
+        lampLight.position.set(0, th + 4.4, 2.0);
         sGroup.add(lampLight);
 
-        // Exact matching grand offering table collider
         colliders.push({
           id: `COL_TABLE_${spec.id}`,
           minX: tx - tw * 0.5 - 0.05,
@@ -501,51 +533,56 @@ export function createV92InteractionSystem(
         incenseGroup.position.set(0, 1.56, 0.36);
         flowerGroup.position.set(0, 1.18, 0.14);
         sGroup.add(incenseGroup, flowerGroup);
+      } else if (spec.id.endsWith("_BURNER")) {
+        // Unified outdoor Tianwang-style hollow bronze roofed courtyard incense burner:
+        // targetPos.y is 1.2m while ash bed sits at y=0.98m -> offset -0.22m so incense sticks plant right inside ash!
+        incenseGroup.position.set(0, -0.22, 0);
+        sGroup.add(incenseGroup);
       } else if (spec.kind === "altar") {
         // Offering table (`供案`) for secondary halls
         const top = new THREE.Mesh(tableTopGeo, mats.cinnabarWood);
-        top.position.y = 0.88;
+        top.position.y = 0.78;
         top.castShadow = true;
         top.receiveShadow = true;
         const legL = new THREE.Mesh(tableLegGeo, mats.darkTimber);
-        legL.position.set(-0.92, 0.44, 0);
+        legL.position.set(-0.76, 0.39, 0);
         const legR = new THREE.Mesh(tableLegGeo, mats.darkTimber);
-        legR.position.set(0.92, 0.44, 0);
+        legR.position.set(0.76, 0.39, 0);
         sGroup.add(top, legL, legR);
 
-        // Bronze incense censer (`香炉`) — lifted 4mm clear of tabletop top (0.88 + 0.07 = 0.95)
-        const censer = new THREE.Mesh(censerBodyGeo, mats.gildedBronze);
-        censer.position.y = 1.104;
+        // Hollow bronze incense censer (`中空敞口香炉`) — lifted 4mm clear of tabletop top
+        const censer = buildHollowRoundCenser(0.18, 0.14, 0.22, 14, mats.gildedBronze, mats.gildedBronze, 0.56);
+        censer.position.y = 0.945;
         sGroup.add(censer);
 
         // Two brass flower vases (`供瓶`)
-        for (const sx of [-0.72, 0.72]) {
+        for (const sx of [-0.62, 0.62]) {
           const vase = new THREE.Mesh(vaseGeo, mats.gildedBronze);
-          vase.position.set(sx, 1.144, 0);
+          vase.position.set(sx, 0.975, 0);
           sGroup.add(vase);
         }
 
         // Two butter oil lamps (`酥油灯`) — default OFF until visitor lights them
-        for (const sx of [-0.42, 0.42]) {
+        for (const sx of [-0.36, 0.36]) {
           const base = new THREE.Mesh(lampBaseGeo, mats.gildedBronze);
-          base.position.set(sx, 1.024, 0.16);
+          base.position.set(sx, 0.885, 0.14);
           const wick = new THREE.Mesh(wickGeo, wickMat);
-          wick.position.set(sx, 1.104, 0.16);
-          const flame = buildFlameAssembly(1.25);
-          flame.position.set(sx, 1.224, 0.16);
+          wick.position.set(sx, 0.955, 0.14);
+          const flame = buildFlameAssembly(0.92);
+          flame.position.set(sx, 1.045, 0.14);
           flame.visible = state.lampsLit;
           lampFlames.push(flame);
           sGroup.add(base, wick, flame);
         }
 
-        incenseGroup.position.set(0, 1.22, 0);
-        flowerGroup.position.set(0, 1.28, 0);
+        incenseGroup.position.set(0, 0.96, 0);
+        flowerGroup.position.set(0, 1.08, 0);
         sGroup.add(incenseGroup, flowerGroup);
 
-        // Tight offering table collider so visitor doesn't clip through the altar table
+        // Tight offering table collider matching resized table
         const isRot90 = Math.abs(Math.abs(spec.rotYDeg) - 90) < 1;
-        const hx = isRot90 ? 0.5 : 1.22;
-        const hz = isRot90 ? 1.22 : 0.5;
+        const hx = isRot90 ? 0.44 : 1.04;
+        const hz = isRot90 ? 1.04 : 0.44;
         colliders.push({
           id: `COL_TABLE_${spec.id}`,
           minX: tx - hx,
@@ -557,14 +594,21 @@ export function createV92InteractionSystem(
           kind: "altar",
         });
       } else {
-        // Grand outdoor tripod incense censer on Cloud Summit Viewing Platform
+        // Grand outdoor hollow tripod incense censer on Cloud Summit Viewing Platform
         const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.35, 8), mats.whiteMarble);
         base.position.y = 0.175;
-        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.54, 0.78, 12), mats.bronzeBell);
+        const bowl = buildHollowRoundCenser(0.76, 0.54, 0.78, 18, mats.bronzeBell, mats.gildedBronze, 0.56);
         bowl.position.y = 0.88;
+        const legGeoS = new THREE.CylinderGeometry(0.085, 0.065, 0.28, 8);
+        geometries.push(base.geometry, legGeoS);
+        for (let i = 0; i < 3; i++) {
+          const ang = (i / 3) * Math.PI * 2 + Math.PI / 6;
+          const leg = new THREE.Mesh(legGeoS, mats.bronzeBell);
+          leg.position.set(Math.cos(ang) * 0.48, 0.42, Math.sin(ang) * 0.48);
+          sGroup.add(leg);
+        }
         sGroup.add(base, bowl);
-        geometries.push(base.geometry, bowl.geometry);
-        incenseGroup.position.set(0, 1.24, 0);
+        incenseGroup.position.set(0, 0.94, 0);
         sGroup.add(incenseGroup);
         colliders.push({
           id: `COL_CENSER_${spec.id}`,
@@ -595,7 +639,7 @@ export function createV92InteractionSystem(
           mesh: p,
           phase: i / 6,
           baseX: ((i % 3) - 1) * 0.045 * smokeScale,
-          baseY: (spec.hallId === "#03" ? 0.96 : 0.56),
+          baseY: (spec.hallId === "#03" ? 0.58 : 0.42),
           baseZ: (i % 2 === 0 ? 1 : -1) * 0.03 * smokeScale,
         });
       }
@@ -654,10 +698,10 @@ export function createV92InteractionSystem(
     h.state.incenseCount += 3;
     const isGrand = h.spec.hallId === "#03";
     const isSummit = h.spec.kind === "summit-censer";
-    const stickScaleY = isGrand ? 1.52 : isSummit ? 1.28 : 1.0; // 1.18m grand / 1.00m summit / 0.78m halls
-    const stickScaleXZ = isGrand ? 1.55 : isSummit ? 1.3 : 1.0;
-    const spreadX = isGrand ? 0.095 : 0.052;
-    const spreadZ = isGrand ? 0.088 : 0.048;
+    const stickScaleY = isGrand ? 1.22 : isSummit ? 1.18 : 0.92; // realistic ~54cm grand / ~52cm summit / ~40cm hall incense
+    const stickScaleXZ = isGrand ? 1.15 : isSummit ? 1.12 : 0.95;
+    const spreadX = isGrand ? 0.062 : 0.036;
+    const spreadZ = isGrand ? 0.056 : 0.034;
     // Cap visible sticks at 15 (5 neat parallel bundles of 3), centered symmetrically in the censer ash bed!
     const stickTotal = Math.min(15, h.state.incenseCount);
     const existing = h.incenseGroup.children.filter((c) => c.userData.isStick).length;
@@ -669,13 +713,13 @@ export function createV92InteractionSystem(
       const offZ = rowOffsetsZ[bundleIdx % rowOffsetsZ.length];
       const stick = new THREE.Mesh(stickGeo, mats.cinnabarWood);
       stick.scale.set(stickScaleXZ, stickScaleY, stickScaleXZ);
-      stick.position.set(offX, 0.3 * stickScaleY, offZ);
+      stick.position.set(offX, 0.19 * stickScaleY, offZ);
       // Strictly neat parallel alignment with delicate symmetric outward fan (zero crossing!)
       stick.rotation.set(0, 0, -(slotInBundle - 1) * 0.018);
       stick.userData.isStick = true;
       stick.userData.bundleIdx = bundleIdx;
       const tip = new THREE.Mesh(tipGeo, mats.incenseGlow);
-      tip.position.y = 0.395; // exact local top of 0.78m stickGeo
+      tip.position.y = 0.225; // exact local top of 0.44m stickGeo
       stick.add(tip);
       h.incenseGroup.add(stick);
     }
@@ -689,18 +733,18 @@ export function createV92InteractionSystem(
     h.state.flowersCount += 1;
     const isGrand = h.spec.hallId === "#03";
     if (h.flowerGroup.children.length < (isGrand ? 24 : 18)) {
-      const vaseOffset = isGrand ? 3.8 : 0.72;
+      const vaseOffset = isGrand ? 2.7 : 0.62;
       const stemsPerVase = isGrand ? 3 : 2;
       for (const side of [-vaseOffset, vaseOffset]) {
         for (let sIdx = 0; sIdx < stemsPerVase; sIdx++) {
           const angle = ((h.flowerGroup.children.length + sIdx) * 1.15) % (Math.PI * 2);
-          // Grand #03 offerings tower prominently (2.35–2.91×); secondary halls boosted (1.48–1.72×)!
-          const sc = isGrand ? 2.35 + (sIdx % 3) * 0.28 : 1.48 + (sIdx % 2) * 0.24;
+          // Realistic lotus stems matched cleanly to the resized altar vases!
+          const sc = isGrand ? 1.05 + (sIdx % 3) * 0.10 : 0.78 + (sIdx % 2) * 0.08;
           const bouquetStem = buildLotusBouquetStem(sc, isGrand);
-          const radOff = isGrand ? 0.14 : 0.045;
+          const radOff = isGrand ? 0.08 : 0.032;
           bouquetStem.position.set(
             side + Math.cos(angle) * radOff,
-            isGrand ? -0.06 : 0.0,
+            isGrand ? -0.02 : 0.0,
             Math.sin(angle) * radOff,
           );
           bouquetStem.rotation.set(

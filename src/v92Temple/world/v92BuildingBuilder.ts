@@ -47,6 +47,7 @@ import type { V92OfferingStationSpec } from "./v92Interactions";
 import { createCarvedLatticeDoorMaterials, type V92DoorSpec } from "./v92DoorSystem";
 import {
   evaluateStairStepTopY,
+  makeOrientedWalkableQuad,
   makeRectWalkable,
   type V92CollisionBox,
   type V92HallLabelAnchor,
@@ -1297,14 +1298,35 @@ function addMahoganyGoldFriezePanel(
   grp.position.set(x, y, z);
   parent.add(grp);
   addBox(grp, geometries, w, h, 0.14, 0, 0, 0, mats.darkTimber);
-  const t = 0.05;
-  addBox(grp, geometries, w - 0.16, t, 0.05, 0, h * 0.5 - 0.1, 0.075, mats.gildedBronze);
-  addBox(grp, geometries, w - 0.16, t, 0.05, 0, -(h * 0.5 - 0.1), 0.075, mats.gildedBronze);
-  addBox(grp, geometries, t, h - 0.16, 0.05, -(w * 0.5 - 0.1), 0, 0.075, mats.gildedBronze);
-  addBox(grp, geometries, t, h - 0.16, 0.05, w * 0.5 - 0.1, 0, 0.075, mats.gildedBronze);
-  // Subtle inner scroll accent corners
+  // Subtle recessed dark-lacquer panel back so gilt relief sits proud without Z-fighting
+  addBox(grp, geometries, w - 0.18, h - 0.16, 0.04, 0, 0, 0.06, mats.darkTimber);
+  const t = 0.055;
+  addBox(grp, geometries, w - 0.12, t, 0.05, 0, h * 0.5 - 0.09, 0.082, mats.gildedBronze);
+  addBox(grp, geometries, w - 0.12, t, 0.05, 0, -(h * 0.5 - 0.09), 0.082, mats.gildedBronze);
+  addBox(grp, geometries, t, h - 0.14, 0.05, -(w * 0.5 - 0.09), 0, 0.082, mats.gildedBronze);
+  addBox(grp, geometries, t, h - 0.14, 0.05, w * 0.5 - 0.09, 0, 0.082, mats.gildedBronze);
+  // Secondary inner fine frame + horizontal scroll rail + central carved gilt rosette & flanking fretwork
+  const innerW = Math.max(0.24, w - 0.34);
+  const innerH = Math.max(0.18, h - 0.28);
+  addBox(grp, geometries, innerW, 0.032, 0.042, 0, 0, 0.085, mats.gildedBronze);
+  const rosetteR = Math.min(innerH * 0.42, 0.18);
+  const rosetteGeo = new THREE.CylinderGeometry(rosetteR, rosetteR * 0.85, 0.05, 8);
+  geometries.push(rosetteGeo);
+  const rosette = new THREE.Mesh(rosetteGeo, mats.gildedBronze);
+  rosette.rotation.x = Math.PI * 0.5;
+  rosette.position.set(0, 0, 0.088);
+  grp.add(rosette);
+  if (w >= 2.2) {
+    for (const sx of [-1, 1] as const) {
+      const fx = sx * (innerW * 0.28);
+      addBox(grp, geometries, innerW * 0.18, innerH * 0.52, 0.036, fx, 0, 0.084, mats.gildedBronze);
+      addBox(grp, geometries, innerW * 0.12, innerH * 0.28, 0.042, fx, 0, 0.088, mats.darkTimber);
+    }
+  }
   for (const sx of [-1, 1] as const) {
-    addBox(grp, geometries, 0.14, 0.14, 0.055, sx * (w * 0.5 - 0.22), 0, 0.078, mats.gildedBronze);
+    for (const sy of [-1, 1] as const) {
+      addBox(grp, geometries, 0.11, 0.11, 0.056, sx * (w * 0.5 - 0.18), sy * (h * 0.5 - 0.16), 0.086, mats.gildedBronze);
+    }
   }
 }
 
@@ -1850,13 +1872,88 @@ function addBronzeRoofedIncenseBurner(
     }
   }
 
-  // Paneled rectangular bronze ash trough + raised lip molding
-  addBox(grp, geometries, 3.25, 0.72, 1.42, 0, 1.06, 0, mats.bronzeBell, true, true);
-  addBox(grp, geometries, 3.45, 0.14, 1.62, 0, 1.45, 0, mats.bronzeBell);
-  // Subtle recessed decorative trim plates along front & back trough faces
+  // Hollow 4-walled rectangular bronze ash trough (`中空敞口炉膛`) — open skyward so visitors see inside!
+  const troughW = 3.25;
+  const troughD = 1.42;
+  const troughH = 0.72;
+  const wallT = 0.11;
+  const floorTopY = 0.82;
+  // Solid bottom plate supporting ash bed
+  addBox(grp, geometries, troughW, 0.12, troughD, 0, floorTopY - 0.06, 0, mats.bronzeBell, true, true);
+  // Front & back outer walls
+  for (const sz of [-1, 1] as const) {
+    addBox(
+      grp,
+      geometries,
+      troughW,
+      troughH - 0.12,
+      wallT,
+      0,
+      floorTopY + (troughH - 0.12) * 0.5,
+      sz * (troughD * 0.5 - wallT * 0.5),
+      mats.bronzeBell,
+      true,
+      true,
+    );
+  }
+  // Left & right outer walls
+  for (const sx of [-1, 1] as const) {
+    addBox(
+      grp,
+      geometries,
+      wallT,
+      troughH - 0.12,
+      troughD - wallT * 2,
+      sx * (troughW * 0.5 - wallT * 0.5),
+      floorTopY + (troughH - 0.12) * 0.5,
+      0,
+      mats.bronzeBell,
+      true,
+      true,
+    );
+  }
+  // Darkened soot-patinated inner chamber liner so depth reads unmistakably hollow
+  const innerSootMat = new THREE.MeshStandardMaterial({
+    color: 0x26211d,
+    roughness: 0.94,
+    metalness: 0.12,
+  });
+  const ashBedMat = new THREE.MeshStandardMaterial({
+    color: 0x9b968d,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const innerW = troughW - wallT * 2;
+  const innerD = troughD - wallT * 2;
+  const ashTopY = 0.98;
+  // Recessed pale-grey incense ash bed deep inside the hollow chamber (0.54m BELOW the open top rim!)
+  addBox(grp, geometries, innerW - 0.04, ashTopY - floorTopY, innerD - 0.04, 0, (ashTopY + floorTopY) * 0.5, 0, ashBedMat, false, true);
+  // Subtle soot inner wall strips rising from ash bed to top lip
+  const linerH = 1.42 - ashTopY;
+  for (const sz of [-1, 1] as const) {
+    addBox(grp, geometries, innerW - 0.01, linerH, 0.024, 0, ashTopY + linerH * 0.5, sz * (innerD * 0.5 - 0.012), innerSootMat);
+  }
+  for (const sx of [-1, 1] as const) {
+    addBox(grp, geometries, 0.024, linerH, innerD - 0.048, sx * (innerW * 0.5 - 0.012), ashTopY + linerH * 0.5, 0, innerSootMat);
+  }
+
+  // Open 4-bar perimeter raised lip molding (`敞口炉沿`) leaving the 3.03×1.20m interior completely open
+  const rimOuterW = 3.45;
+  const rimOuterD = 1.62;
+  const rimH = 0.12;
+  const rimY = 1.48;
+  const rimBarT = 0.21;
+  for (const sz of [-1, 1] as const) {
+    addBox(grp, geometries, rimOuterW, rimH, rimBarT, 0, rimY, sz * (rimOuterD * 0.5 - rimBarT * 0.5), mats.bronzeBell);
+  }
+  for (const sx of [-1, 1] as const) {
+    addBox(grp, geometries, rimBarT, rimH, rimOuterD - rimBarT * 2, sx * (rimOuterW * 0.5 - rimBarT * 0.5), rimY, 0, mats.bronzeBell);
+  }
+
+  // Subtle recessed decorative relief plates along outer front & back trough faces
   for (const sz of [-0.73, 0.73]) {
     for (const sx of [-0.95, 0, 0.95]) {
-      addBox(grp, geometries, 0.72, 0.42, 0.06, sx, 1.06, sz, mats.darkTimber);
+      addBox(grp, geometries, 0.72, 0.42, 0.05, sx, 1.08, sz, mats.darkTimber);
     }
   }
   // Curved upright side handles (`朝天耳`) flanking each end
@@ -1865,12 +1962,17 @@ function addBronzeRoofedIncenseBurner(
     addBox(grp, geometries, 0.34, 0.14, 0.16, side * 1.78, 1.0, 0, mats.bronzeBell);
     addBox(grp, geometries, 0.34, 0.14, 0.16, side * 1.78, 1.56, 0, mats.bronzeBell);
   }
-  // Glowing incense stick embers inside the ash trough
+  // Starter burning incense sticks planted deep inside the recessed ash bed
   for (const ix of [-0.55, 0, 0.55]) {
-    const emberGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.32, 6);
+    const shaftGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.58, 6);
+    geometries.push(shaftGeo);
+    const shaft = new THREE.Mesh(shaftGeo, mats.darkTimber);
+    shaft.position.set(ix, ashTopY + 0.27, 0);
+    grp.add(shaft);
+    const emberGeo = new THREE.CylinderGeometry(0.022, 0.018, 0.07, 6);
     geometries.push(emberGeo);
     const ember = new THREE.Mesh(emberGeo, mats.incenseGlow);
-    ember.position.set(ix, 1.66, 0);
+    ember.position.set(ix, ashTopY + 0.59, 0);
     grp.add(ember);
   }
 
@@ -3654,8 +3756,8 @@ function addGrandBodhisattvaSanctuaryInterior(
     new THREE.Vector2(0, 0.26),
   ];
   const bowlGeo = new THREE.LatheGeometry(bowlPts, 18);
-  const fruitSmallGeo = new THREE.SphereGeometry(0.072, 10, 8);
-  const fruitBigGeo = new THREE.SphereGeometry(0.165, 14, 12);
+  const fruitSmallGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  const fruitBigGeo = new THREE.SphereGeometry(0.105, 14, 12);
   geometries.push(bowlGeo, fruitSmallGeo, fruitBigGeo);
   const bowlSpecs: Array<[number, "melon" | "orange" | "peach" | "watermelon"]> = [
     [-2.02, "melon"], [-1.02, "orange"], [1.02, "peach"], [2.02, "watermelon"],
@@ -4944,11 +5046,11 @@ function addCalligraphyPlaque(
   hangTiltOverride?: number,
 ) {
   const isGrand = w >= 6.0;
-  const depth = isGrand ? 0.3 : 0.18;
-  const framePadW = isGrand ? 0.62 : 0.28;
-  const framePadH = isGrand ? 0.52 : 0.24;
+  const depth = isGrand ? 0.32 : w >= 3.5 ? 0.22 : 0.16;
+  const framePadW = isGrand ? 0.66 : w >= 3.5 ? 0.36 : 0.24;
+  const framePadH = isGrand ? 0.56 : w >= 3.5 ? 0.30 : 0.20;
   // Authentic traditional Han-Buddhist downward hanging angle (`斜挂匾额`): clearly legible from ground eye level
-  const hangTiltX = hangTiltOverride ?? (isGrand ? 0.18 : 0.12);
+  const hangTiltX = hangTiltOverride ?? (isGrand ? 0.16 : 0.11);
   const frame = new THREE.Group();
   frame.position.set(x, y, z);
   frame.rotation.order = "YXZ";
@@ -4958,22 +5060,37 @@ function addCalligraphyPlaque(
   // Heavy lacquered dark-timber backing board
   addBox(frame, geometries, w + framePadW, h + framePadH, depth, 0, 0, 0, mats.darkTimber, false, true);
   // Secondary inner stepped dark-lacquer lip for authentic layered board depth
-  addBox(frame, geometries, w + framePadW * 0.34, h + framePadH * 0.34, depth + 0.03, 0, 0, 0.015, mats.darkTimber, false, true);
+  addBox(frame, geometries, w + framePadW * 0.42, h + framePadH * 0.42, depth + 0.036, 0, 0, 0.018, mats.darkTimber, false, true);
 
-  // Gilded outer cornice molding rails (top, bottom, left, right)
-  const trimT = isGrand ? 0.14 : 0.075;
-  const trimZ = depth * 0.5 + 0.056;
-  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.08, 0, h * 0.5 + trimT * 0.68, trimZ, mats.gildedBronze);
-  addBox(frame, geometries, w + framePadW * 0.74, trimT, 0.08, 0, -(h * 0.5 + trimT * 0.68), trimZ, mats.gildedBronze);
-  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.08, -(w * 0.5 + trimT * 0.68), 0, trimZ, mats.gildedBronze);
-  addBox(frame, geometries, trimT, h + framePadH * 0.7, 0.08, w * 0.5 + trimT * 0.68, 0, trimZ, mats.gildedBronze);
+  // Subtle carved top lintel crest (`匾额顶眉`) & lower base molding bar
+  const capH = isGrand ? 0.18 : 0.09;
+  addBox(frame, geometries, w + framePadW + (isGrand ? 0.32 : 0.16), capH, depth + 0.12, 0, (h + framePadH) * 0.5 + capH * 0.45, 0.03, mats.darkTimber, false, true);
+  addBox(frame, geometries, w + framePadW + (isGrand ? 0.28 : 0.12), capH * 0.42, depth + 0.15, 0, (h + framePadH) * 0.5 + capH * 0.08, 0.04, mats.gildedBronze);
+  addBox(frame, geometries, w + framePadW + (isGrand ? 0.18 : 0.08), capH * 0.48, depth + 0.08, 0, -((h + framePadH) * 0.5 + capH * 0.22), 0.02, mats.darkTimber, false, true);
 
-  // Four gilded corner cloud bosses on grand plaques
-  if (isGrand) {
-    for (const cx of [-1, 1] as const) {
-      for (const cy of [-1, 1] as const) {
-        addBox(frame, geometries, 0.36, 0.36, 0.09, cx * (w * 0.5 + 0.17), cy * (h * 0.5 + 0.15), trimZ + 0.02, mats.gildedBronze);
-      }
+  // Multi-tiered gilded outer cornice molding rails (top, bottom, left, right)
+  const trimT = isGrand ? 0.15 : w >= 3.5 ? 0.09 : 0.062;
+  const trimZ = depth * 0.5 + 0.064;
+  addBox(frame, geometries, w + framePadW * 0.78, trimT, 0.085, 0, h * 0.5 + trimT * 0.62, trimZ, mats.gildedBronze);
+  addBox(frame, geometries, w + framePadW * 0.78, trimT, 0.085, 0, -(h * 0.5 + trimT * 0.62), trimZ, mats.gildedBronze);
+  addBox(frame, geometries, trimT, h + framePadH * 0.72, 0.085, -(w * 0.5 + trimT * 0.62), 0, trimZ, mats.gildedBronze);
+  addBox(frame, geometries, trimT, h + framePadH * 0.72, 0.085, w * 0.5 + trimT * 0.62, 0, trimZ, mats.gildedBronze);
+
+  // Sculpted gilded corner cloud bosses (`四角卷云包角`) scaled proportionally on EVERY plaque
+  const bossS = isGrand ? 0.38 : w >= 3.5 ? 0.22 : 0.15;
+  for (const cx of [-1, 1] as const) {
+    for (const cy of [-1, 1] as const) {
+      addBox(
+        frame,
+        geometries,
+        bossS,
+        bossS,
+        0.095,
+        cx * (w * 0.5 + trimT * 0.82),
+        cy * (h * 0.5 + trimT * 0.76),
+        trimZ + 0.016,
+        mats.gildedBronze,
+      );
     }
   }
 
@@ -5001,8 +5118,8 @@ function addCalligraphyPlaque(
 
   const faceGeo = new THREE.PlaneGeometry(w, h);
   geometries.push(faceGeo);
-  const face = new THREE.Mesh(faceGeo, mats.getPlaqueMaterial(title));
-  face.position.z = depth * 0.5 + 0.068;
+  const face = new THREE.Mesh(faceGeo, mats.getPlaqueMaterial(title, w / Math.max(0.1, h)));
+  face.position.z = depth * 0.5 + 0.078;
   frame.add(face);
   parent.add(frame);
 }
@@ -6853,24 +6970,89 @@ export function buildV92Buildings(
     }
 
     // ------------------------------------------------------------
-    // 2. PLAT01 + #29 -> SOARING CLOUD-SEA MEDITATION SANCTUARY (58.0m Peak!)
+    // 2. PLAT01 + #29 -> SOARING CLOUD-SEA MEDITATION SANCTUARY (124.0m Cliff Peak!)
     // ------------------------------------------------------------
     if (entity.id === "PLAT01") {
       const w = entity.bodySize.width;
       const d = entity.bodySize.depth;
-      // Non-overlapping vertical stack eliminates ALL Z-fighting across cliff skirt, unified terrace paving & subtle lotus medallion!
-      // Skirt: [-8.000, -0.550], Unified stone cap: [-0.550, 0.000], Subtle outer ring: [0.000, 0.016], Inner inlay: [0.016, 0.032]
-      const skirtH = 7.45;
-      addBox(eGroup, geometries, w, skirtH, d, 0, -0.55 - skirtH * 0.5, 0, mats.rockStone, false, true);
-      const deckGeo = new THREE.BoxGeometry(w + 0.35, 0.55, d + 0.35);
+      // Monumental layered vertical cliff massif descending 124m beneath deck to the mountain foot!
+      // Strict non-overlapping Y stack eliminates ALL Z-fighting across cliff mass, deck slab & lotus inlay.
+      const skirtH = 124.0;
+      addBox(eGroup, geometries, w + 0.8, skirtH, d + 0.8, 0, -0.58 - skirtH * 0.5, 0, mats.rockStone, false, true);
+      // Carved stepped rocky cliff buttresses flanking west/south/east corners for dramatic vertical relief
+      // (north face stays flush & clean for the embedded Cliffside Monk Rooms `崖壁僧房`!)
+      for (const [bx, bz, bw, bd, bh] of [
+        [-w * 0.5 - 1.2, -4.0, 3.6, 10.5, 96.0],
+        [-w * 0.5 - 0.8, 8.2, 2.8, 7.2, 78.0],
+        [w * 0.5 + 1.0, 2.0, 3.0, 12.0, 92.0],
+        [10.2, d * 0.5 + 0.6, 8.6, 2.2, 64.0],
+        [-10.4, d * 0.5 + 0.6, 8.2, 2.2, 64.0],
+      ] as Array<[number, number, number, number, number]>) {
+        addBox(eGroup, geometries, bw, bh, bd, bx, -2.4 - bh * 0.5, bz, mats.rockStone, false, true);
+      }
+
+      // Clean solid granite masonry foundation apron beneath PLAT01 south stair seam (zero floating overhang!)
+      const stairLen = 8.0; // Z = -262.0 -> -270.0 (local +22.0 -> +14.0)
+      const stairDrop = 3.4; // Y = 88.6 -> 92.0 (local -3.4 -> 0.0)
+      const stairW = 7.2;
+      const zStartLocal = d * 0.5 + stairLen; // +22.0 (world Z = -262.0)
+      const zEndLocal = d * 0.5; // +14.0 (world Z = -270.0)
+
+      // Solid deep masonry pedestal strictly BENEATH the 14 granite steps (Z_local = 14.0 -> 21.85, NEVER protruding across VR21!)
+      addBox(eGroup, geometries, stairW + 0.8, 22.0, stairLen - 0.15, 0, -stairDrop - 11.12, d * 0.5 + stairLen * 0.5 - 0.08, mats.rockStone, false, true);
+      // Compact flush granite landing threshold strictly at zStartLocal (+22.0, world Z = -262.0), flush with VR21 tread (+0.16m lift)
+      addBox(eGroup, geometries, stairW + 0.4, 0.72, 1.35, 0, -stairDrop - 0.24, zStartLocal - 0.35, mats.graniteFlagstone, false, true);
+      // Downward-sloped stone transition apron hugging VR21's exact arrival pitch (-262.0 -> -259.6, NEVER sticking up above the trail!)
+      const apronLen = 2.8;
+      const apronDrop = 2.15;
+      const apronGeo = new THREE.BoxGeometry(stairW + 0.15, 0.48, Math.hypot(apronLen, apronDrop));
+      geometries.push(apronGeo);
+      const apron = new THREE.Mesh(apronGeo, mats.graniteFlagstone);
+      apron.position.set(0, -stairDrop - apronDrop * 0.5 - 0.14, zStartLocal + apronLen * 0.5 - 0.05);
+      apron.rotation.x = Math.atan2(apronDrop, apronLen);
+      apron.receiveShadow = true;
+      eGroup.add(apron);
+
+      // 14 crisp solid granite stone steps climbing seamlessly from VR21 (-3.4m + 0.12m lift) up to PLAT01 deck (0.0m)
+      const stepCount = 14;
+      const stepD = stairLen / stepCount;
+      const stepBaseY = -stairDrop + 0.12;
+      const stepH = (0 - stepBaseY) / stepCount;
+      for (let si = 0; si < stepCount; si++) {
+        const syTop = stepBaseY + (si + 1) * stepH;
+        const szCenter = zStartLocal - (si + 0.5) * stepD;
+        const blockH = syTop - (-stairDrop - 0.32);
+        addBox(
+          eGroup,
+          geometries,
+          stairW,
+          Math.max(0.28, blockH),
+          stepD + 0.04,
+          0,
+          syTop - Math.max(0.28, blockH) * 0.5,
+          szCenter,
+          mats.graniteFlagstone,
+          false,
+          true,
+        );
+      }
+
+      // Clean world-proportioned deck slab with zero Z-fighting against stone foundation
+      const deckGeo = new THREE.BoxGeometry(w + 0.35, 0.58, d + 0.35);
       const deckUv = deckGeo.attributes.uv;
+      const deckNorm = deckGeo.attributes.normal;
       for (let ui = 0; ui < deckUv.count; ui++) {
-        deckUv.setXY(ui, deckUv.getX(ui) * ((w + 0.35) / 4.2), deckUv.getY(ui) * ((d + 0.35) / 4.2));
+        if (Math.abs(deckNorm.getY(ui)) > 0.5) {
+          deckUv.setXY(ui, deckUv.getX(ui) * ((w + 0.35) / 4.8), deckUv.getY(ui) * ((d + 0.35) / 4.8));
+        } else {
+          // Horizontal side band UVs match stone thickness so zero stretched horizontal stripes appear!
+          deckUv.setXY(ui, deckUv.getX(ui) * 5.0, deckUv.getY(ui) * 0.16);
+        }
       }
       deckUv.needsUpdate = true;
       geometries.push(deckGeo);
       const deckMesh = new THREE.Mesh(deckGeo, mats.courtyardPlaza);
-      deckMesh.position.y = -0.275;
+      deckMesh.position.y = -0.29;
       deckMesh.receiveShadow = true;
       eGroup.add(deckMesh);
 
@@ -6885,7 +7067,7 @@ export function buildV92Buildings(
       innerMed.receiveShadow = true;
       eGroup.add(med, innerMed);
 
-      // Low meditation stone plinths + woven reed cushions facing the boundless north cloud sea
+      // Low meditation stone plinths + woven reed cushions facing the boundless north cloud sea & opposite cliff grottoes
       for (const [mx, mz] of [
         [-4.2, -5.8],
         [0.0, -7.2],
@@ -6953,15 +7135,44 @@ export function buildV92Buildings(
       };
       addParapet(w, 0.38, 0, -d * 0.5 + 0.19);
       addParapet(0.38, d, -w * 0.5 + 0.19, 0);
+      // Continuous closed east stone parapet — Cliffside Monk Rooms entrance moved strictly to the foot of the mountain (`山下`)!
       addParapet(0.38, d, w * 0.5 - 0.19, 0);
+
       const southSideLen = w * 0.5 - 3.6;
       addParapet(southSideLen, 0.38, -(3.6 + southSideLen * 0.5), d * 0.5 - 0.19);
       addParapet(southSideLen, 0.38, 3.6 + southSideLen * 0.5, d * 0.5 - 0.19);
 
-      for (const px of [-3.6, 3.6]) {
-        const post = new THREE.Mesh(newelGeo, mats.whiteMarble);
-        post.position.set(px, 0, d * 0.5 - 0.19);
-        eGroup.add(post);
+      // Flanking sloped carved stone cheek walls (`垂带踏跺石栏`) guiding the eye cleanly from VR21 up onto PLAT01
+      const cheekSlopeLen = Math.hypot(stairLen, stairDrop);
+      const cheekPitch = Math.atan2(stairDrop, stairLen);
+      for (const sgn of [-1, 1] as const) {
+        const cx = sgn * (stairW * 0.5 + 0.24);
+        const cheekGeo = new THREE.BoxGeometry(0.46, 1.05, cheekSlopeLen + 0.35);
+        geometries.push(cheekGeo);
+        const cheek = new THREE.Mesh(cheekGeo, mats.stoneRailing);
+        cheek.position.set(cx, -stairDrop * 0.5 + 0.45, (zStartLocal + zEndLocal) * 0.5);
+        cheek.rotation.x = cheekPitch;
+        cheek.castShadow = true;
+        cheek.receiveShadow = true;
+        eGroup.add(cheek);
+
+        // Top & bottom white marble wangzhu newel posts framing the arrival stair cleanly
+        const topPost = new THREE.Mesh(newelGeo, mats.whiteMarble);
+        topPost.position.set(cx, 0, zEndLocal - 0.19);
+        const botPost = new THREE.Mesh(newelGeo, mats.whiteMarble);
+        botPost.position.set(cx, -stairDrop, zStartLocal + 0.12);
+        eGroup.add(topPost, botPost);
+
+        colliders.push({
+          id: `COL_PLAT01_STAIR_CHEEK_${sgn}`,
+          minX: ax + cx - 0.28,
+          maxX: ax + cx + 0.28,
+          minZ: az + zEndLocal,
+          maxZ: az + zStartLocal + 0.35,
+          minY: ay - stairDrop - 0.6,
+          maxY: ay + 1.4,
+          kind: "guardrail",
+        });
       }
 
       offeringStations.push({
@@ -6986,6 +7197,21 @@ export function buildV92Buildings(
           minZ: az - d * 0.5,
           maxZ: az + d * 0.5,
           yFn: () => ay,
+        }),
+        makeOrientedWalkableQuad({
+          id: "WALK_PLAT01_ARRIVAL_STAIR",
+          label: "云海观景台石阶",
+          priority: 7,
+          kind: "stair",
+          ax: ax,
+          ay: ay - stairDrop,
+          az: az + zStartLocal + 0.65,
+          bx: ax,
+          by: ay,
+          bz: az + zEndLocal,
+          widthM: stairW,
+          endPadM: 0.35,
+          sidePadM: 0.12,
         }),
       );
       portalProbes.push({
@@ -7118,8 +7344,10 @@ export function buildV92Buildings(
         }
 
         const addCarvedRoofTier = (cx: number, w: number, eaveY: number, roofH: number, isCenter: boolean) => {
-          const rw = w + (isCenter ? 1.1 : 0.72);
-          const rd = wallD + (isCenter ? 1.35 : 1.08);
+          // Generous eave overhang extending well beyond both outer brick piers (±8.68m) and inner piers (±3.98m)
+          const roofCX = isCenter ? cx : cx + (cx < 0 ? -0.58 : 0.58);
+          const rw = isCenter ? 9.1 : 6.32;
+          const rd = wallD + (isCenter ? 1.88 : 1.56);
           const halfD = rd * 0.5;
           const slopeLen = Math.hypot(halfD, roofH);
           const tilt = Math.atan2(roofH, halfD);
@@ -7127,22 +7355,22 @@ export function buildV92Buildings(
           for (const dir of [-1, 1] as const) {
             const slope = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.16, slopeLen), tileMat);
             geometries.push(slope.geometry);
-            slope.position.set(cx, eaveY + roofH * 0.5, dir * halfD * 0.5);
+            slope.position.set(roofCX, eaveY + roofH * 0.5, dir * halfD * 0.5);
             slope.rotation.x = dir * tilt;
             eGroup.add(slope);
             // Round drip-tile eave fascia (`瓦当滴水檐`)
-            addBox(eGroup, geometries, rw + 0.08, 0.14, 0.14, cx, eaveY + 0.02, dir * (halfD - 0.02), ridgeMat);
+            addBox(eGroup, geometries, rw + 0.12, 0.15, 0.15, roofCX, eaveY + 0.02, dir * (halfD - 0.02), ridgeMat);
           }
           // Solid gable infill wedge behind slopes
-          addBox(eGroup, geometries, rw - 0.25, roofH * 0.72, wallD * 0.76, cx, eaveY + roofH * 0.36, 0, ridgeMat);
+          addBox(eGroup, geometries, Math.max(w, rw - 0.8), roofH * 0.72, wallD * 0.78, roofCX, eaveY + roofH * 0.36, 0, ridgeMat);
           // Sculpted horizontal main ridge beam (`正脊`)
           const ridgeY = eaveY + roofH + 0.14;
-          addBox(eGroup, geometries, rw + 0.14, 0.32, 0.30, cx, ridgeY, 0, ridgeMat);
-          addBox(eGroup, geometries, rw - 0.2, 0.12, 0.34, cx, ridgeY + 0.16, 0, friezeMat);
+          addBox(eGroup, geometries, rw + 0.16, 0.32, 0.30, roofCX, ridgeY, 0, ridgeMat);
+          addBox(eGroup, geometries, rw - 0.22, 0.12, 0.34, roofCX, ridgeY + 0.16, 0, friezeMat);
           // Curling dragon-tail `吻兽` end ornaments on ridge ends
           const chiwenSides: number[] = isCenter ? [-1, 1] : [cx < 0 ? -1 : 1];
           for (const s of chiwenSides) {
-            const ox = cx + s * (rw * 0.5 - 0.16);
+            const ox = roofCX + s * (rw * 0.5 - 0.18);
             addBox(eGroup, geometries, 0.28, 0.56, 0.32, ox, ridgeY + 0.34, 0, ridgeMat);
             const curlGeo = new THREE.TorusGeometry(0.18, 0.075, 6, 12, Math.PI * 1.45);
             geometries.push(curlGeo);
@@ -7157,9 +7385,9 @@ export function buildV92Buildings(
             const fm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 0.52, 12), diamondMat);
             const ft = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.62, 10), ridgeMat);
             geometries.push(fb.geometry, fm.geometry, ft.geometry);
-            fb.position.set(cx, ridgeY + 0.26, 0);
-            fm.position.set(cx, ridgeY + 0.62, 0);
-            ft.position.set(cx, ridgeY + 1.15, 0);
+            fb.position.set(roofCX, ridgeY + 0.26, 0);
+            fm.position.set(roofCX, ridgeY + 0.62, 0);
+            ft.position.set(roofCX, ridgeY + 1.15, 0);
             eGroup.add(fb, fm, ft);
           }
         };
@@ -8305,9 +8533,9 @@ export function buildV92Buildings(
       }
 
       // Ornate black-lacquer gold-bordered RTL plaques: center (殿門山), left (便方), right (若般)
-      addCalligraphyPlaque(eGroup, geometries, "山门殿", 5.2, 1.42, 0, stH + 6.65, bd * 0.5 + 0.62, 0, mats, 0.06);
-      addCalligraphyPlaque(eGroup, geometries, "方便", 2.8, 0.84, -8.6, stH + 5.18, bd * 0.5 + 0.56, 0, mats, 0.05);
-      addCalligraphyPlaque(eGroup, geometries, "般若", 2.8, 0.84, 8.6, stH + 5.18, bd * 0.5 + 0.56, 0, mats, 0.05);
+      addCalligraphyPlaque(eGroup, geometries, "山门殿", 5.4, 1.62, 0, stH + 6.72, bd * 0.5 + 0.62, 0, mats, 0.06);
+      addCalligraphyPlaque(eGroup, geometries, "方便", 2.65, 0.96, -8.6, stH + 5.20, bd * 0.5 + 0.56, 0, mats, 0.05);
+      addCalligraphyPlaque(eGroup, geometries, "般若", 2.65, 0.96, 8.6, stH + 5.20, bd * 0.5 + 0.56, 0, mats, 0.05);
 
       // 6 royal-blue lacquer gold-calligraphy vertical couplets:
       // Center pair keeps COUPLET:* naming (coupletNames.size === 26); 4 side boards use GATE_COUPLET:*
@@ -8660,7 +8888,7 @@ export function buildV92Buildings(
         id: "STATION_#02_BURNER",
         hallId: "#02",
         hallName: "天王殿前大香炉",
-        kind: "altar",
+        kind: "summit-censer",
         standPos: [0, 0, az + burnerZ02 + 2.1],
         targetPos: [0, 1.2, az + burnerZ02],
         rotYDeg: 0,
@@ -8721,7 +8949,7 @@ export function buildV92Buildings(
       addEaveDripTrimZ(eGroup, geometries, bw + 3.6, stH + wallH - 0.16, -(bd * 0.5 + 1.85), mats);
 
       // Aged matte ebony-gold RTL plaque (`殿 王 天`) flush under the deep eaves directly above central doorway
-      addCalligraphyPlaque(eGroup, geometries, "天王殿", 4.6, 1.02, 0, stH + 5.92, bd * 0.5 + 0.66, 0, mats, 0.06);
+      addCalligraphyPlaque(eGroup, geometries, "天王殿", 4.6, 1.32, 0, stH + 5.95, bd * 0.5 + 0.66, 0, mats, 0.06);
       // Black-gold vertical couplet boards mounted cleanly on the twin vermilion columns separating center & side bays
       addPillarCouplets(eGroup, geometries, "#02", 5.15, stH + 0.95, 3.85, bd * 0.5 + 0.62, mats);
 
@@ -9149,7 +9377,7 @@ export function buildV92Buildings(
 
         // Monumental obsidian-black & raised-gold traditional RTL plaque (`殿 寶 雄 大`) centered RIGHT BETWEEN lower & upper eaves!
         addCalligraphyPlaque(
-          eGroup, geometries, "大雄宝殿", 10.2, 2.65,
+          eGroup, geometries, "大雄宝殿", 10.2, 2.85,
           0, lowerEave03Y + roofH * 0.515, bodyCZ + bd * 0.48 + 0.62,
           0, mats, 0.08,
         );
@@ -9383,7 +9611,7 @@ export function buildV92Buildings(
       addBox(eGroup, geometries, 0.44, 3.0, 0.16, -3, stH + 1.5, 1.18, mats.cinnabarWood);
       addBox(eGroup, geometries, 0.44, 3.0, 0.16, -3, stH + 1.5, 2.82, mats.cinnabarWood);
       addBox(eGroup, geometries, 0.46, 0.2, 1.96, -3, stH + 3.08, 2.0, mats.cinnabarWood);
-      addCalligraphyPlaque(eGroup, geometries, "东净房", 1.8, 0.52, -3.32, stH + 3.62, 2.0, -Math.PI * 0.5, mats);
+      addCalligraphyPlaque(eGroup, geometries, "东净房", 1.8, 0.58, -3.32, stH + 3.62, 2.0, -Math.PI * 0.5, mats);
       addLegacyCurvedHallRoof(eGroup, geometries, 6.2, 8.2, 2.85, stH + wallH, 0.92, mats.greyRoofTile, mats, "xuanshan", false, occluders);
 
       const h32dx = V93_HALL32_X - 44.0;
@@ -10169,8 +10397,20 @@ export function buildV92Buildings(
         const burnerZ = stD * 0.5 + stairRun04 + 7.2;
         addBronzeRoofedIncenseBurner(eGroup, geometries, 0, 0, burnerZ, mats);
         colliders.push(
-          localBoxToWorldCollider("COL_#04_BURNER", entity.anchor, entity.rotYDeg, -2.25, 2.25, burnerZ - 1.15, burnerZ + 1.15, 0, 3.6, "prop"),
+          localBoxToWorldCollider("COL_#04_BURNER", entity.anchor, entity.rotYDeg, -2.2, 2.2, burnerZ - 1.15, burnerZ + 1.15, 0, 3.8, "prop"),
         );
+        const stand04 = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 0, burnerZ + 2.2);
+        const target04 = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 1.2, burnerZ);
+        offeringStations.push({
+          id: "STATION_#04_BURNER",
+          hallId: "#04",
+          hallName: "观音殿前大香炉",
+          kind: "summit-censer",
+          standPos: stand04,
+          targetPos: target04,
+          rotYDeg: entity.rotYDeg,
+          triggerRadiusM: 4.5,
+        });
       } else if (isDizang05) {
         // #05 地藏殿: PHOTO-FAITHFUL GOLDEN-YELLOW DOUBLE-EAVE SLATE-GREY XIESHAN HALL (`地藏禅寺` reference photo!)
         const colGeo05 = createEntasisColumnGeometry(0.27, wallH - 0.08, 0.92, 12);
@@ -10337,12 +10577,24 @@ export function buildV92Buildings(
           }
         }
 
-        // Grand central two-tiered dark-bronze cauldron burner flanked by twin octagonal incense braziers (7.2m forecourt clearance!)
+        // Unified Tianwang-style bronze roofed courtyard incense burner (7.2m forecourt clearance!)
         const burnerZ05 = stD * 0.5 + stairRun05 + 7.2;
-        addDizangDoubleBronzeIncenseEnsemble(eGroup, geometries, 0, 0, burnerZ05, mats);
+        addBronzeRoofedIncenseBurner(eGroup, geometries, 0, 0, burnerZ05, mats);
         colliders.push(
-          localBoxToWorldCollider("COL_#05_BURNER", entity.anchor, entity.rotYDeg, -3.1, 3.1, burnerZ05 - 1.5, burnerZ05 + 1.5, 0, 4.2, "prop"),
+          localBoxToWorldCollider("COL_#05_BURNER", entity.anchor, entity.rotYDeg, -2.2, 2.2, burnerZ05 - 1.15, burnerZ05 + 1.15, 0, 3.8, "prop"),
         );
+        const stand05 = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 0, burnerZ05 + 2.2);
+        const target05 = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 1.2, burnerZ05);
+        offeringStations.push({
+          id: "STATION_#05_BURNER",
+          hallId: "#05",
+          hallName: "地藏殿前大香炉",
+          kind: "summit-censer",
+          standPos: stand05,
+          targetPos: target05,
+          rotYDeg: entity.rotYDeg,
+          triggerRadiusM: 4.5,
+        });
       } else if (isWenshu05W) {
         // #05W 大文殊殿: PHOTO-FAITHFUL WUTAI-STYLE DOUBLE-EAVE GREY-TILE XIESHAN HALL (`大文殊殿` reference photo!)
         const colGeoW = createEntasisColumnGeometry(0.3, wallH - 0.08, 0.92, 12);
@@ -10466,14 +10718,26 @@ export function buildV92Buildings(
           }
         }
 
-        // Grand central two-tiered dark-bronze cauldron burner flanked by twin octagonal incense braziers (matching #05 地藏殿, generous 7.2m forecourt clearance!)
+        // Unified Tianwang-style bronze roofed courtyard incense burner (generous 7.2m forecourt clearance!)
         const riserCount05W = Math.max(3, Math.round(stH / 0.16));
         const stairRun05W = Math.min(2.0, riserCount05W * 0.3);
         const burnerZ05W = stD * 0.5 + stairRun05W + 7.2;
-        addDizangDoubleBronzeIncenseEnsemble(eGroup, geometries, 0, 0, burnerZ05W, mats);
+        addBronzeRoofedIncenseBurner(eGroup, geometries, 0, 0, burnerZ05W, mats);
         colliders.push(
-          localBoxToWorldCollider("COL_#05W_BURNER", entity.anchor, entity.rotYDeg, -3.1, 3.1, burnerZ05W - 1.5, burnerZ05W + 1.5, 0, 4.2, "prop"),
+          localBoxToWorldCollider("COL_#05W_BURNER", entity.anchor, entity.rotYDeg, -2.2, 2.2, burnerZ05W - 1.15, burnerZ05W + 1.15, 0, 3.8, "prop"),
         );
+        const stand05W = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 0, burnerZ05W + 2.2);
+        const target05W = localPtToWorld(entity.anchor, entity.rotYDeg, 0, 1.2, burnerZ05W);
+        offeringStations.push({
+          id: "STATION_#05W_BURNER",
+          hallId: "#05W",
+          hallName: "大文殊殿前大香炉",
+          kind: "summit-censer",
+          standPos: stand05W,
+          targetPos: target05W,
+          rotYDeg: entity.rotYDeg,
+          triggerRadiusM: 4.5,
+        });
       } else if (isTwoStorySutra) {
         // #19 藏经阁: PHOTO-FAITHFUL MINNAN TWO-STORY SUTRA PAVILION
         // Pale-cream square stone veranda columns + red-brick walls w/ stone dado & round wood windows
@@ -10609,7 +10873,7 @@ export function buildV92Buildings(
           id: "STATION_#09_BURNER",
           hallId: "#09",
           hallName: "普贤殿前大香炉",
-          kind: "altar",
+          kind: "summit-censer",
           standPos: stand09,
           targetPos: target09,
           rotYDeg: entity.rotYDeg,
@@ -10656,7 +10920,7 @@ export function buildV92Buildings(
         ftPortico.position.set(0, 0, bd * 0.5 + pD * 0.5 + pOverhang * 1.125 + 0.08);
         eGroup.add(ftPortico);
         addLegacyCurvedHallRoof(ftPortico, geometries, pW + 0.2, pD, 0.85, stH + pColH + 0.02, pOverhang, mats.goldRoofTile, mats, "juanshan", false, occluders);
-        addCalligraphyPlaque(eGroup, geometries, deitySpec.plaque, 4.2, 0.88, 0, stH + 5.75, bd * 0.5 + 2.3, 0, mats);
+        addCalligraphyPlaque(eGroup, geometries, deitySpec.plaque, 3.8, 1.16, 0, stH + 5.75, bd * 0.5 + 2.3, 0, mats);
         addPillarCouplets(eGroup, geometries, "#18", 3.35, stH + 0.95, 4.2, bd * 0.5 + 2.32, mats);
       } else if (entity.id === "#07") {
         // #07 伽蓝殿: bold cinnabar martial portal tie-beam widened cleanly around 5.2m entrance
@@ -10801,7 +11065,7 @@ export function buildV92Buildings(
         st.position.set(sx, stH23 + 0.28, sz);
         eGroup.add(st);
       }
-      addCalligraphyPlaque(eGroup, geometries, "莲池水榭", 2.8, 0.68, 0, stH23 + wallH23 - 0.65, bd23 * 0.42 + 0.34, 0, mats);
+      addCalligraphyPlaque(eGroup, geometries, "莲池水榭", 2.8, 0.84, 0, stH23 + wallH23 - 0.65, bd23 * 0.42 + 0.34, 0, mats);
       // Graceful curved ridgeless emerald-jade `卷棚顶` (`juanshan`) roof!
       addLegacyCurvedHallRoof(eGroup, geometries, bw23, bd23, roofH23, stH23 + wallH23, 1.55, mats.greenRoofTile, mats, "juanshan", false, occluders);
       addAxisStepsLocalZ(
@@ -10934,7 +11198,7 @@ export function buildV92Buildings(
       occluders,
     );
     if (!isCottage && shortTitle.length <= 6) {
-      addCalligraphyPlaque(eGroup, geometries, shortTitle, Math.min(2.8, bw * 0.42), 0.68, 0, Math.min(stH + wallH - 0.82, stH + doorH + 0.52), bd * 0.5 + 0.36, 0, mats);
+      addCalligraphyPlaque(eGroup, geometries, shortTitle, Math.min(2.8, bw * 0.42), 0.80, 0, Math.min(stH + wallH - 0.82, stH + doorH + 0.52), bd * 0.5 + 0.36, 0, mats);
     }
 
     const riserCount = Math.max(2, Math.round(stH / 0.16));

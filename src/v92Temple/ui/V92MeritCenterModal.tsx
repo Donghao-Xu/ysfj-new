@@ -211,9 +211,14 @@ export function V92MeritCenterModal({
               <Award className="h-4 w-4" />
               <h2 className="text-base font-semibold tracking-[0.08em]">云上梵境 · 功德与静修成长中心</h2>
               {profile && (
-                <span className="rounded bg-[#2a382e] px-2 py-0.5 text-[11px] text-[#f4dfb0]">
-                  第 {profile.tierLevel} 阶 · {currentTierSpec.name}
-                </span>
+                <>
+                  <span className="rounded bg-[#3a2d18] px-2 py-0.5 text-[11px] font-semibold text-[#f8d784] ring-1 ring-[#e6be6a]/40 tabular-nums">
+                    总功德：{profile.totalMerit} 分
+                  </span>
+                  <span className="rounded bg-[#2a382e] px-2 py-0.5 text-[11px] text-[#f4dfb0]">
+                    第 {profile.tierLevel} 阶 · {currentTierSpec.name}
+                  </span>
+                </>
               )}
             </div>
             <p className="mt-0.5 text-[11px] text-[#b4a78d]">
@@ -279,7 +284,17 @@ export function V92MeritCenterModal({
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           {tab === "overview" && (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-[#e6be6a]/45 bg-[#241f15] p-4">
+                  <div className="text-[11px] text-[#e6c982]">总功德分（累计）</div>
+                  <div className="mt-1 text-3xl font-bold text-[#ffd97d] tabular-nums">
+                    {profile ? profile.totalMerit : 0}
+                    <span className="ml-1 text-xs font-normal text-[#c8b282]">分</span>
+                  </div>
+                  <div className="mt-2 text-[11px] text-[#c7b99d]">
+                    累计静修 {profile?.totalMeditationMinutes || 0} 分钟 · {profile?.sitDaysCount || 0} 天
+                  </div>
+                </div>
                 <div className="rounded-xl border border-[#d9ae5a]/25 bg-[#1b251f] p-4">
                   <div className="text-[11px] text-[#b4a78d]">当前阶梯（只升不降）</div>
                   <div className="mt-1 font-serif text-xl font-semibold text-[#f8e7c2]">
@@ -294,7 +309,7 @@ export function V92MeritCenterModal({
                 </div>
                 <div className="rounded-xl border border-[#d9ae5a]/25 bg-[#1b251f] p-4">
                   <div className="text-[11px] text-[#b4a78d]">今日功德（每日上限 {config.dailyCap} 点）</div>
-                  <div className="mt-1 text-2xl font-semibold text-[#f4d181]">
+                  <div className="mt-1 text-2xl font-semibold text-[#f4d181] tabular-nums">
                     {profile ? profile.dailyBucket.totalCounted : 0}
                     <span className="ml-1 text-sm text-[#a69a82]">/ {config.dailyCap}</span>
                   </div>
@@ -390,21 +405,30 @@ export function V92MeritCenterModal({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => onNotify(recordPracticeEvent({ action: "morning", morningStep: "checkIn" }).message)}
+                      onClick={() => {
+                        const r = recordPracticeEvent({ action: "morning", morningStep: "checkIn" });
+                        onNotify(r.profile && r.awarded > 0 ? `${r.message}（总功德 ${r.profile.totalMerit}）` : r.message);
+                      }}
                       className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#27342b] px-3 py-1.5 text-[11px] font-medium text-[#f1e4c6] ring-1 ring-[#d9ae5a]/30 hover:bg-[#334438]"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5 text-[#8ec198]" /> 晨课签到
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNotify(recordPracticeEvent({ action: "chanting", note: "完成一遍经典听诵" }).message)}
+                      onClick={() => {
+                        const r = recordPracticeEvent({ action: "chanting", note: "完成一遍经典听诵" });
+                        onNotify(r.profile && r.awarded > 0 ? `${r.message}（总功德 ${r.profile.totalMerit}）` : r.message);
+                      }}
                       className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#27342b] px-3 py-1.5 text-[11px] font-medium text-[#f1e4c6] ring-1 ring-[#d9ae5a]/30 hover:bg-[#334438]"
                     >
                       <BookOpen className="h-3.5 w-3.5 text-[#e6be6a]" /> 诵经完成 +5
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNotify(recordPracticeEvent({ action: "offering", note: "殿前敬香供花" }).message)}
+                      onClick={() => {
+                        const r = recordPracticeEvent({ action: "offering", note: "殿前敬香供花" });
+                        onNotify(r.profile && r.awarded > 0 ? `${r.message}（总功德 ${r.profile.totalMerit}）` : r.message);
+                      }}
                       className="flex cursor-pointer items-center gap-1 rounded-lg bg-[#27342b] px-3 py-1.5 text-[11px] font-medium text-[#f1e4c6] ring-1 ring-[#d9ae5a]/30 hover:bg-[#334438]"
                     >
                       <Flame className="h-3.5 w-3.5 text-[#e6986a]" /> 上香礼敬 +5

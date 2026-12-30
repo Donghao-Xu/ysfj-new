@@ -269,12 +269,14 @@ export function buildV92PrayerPlaques(mats: V92MaterialLibrary): V92PrayerPlaque
       }
 
       // Calligraphy pavilion plaque (`祈愿亭`) facing south
-      const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.62, 0.1), mats.darkTimber);
+      const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.64, 0.1), mats.darkTimber);
       plaqueFrame.position.set(0, baseH + colH - 0.22, pd * 0.4 + 0.14);
-      const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.48), mats.getPlaqueMaterial("祈愿亭"));
-      plaqueFace.position.set(0, baseH + colH - 0.22, pd * 0.4 + 0.2);
-      geometries.push(plaqueFrame.geometry, plaqueFace.geometry);
-      rackGroup.add(plaqueFrame, plaqueFace);
+      const plaqueGold = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.54, 0.04), mats.gildedBronze);
+      plaqueGold.position.set(0, baseH + colH - 0.22, pd * 0.4 + 0.185);
+      const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.48), mats.getPlaqueMaterial("祈愿亭", 1.52 / 0.48));
+      plaqueFace.position.set(0, baseH + colH - 0.22, pd * 0.4 + 0.21);
+      geometries.push(plaqueFrame.geometry, plaqueGold.geometry, plaqueFace.geometry);
+      rackGroup.add(plaqueFrame, plaqueGold, plaqueFace);
 
       // Curved traditional `cuanshan` tiled pavilion roof with upturned eaves & gilded finial
       const pavilionRoof = createCurvedCuanshanRoof(pw * 0.48, pd * 0.48, baseH + colH, 2.05, 1.05, 0.32, 0.24);

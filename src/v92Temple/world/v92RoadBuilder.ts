@@ -376,8 +376,9 @@ function buildVr21ContinuousTrailMesh(
     const nz = tx;
 
     const hw = p.widthM * 0.5;
+    // Keep tread cleanly flush across the final arrival seam onto PLAT01 (no drooping gap!)
     const midOff = hw + 0.85;
-    const botOff = hw + 2.35;
+    const botOff = hw + 2.45;
 
     const treadY = p.y + layerY;
     const lmX = p.x - nx * midOff;
@@ -389,25 +390,25 @@ function buildVr21ContinuousTrailMesh(
     const rbX = p.x + nx * botOff;
     const rbZ = p.z + nz * botOff;
 
-    const lmY = Math.min(treadY - 0.14, heightFn(lmX, lmZ) + 0.06);
-    const rmY = Math.min(treadY - 0.14, heightFn(rmX, rmZ) + 0.06);
-    const lbY = Math.min(treadY - 1.45, heightFn(lbX, lbZ) - 1.6);
-    const rbY = Math.min(treadY - 1.45, heightFn(rbX, rbZ) - 1.6);
+    const lmY = Math.min(treadY - 0.28, heightFn(lmX, lmZ) - 0.16);
+    const rmY = Math.min(treadY - 0.28, heightFn(rmX, rmZ) - 0.16);
+    const lbY = Math.min(treadY - 4.2, heightFn(lbX, lbZ) - 4.2);
+    const rbY = Math.min(treadY - 4.2, heightFn(rbX, rbZ) - 4.2);
 
-    const vCoord = p.s * 0.28;
-    // Continuous earth tread strip (2 verts per station)
+    const vCoord = p.s * 0.58;
+    // Continuous stone-and-earth tread strip (2 verts per station)
     topPos.push(
       p.x - nx * hw, treadY, p.z - nz * hw,
       p.x + nx * hw, treadY, p.z + nz * hw,
     );
-    topUv.push(0, vCoord, 1, vCoord);
+    topUv.push(0, vCoord, 1.45, vCoord);
 
-    // Soft sloped earthen embankment shoulders wrapping cleanly into terrain (4 verts on each side)
+    // Soft sloped earthen embankment shoulders wrapping deeply into steep cliff terrain (zero Z-fighting!)
     skirtPos.push(
       lbX, lbY, lbZ,
       lmX, lmY, lmZ,
-      p.x - nx * hw, treadY - 0.005, p.z - nz * hw,
-      p.x + nx * hw, treadY - 0.005, p.z + nz * hw,
+      p.x - nx * (hw + 0.04), treadY - 0.12, p.z - nz * (hw + 0.04),
+      p.x + nx * (hw + 0.04), treadY - 0.12, p.z + nz * (hw + 0.04),
       rmX, rmY, rmZ,
       rbX, rbY, rbZ,
     );
@@ -460,10 +461,14 @@ function buildVr21ContinuousTrailMesh(
   treadGeo.computeBoundingSphere();
   geometries.push(treadGeo);
 
+  earthMat.polygonOffset = true;
+  earthMat.polygonOffsetFactor = -2;
+  earthMat.polygonOffsetUnits = -2;
   const treadMesh = new THREE.Mesh(treadGeo, earthMat);
   treadMesh.name = "VR21_Continuous_Trail_Tread";
   treadMesh.receiveShadow = true;
   treadMesh.castShadow = false;
+  treadMesh.renderOrder = 2;
   parent.add(treadMesh);
 
   const skirtGeo = new THREE.BufferGeometry();
@@ -801,8 +806,8 @@ export function buildV92Roads(
           by: walkableBy,
           bz: seg.bz,
           widthM: segW,
-          endPadM: isFlatButt || road.id === "VR21" ? 0.02 : 0.14,
-          sidePadM: road.id === "VR21" ? 0.08 : 0.12,
+          endPadM: isFlatButt ? 0.02 : road.id === "VR21" ? 0.24 : 0.14,
+          sidePadM: road.id === "VR21" ? 0.24 : 0.12,
           overrideY: useSteps
             ? (t) => evaluateStairStepTopY(t, seg.ay, seg.by, seg.steps!)
             : undefined,
@@ -903,18 +908,141 @@ export function buildV92Roads(
       geometries.push(skirtGeo);
     }
 
-    // Render VR21 as one continuous terrain-hugging dirt trail ribbon + organic stones/boulders
+    // Render VR21 as one continuous terrain-hugging trail ribbon + impassable stone guardrails on BOTH sides
     if (road.id === "VR21") {
+      const vr21Pts = getSmoothedVr21Points(192);
+      const vr21Lift = Math.max(layerY, 0.16);
       buildVr21ContinuousTrailMesh(
-        getSmoothedVr21Points(),
-        layerY,
+        vr21Pts,
+        vr21Lift,
         bundle.getTerrainY,
         mats.mountainEarth,
         mats.rockStone,
         roadGroup,
         geometries,
       );
-      addVr21NaturalTrailDressings(segs, layerY, bundle.getTerrainY, mats, roadGroup, geometries);
+      addVr21NaturalTrailDressings(segs, vr21Lift, bundle.getTerrainY, mats, roadGroup, geometries);
+
+      // Continuous weathered stone-post & double-rail guardrails along BOTH sides of VR21 (`通天云径`)
+      // with compact overlapping impassable colliders so visitors CANNOT pass through or fall off!
+      const railH = 1.05;
+      const postGeo = new THREE.BoxGeometry(0.24, railH + 0.28, 0.24);
+      const capGeo = new THREE.BoxGeometry(0.30, 0.10, 0.30);
+      const railTopGeo = new THREE.BoxGeometry(0.14, 0.13, 1.0);
+      const railMidGeo = new THREE.BoxGeometry(0.10, 0.09, 1.0);
+      geometries.push(postGeo, capGeo, railTopGeo, railMidGeo);
+
+      const postMats: THREE.Matrix4[] = [];
+      const capMats: THREE.Matrix4[] = [];
+      const topRailMats: THREE.Matrix4[] = [];
+      const midRailMats: THREE.Matrix4[] = [];
+      const dummy = new THREE.Object3D();
+
+      const normals = vr21Pts.map((pt, i) => {
+        const prev = vr21Pts[Math.max(0, i - 1)];
+        const next = vr21Pts[Math.min(vr21Pts.length - 1, i + 1)];
+        const tx = next.x - prev.x;
+        const tz = next.z - prev.z;
+        const len = Math.hypot(tx, tz) || 1;
+        return { nx: -tz / len, nz: tx / len };
+      });
+
+      const stepStride = 2; // span every ~2 smoothed stations (~2.2m) for silky curve-hugging rails
+      let lastPostS = -10;
+      for (let i = 0; i < vr21Pts.length - stepStride; i += stepStride) {
+        const a = vr21Pts[i];
+        const b = vr21Pts[Math.min(vr21Pts.length - 1, i + stepStride)];
+        const na = normals[i];
+        const nb = normals[Math.min(vr21Pts.length - 1, i + stepStride)];
+
+        const placePost = a.s - lastPostS >= 3.2 || i === 0;
+        if (placePost) lastPostS = a.s;
+
+        for (const side of [-1, 1] as const) {
+          const offA = a.widthM * 0.5 + 0.08;
+          const offB = b.widthM * 0.5 + 0.08;
+          const ax = a.x + na.nx * side * offA;
+          const az = a.z + na.nz * side * offA;
+          const ay = a.y + vr21Lift;
+          const bx = b.x + nb.nx * side * offB;
+          const bz = b.z + nb.nz * side * offB;
+          const by = b.y + vr21Lift;
+
+          const sdx = bx - ax;
+          const sdy = by - ay;
+          const sdz = bz - az;
+          const hLen = Math.hypot(sdx, sdz);
+          const fLen = Math.hypot(hLen, sdy);
+          if (fLen < 0.05) continue;
+          const yaw = Math.atan2(sdx, sdz);
+          const pitch = -Math.atan2(sdy, Math.max(0.01, hLen));
+
+          if (placePost) {
+            dummy.position.set(ax, ay + railH * 0.5 - 0.06, az);
+            dummy.rotation.set(0, yaw, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            postMats.push(dummy.matrix.clone());
+
+            dummy.position.set(ax, ay + railH + 0.09, az);
+            dummy.updateMatrix();
+            capMats.push(dummy.matrix.clone());
+          }
+
+          // Top & mid rails connecting station i -> i+stepStride cleanly along curve pitch
+          dummy.position.set((ax + bx) * 0.5, (ay + by) * 0.5 + railH - 0.08, (az + bz) * 0.5);
+          dummy.rotation.order = "YXZ";
+          dummy.rotation.set(pitch, yaw, 0);
+          dummy.scale.set(1, 1, fLen + 0.14);
+          dummy.updateMatrix();
+          topRailMats.push(dummy.matrix.clone());
+
+          dummy.position.set((ax + bx) * 0.5, (ay + by) * 0.5 + railH * 0.50, (az + bz) * 0.5);
+          dummy.scale.set(1, 1, fLen + 0.14);
+          dummy.updateMatrix();
+          midRailMats.push(dummy.matrix.clone());
+
+          // Compact overlapping impassable collision boxes along every curved guardrail segment
+          const colSteps = Math.max(1, Math.ceil(hLen / 0.85));
+          for (let c = 0; c <= colSteps; c++) {
+            const t = c / colSteps;
+            const cx = ax + sdx * t;
+            const cz = az + sdz * t;
+            const cy = ay + sdy * t;
+            colliders.push({
+              id: `COL_VR21_RAIL_${side > 0 ? "R" : "L"}_${i}_${c}`,
+              minX: cx - 0.24,
+              maxX: cx + 0.24,
+              minZ: cz - 0.24,
+              maxZ: cz + 0.24,
+              minY: cy - 0.6,
+              maxY: cy + railH + 1.1,
+              kind: "guardrail",
+            });
+          }
+          guardrailSegments += 1;
+        }
+      }
+
+      if (postMats.length > 0) {
+        const postInst = new THREE.InstancedMesh(postGeo, mats.stoneRailing, postMats.length);
+        const capInst = new THREE.InstancedMesh(capGeo, mats.graniteFlagstone, capMats.length);
+        const topInst = new THREE.InstancedMesh(railTopGeo, mats.stoneRailing, topRailMats.length);
+        const midInst = new THREE.InstancedMesh(railMidGeo, mats.stoneRailing, midRailMats.length);
+        postMats.forEach((m, k) => postInst.setMatrixAt(k, m));
+        capMats.forEach((m, k) => capInst.setMatrixAt(k, m));
+        topRailMats.forEach((m, k) => topInst.setMatrixAt(k, m));
+        midRailMats.forEach((m, k) => midInst.setMatrixAt(k, m));
+        postInst.instanceMatrix.needsUpdate = true;
+        capInst.instanceMatrix.needsUpdate = true;
+        topInst.instanceMatrix.needsUpdate = true;
+        midInst.instanceMatrix.needsUpdate = true;
+        postInst.computeBoundingSphere();
+        capInst.computeBoundingSphere();
+        topInst.computeBoundingSphere();
+        midInst.computeBoundingSphere();
+        roadGroup.add(postInst, capInst, topInst, midInst);
+      }
     }
 
     group.add(roadGroup);
