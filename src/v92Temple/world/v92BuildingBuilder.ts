@@ -2282,18 +2282,22 @@ function addGuanyinInteriorPhotoRebuild(
   addBox(parent, geometries, 9.24, 0.16, 2.56, 0, stH + 1.24, altarZ + 0.1, mats.whiteMarble);
   // Subtle recessed gilded band framing marble altar front
   addBox(parent, geometries, 8.3, 0.12, 0.08, 0, stH + 0.96, altarZ + 1.23, goldMat);
-  // Five Offerings (`五供`) placed directly on the grand white-marble Sumeru altar top (smaller front table removed!)
-  const topY = stH + 1.32;
-  const offerZ = altarZ + 0.98;
+  // Embroidered saffron-gold silk offering table valance (`绣金桌围`) — restored grand 5.2m offering table!
+  addBox(parent, geometries, 5.1, 1.04, 0.78, 0, stH + 0.52, altarZ + 1.48, mats.guanyinYellowDrape);
+  addBox(parent, geometries, 5.2, 0.09, 0.92, 0, stH + 1.08, altarZ + 1.48, mats.darkTimber);
+  addBox(parent, geometries, 5.18, 0.05, 0.86, 0, stH + 1.02, altarZ + 1.54, goldMat);
+
+  // Refined Five Offerings (`五供`): central tripod bronze censer, twin tall lotus candlesticks w/ glowing flames, twin celadon lotus vases
+  const topY = stH + 1.14;
   const censerBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.36, 16), mats.bronzeBell);
   const censerEmber = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), mats.lanternGlow);
   geometries.push(censerBowl.geometry, censerEmber.geometry);
-  censerBowl.position.set(0, topY + 0.26, offerZ);
-  censerEmber.position.set(0, topY + 0.45, offerZ);
+  censerBowl.position.set(0, topY + 0.26, altarZ + 1.48);
+  censerEmber.position.set(0, topY + 0.45, altarZ + 1.48);
   parent.add(censerBowl, censerEmber);
   for (let li = 0; li < 3; li++) {
     const a = (li / 3) * Math.PI * 2;
-    addBox(parent, geometries, 0.06, 0.16, 0.06, Math.cos(a) * 0.18, topY + 0.08, offerZ + Math.sin(a) * 0.18, mats.bronzeBell);
+    addBox(parent, geometries, 0.06, 0.16, 0.06, Math.cos(a) * 0.18, topY + 0.08, altarZ + 1.48 + Math.sin(a) * 0.18, mats.bronzeBell);
   }
   const candStemGeo = new THREE.CylinderGeometry(0.045, 0.09, 0.52, 10);
   const candFlameGeo = new THREE.ConeGeometry(0.06, 0.2, 8);
@@ -2303,16 +2307,16 @@ function addGuanyinInteriorPhotoRebuild(
   for (const side of [-1, 1] as const) {
     // Tall brass candlestick + glowing wax candle flame
     const cs = new THREE.Mesh(candStemGeo, goldMat);
-    cs.position.set(side * 1.15, topY + 0.26, offerZ);
+    cs.position.set(side * 1.15, topY + 0.26, altarZ + 1.48);
     const cf = new THREE.Mesh(candFlameGeo, mats.crystalChandelierGlow);
-    cf.position.set(side * 1.15, topY + 0.62, offerZ);
+    cf.position.set(side * 1.15, topY + 0.62, altarZ + 1.48);
     // Porcelain lotus vase + pink lotus blossoms
     const vs = new THREE.Mesh(vaseGeo, mats.guanyinCobaltBlue);
-    vs.position.set(side * 2.05, topY + 0.26, offerZ);
+    vs.position.set(side * 2.05, topY + 0.26, altarZ + 1.48);
     const b1 = new THREE.Mesh(budGeo, mats.lotusPink);
-    b1.position.set(side * 2.05, topY + 0.66, offerZ);
+    b1.position.set(side * 2.05, topY + 0.66, altarZ + 1.48);
     const b2 = new THREE.Mesh(budGeo, mats.lotusPink);
-    b2.position.set(side * 2.18, topY + 0.58, offerZ - 0.06);
+    b2.position.set(side * 2.18, topY + 0.58, altarZ + 1.42);
     b2.scale.setScalar(0.76);
     parent.add(cs, cf, vs, b1, b2);
 
@@ -2348,7 +2352,7 @@ function addGuanyinInteriorPhotoRebuild(
     parent.add(attBase, attRobe, attHead, attHalo);
   }
   colliders.push(
-    localBoxToWorldCollider("COL_#04_ALTAR", anchor, rotYDeg, -4.55, 4.55, altarZ - 1.15, altarZ + 1.42, stH, stH + 2.4, "altar"),
+    localBoxToWorldCollider("COL_#04_ALTAR", anchor, rotYDeg, -4.55, 4.55, altarZ - 1.15, altarZ + 1.85, stH, stH + 2.4, "altar"),
   );
 
   // 7. Refined crimson tack-studded ceremonial barrel floor drum (`朱漆法鼓`) & gilded singing bowl (`大磬`)
@@ -10193,7 +10197,11 @@ export function buildV92Buildings(
       }
 
       if (deitySpec.hasOffering) {
-        const tableLocalZ = isWenshu05W || isDizang05 || isPuxian09 || isHall28M ? -bd * 0.24 + 2.65 : bd * 0.08;
+        const tableLocalZ = isGuanyin04
+          ? -bd * 0.24 + 1.48
+          : isWenshu05W || isDizang05 || isPuxian09 || isHall28M
+            ? -bd * 0.24 + 2.65
+            : bd * 0.08;
         const tableWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, tableLocalZ);
         const standWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, bd * 0.24);
         offeringStations.push({
@@ -10204,7 +10212,7 @@ export function buildV92Buildings(
           standPos: standWorld,
           targetPos: tableWorld,
           rotYDeg: entity.rotYDeg,
-          triggerRadiusM: isWenshu05W || isDizang05 || isPuxian09 || isHall28M ? 6.5 : 4.5,
+          triggerRadiusM: isGuanyin04 || isWenshu05W || isDizang05 || isPuxian09 || isHall28M ? 6.5 : 4.5,
         });
       }
 
