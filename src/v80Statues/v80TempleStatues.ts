@@ -107,49 +107,92 @@ function addDrapedSeatedBody(
       new THREE.Vector2(0.32 * s, 0.38 * s),
       new THREE.Vector2(0.01 * s, 0.38 * s),
     ],
-    22,
+    28,
   ).toNonIndexed();
   lap.scale(1.16, 1, 0.8);
   lap.translate(0, seatTopY - 0.02 * s, 0.04 * s);
   pushPart(buckets, robeMat, lap);
 
-  // Pleated front robe folds draping over lotus seat edge
-  for (const fx of [-0.18, 0, 0.18]) {
-    const fold = boxPart(0.18 * s, 0.24 * s, 0.09 * s, fx * s, seatTopY + 0.03 * s, 0.45 * s, -0.25, 0, fx * 0.12);
-    pushPart(buckets, robeMat, fold);
+  // Sculpted crossed lotus-position knees (`结跏趺坐`) with upturned sole hints
+  for (const sx of [-1, 1] as const) {
+    const knee = new THREE.SphereGeometry(0.22 * s, 14, 10).toNonIndexed();
+    knee.scale(1.22, 0.72, 1.05);
+    knee.translate(sx * 0.37 * s, seatTopY + 0.14 * s, 0.16 * s);
+    pushPart(buckets, robeMat, knee);
+
+    const shin = new THREE.CapsuleGeometry(0.115 * s, 0.32 * s, 6, 12).toNonIndexed();
+    shin.rotateZ(Math.PI * 0.48 * sx);
+    shin.rotateY(sx * -0.22);
+    shin.translate(sx * 0.16 * s, seatTopY + 0.11 * s, 0.29 * s);
+    pushPart(buckets, robeMat, shin);
   }
-  const hem = boxPart(0.72 * s, 0.05 * s, 0.11 * s, 0, seatTopY - 0.08 * s, 0.48 * s, -0.22, 0, 0);
+
+  // Soft curved cascading robe folds draping naturally over the lotus pedestal front
+  for (let i = -2; i <= 2; i++) {
+    const fx = i * 0.135;
+    const drop = 0.26 - Math.abs(i) * 0.025;
+    const fold = new THREE.TorusGeometry((0.12 - Math.abs(i) * 0.008) * s, 0.028 * s, 8, 16, Math.PI * 0.92).toNonIndexed();
+    fold.rotateX(Math.PI * 0.32);
+    fold.rotateZ(Math.PI + i * 0.04);
+    fold.translate(fx * s, seatTopY + 0.06 * s - Math.abs(i) * 0.015 * s, (0.43 - Math.abs(i) * 0.022) * s);
+    pushPart(buckets, robeMat, fold);
+
+    const rib = new THREE.CapsuleGeometry(0.024 * s, drop * s, 5, 8).toNonIndexed();
+    rib.rotateX(-0.28);
+    rib.rotateZ(i * 0.05);
+    rib.translate(fx * s, seatTopY + 0.01 * s, (0.44 - Math.abs(i) * 0.02) * s);
+    pushPart(buckets, robeMat, rib);
+  }
+  // Curved gilded hem ribbon following the front apron drape
+  const hem = new THREE.TorusGeometry(0.42 * s, 0.022 * s, 7, 22, Math.PI * 0.72).toNonIndexed();
+  hem.rotateX(Math.PI * 0.46);
+  hem.rotateZ(Math.PI * 1.14);
+  hem.translate(0, seatTopY - 0.105 * s, 0.32 * s);
   pushPart(buckets, trimMat, hem);
 
-  // Sculpted torso (exposed golden chest + draped kasaya sash)
+  // Sculpted torso (smooth waist, broad dignified shoulders, exposed golden chest + draped kasaya sash)
   const torso = new THREE.LatheGeometry(
     [
       new THREE.Vector2(0.01 * s, 0),
       new THREE.Vector2(0.39 * s, 0),
-      new THREE.Vector2(0.33 * s, 0.26 * s),
-      new THREE.Vector2(0.32 * s, 0.54 * s),
-      new THREE.Vector2(0.41 * s, 0.74 * s),
-      new THREE.Vector2(0.32 * s, 0.86 * s),
+      new THREE.Vector2(0.34 * s, 0.18 * s),
+      new THREE.Vector2(0.315 * s, 0.34 * s),
+      new THREE.Vector2(0.33 * s, 0.56 * s),
+      new THREE.Vector2(0.415 * s, 0.74 * s),
+      new THREE.Vector2(0.34 * s, 0.86 * s),
       new THREE.Vector2(0.14 * s, 0.92 * s),
       new THREE.Vector2(0.01 * s, 0.92 * s),
     ],
-    20,
+    28,
   ).toNonIndexed();
-  torso.scale(1.06, 1, 0.74);
+  torso.scale(1.07, 1, 0.74);
   torso.translate(0, seatTopY + 0.28 * s, 0);
   pushPart(buckets, robeMat, torso);
 
+  for (const sx of [-1, 1] as const) {
+    const shoulderCap = new THREE.SphereGeometry(0.165 * s, 12, 10).toNonIndexed();
+    shoulderCap.scale(1.05, 0.82, 0.92);
+    shoulderCap.translate(sx * 0.335 * s, seatTopY + 0.99 * s, 0.01 * s);
+    pushPart(buckets, robeMat, shoulderCap);
+  }
+
   if (withDiagonalStrap) {
-    const sash = new THREE.TorusGeometry(0.36 * s, 0.036 * s, 8, 20).toNonIndexed();
+    const sash = new THREE.TorusGeometry(0.365 * s, 0.036 * s, 10, 28).toNonIndexed();
     sash.scale(1.05, 1.32, 0.68);
     sash.rotateZ(0.66);
-    sash.translate(0, seatTopY + 0.72 * s, 0.045 * s);
+    sash.translate(0, seatTopY + 0.72 * s, 0.048 * s);
     pushPart(buckets, trimMat, sash);
 
-    // Subtle exposed golden chest triangle between kasaya folds
-    const chest = new THREE.SphereGeometry(0.18 * s, 10, 8).toNonIndexed();
-    chest.scale(0.9, 1.15, 0.55);
-    chest.translate(0.05 * s, seatTopY + 0.92 * s, 0.17 * s);
+    // Subtle concentric chest drapery folds echoing Gandhara/Tang carving
+    const innerSash = new THREE.TorusGeometry(0.315 * s, 0.016 * s, 7, 22, Math.PI * 1.1).toNonIndexed();
+    innerSash.rotateZ(Math.PI * 0.98);
+    innerSash.translate(0.02 * s, seatTopY + 0.89 * s, 0.145 * s);
+    pushPart(buckets, trimMat, innerSash);
+
+    // Smooth exposed golden chest & subtle sternum contour between kasaya folds
+    const chest = new THREE.SphereGeometry(0.18 * s, 14, 10).toNonIndexed();
+    chest.scale(0.92, 1.15, 0.56);
+    chest.translate(0.045 * s, seatTopY + 0.925 * s, 0.175 * s);
     pushPart(buckets, skinMat, chest);
   }
 }

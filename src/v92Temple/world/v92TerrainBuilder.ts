@@ -908,10 +908,10 @@ export function buildV92Terrain(
     [-263.5, -256.5, -27.5, -2.5], // WEST_CONN_22_NS
     [-272.0, -256.0, -27.5, -20.5], // WEST_CONN_22_IN
     [70.0 + ex, 114.0 + ex, 68.0, 80.0], // VR16-B16 cottage connector (dynamic)
-    // Cliffside Monk Rooms mountain-foot (`山下`) approach trail & archway plaza
+    // Cliffside Monk Rooms mountain-foot (`山下`) approach trail, full foot plaza, 南禅房, 北禅房 & 示范石窟
     [70.0, 82.0, -252.0, -184.0],
-    [48.0, 82.0, -324.0, -248.0],
-    [14.0, 62.0, -349.0, -320.0],
+    [48.0, 84.0, -348.0, -248.0],
+    [-58.0, 64.0, -352.0, -296.0],
   ];
 
   // Exact bounds of ALL rendered roads, spurs, junctions, turn caps, plazas & stairs (except VR21 which uses centerline dist)

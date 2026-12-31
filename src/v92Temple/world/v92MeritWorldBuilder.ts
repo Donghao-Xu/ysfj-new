@@ -543,8 +543,179 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   const plankWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x5d3e28, roughness: 0.89, metalness: 0.04 }));
   const darkBeamMat = track(new THREE.MeshStandardMaterial({ color: 0x312116, roughness: 0.84, metalness: 0.05 }));
   const eaveTileMat = track(new THREE.MeshStandardMaterial({ color: 0x3b3f43, roughness: 0.84, metalness: 0.09 }));
+  // Procedural grey-slate fluted Han clay roof tile texture (`筒瓦`) so sloped pavilion roofs read crisp & solid!
+  const makeRoofTileMaps = (size: number) => {
+    const diffC = document.createElement("canvas");
+    diffC.width = size;
+    diffC.height = size;
+    const dCtx = diffC.getContext("2d")!;
+    const bumpC = document.createElement("canvas");
+    bumpC.width = size;
+    bumpC.height = size;
+    const bCtx = bumpC.getContext("2d")!;
+    dCtx.fillStyle = "#484d52";
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = "#404040";
+    bCtx.fillRect(0, 0, size, size);
+    const cols = 16;
+    const cw = size / cols;
+    for (let c = 0; c < cols; c++) {
+      const x = c * cw;
+      const g = dCtx.createLinearGradient(x, 0, x + cw, 0);
+      g.addColorStop(0.0, "#35393d");
+      g.addColorStop(0.3, "#5d6368");
+      g.addColorStop(0.55, "#676d72");
+      g.addColorStop(0.85, "#42464a");
+      g.addColorStop(1.0, "#2f3337");
+      dCtx.fillStyle = g;
+      dCtx.fillRect(x, 0, cw, size);
+      const bg = bCtx.createLinearGradient(x, 0, x + cw, 0);
+      bg.addColorStop(0.0, "#282828");
+      bg.addColorStop(0.45, "#ececec");
+      bg.addColorStop(0.85, "#555555");
+      bg.addColorStop(1.0, "#202020");
+      bCtx.fillStyle = bg;
+      bCtx.fillRect(x, 0, cw, size);
+    }
+    // Horizontal tile course overlap shadow lines
+    const rows = 8;
+    const rh = size / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      dCtx.fillStyle = "rgba(22,25,28,0.38)";
+      dCtx.fillRect(0, y, size, 3);
+      bCtx.fillStyle = "#1c1c1c";
+      bCtx.fillRect(0, y, size, 2.5);
+    }
+    const map = new THREE.CanvasTexture(diffC);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(3.2, 2.0);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bumpC);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(3.2, 2.0);
+    return { map: track(map), bumpMap: track(bumpMap) };
+  };
+  const roofTileMaps = makeRoofTileMaps(256);
+  const roofTileMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xaab0b5,
+      map: roofTileMaps.map,
+      bumpMap: roofTileMaps.bumpMap,
+      bumpScale: 0.22,
+      roughness: 0.78,
+      metalness: 0.12,
+    }),
+  );
   const whiteMarbleMat = track(new THREE.MeshStandardMaterial({ color: 0xcfc9bd, roughness: 0.80, metalness: 0.04 }));
   const graniteTrimMat = track(new THREE.MeshStandardMaterial({ color: 0x8c877c, roughness: 0.86, metalness: 0.04 }));
+  // Procedural coursed ashlar mountain-stone masonry texture giving stairs & terrace walls warm carved detail!
+  const makeAshlarMasonryMaps = (size: number, seed: number, rows: number, cols: number) => {
+    const rand = mulberry32(seed);
+    const diffC = document.createElement("canvas");
+    diffC.width = size;
+    diffC.height = size;
+    const dCtx = diffC.getContext("2d")!;
+    const bumpC = document.createElement("canvas");
+    bumpC.width = size;
+    bumpC.height = size;
+    const bCtx = bumpC.getContext("2d")!;
+    // Warm mossy mortar base
+    dCtx.fillStyle = "#4d4b42";
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = "#282828";
+    bCtx.fillRect(0, 0, size, size);
+    const rh = size / rows;
+    const cw = size / cols;
+    const tones = ["#8f8779", "#7e786d", "#988e7d", "#727067", "#888072", "#6c6c61"];
+    for (let r = 0; r < rows; r++) {
+      const offset = (r % 2) * cw * 0.5;
+      for (let c = -1; c <= cols; c++) {
+        const bx = c * cw + offset + 3;
+        const by = r * rh + 3;
+        const bw = cw - 6;
+        const bh = rh - 6;
+        dCtx.fillStyle = tones[Math.floor(rand() * tones.length)];
+        dCtx.fillRect(bx, by, bw, bh);
+        // Subtle chisel grain + warm weathered ochre/moss edge patina
+        for (let g = 0; g < 16; g++) {
+          dCtx.fillStyle = rand() > 0.5 ? "rgba(255,244,220,0.06)" : "rgba(48,54,42,0.09)";
+          dCtx.fillRect(bx + rand() * bw, by + rand() * bh, 6 + rand() * 14, 2 + rand() * 4);
+        }
+        const bVal = 165 + Math.floor(rand() * 55);
+        bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+        bCtx.fillRect(bx, by, bw, bh);
+      }
+    }
+    const map = new THREE.CanvasTexture(diffC);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bumpC);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    return { map: track(map), bumpMap: track(bumpMap) };
+  };
+  const ashlarMaps = makeAshlarMasonryMaps(512, 4421, 5, 4);
+  const terraceWallMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xb6ad9d,
+      map: ashlarMaps.map,
+      bumpMap: ashlarMaps.bumpMap,
+      bumpScale: 0.24,
+      roughness: 0.89,
+      metalness: 0.03,
+    }),
+  );
+  const treadMaps = makeAshlarMasonryMaps(256, 7712, 2, 4);
+  const stairTreadMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xa69d8d,
+      map: treadMaps.map,
+      bumpMap: treadMaps.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.84,
+      metalness: 0.04,
+    }),
+  );
+  const stairRiserMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x67655d,
+      map: ashlarMaps.map,
+      bumpMap: ashlarMaps.bumpMap,
+      bumpScale: 0.15,
+      roughness: 0.90,
+      metalness: 0.03,
+    }),
+  );
+  const cheekCapMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x545550,
+      map: treadMaps.map,
+      bumpMap: treadMaps.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.78,
+      metalness: 0.06,
+    }),
+  );
+  const lanternBodyMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x737066,
+      map: treadMaps.map,
+      bumpMap: treadMaps.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.88,
+    }),
+  );
+  const lanternRoofMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x52524c,
+      roughness: 0.84,
+      metalness: 0.04,
+    }),
+  );
   const mossMat = track(new THREE.MeshStandardMaterial({ color: 0x39502d, roughness: 0.96, metalness: 0.0 }));
   const pineBarkMat = track(new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.93 }));
   const pineNeedleMat = track(new THREE.MeshStandardMaterial({ color: 0x2a4526, roughness: 0.89 }));
@@ -556,6 +727,9 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       bumpMap: plazaMaps.bumpMap,
       bumpScale: 0.16,
       roughness: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
   const footPlazaMat = track(
@@ -588,6 +762,9 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       emissiveMap: latticeTex,
       emissiveIntensity: 1.05,
       roughness: 0.48,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
 
@@ -865,6 +1042,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     [68.0, 5.76, -278.0],
     [54.0, 5.90, -306.0],
     [54.0, CLIFF_FOOT_PLAZA_Y, -318.0],
+    [54.0, CLIFF_FOOT_PLAZA_Y, -329.0],
   ];
   const curbMat = track(new THREE.MeshStandardMaterial({ color: 0x6f6b61, roughness: 0.94 }));
   const pathRand = mulberry32(88721);
@@ -895,16 +1073,41 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
         bumpMap: segBump,
         bumpScale: 0.25,
         roughness: 0.92,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       }),
     );
 
-    const roadMesh = new THREE.Mesh(track(new THREE.BoxGeometry(4.2, 0.34, segLen + 1.1)), segMat);
-    roadMesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5 - 0.14, (az + bz) * 0.5);
+    const segLayerOffset = (i % 2) * 0.022;
+    const roadMesh = new THREE.Mesh(track(new THREE.BoxGeometry(4.2, 0.34, segLen + 0.65)), segMat);
+    roadMesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5 - 0.14 - segLayerOffset, (az + bz) * 0.5);
     roadMesh.rotation.order = "YXZ";
     roadMesh.rotation.y = yaw;
     roadMesh.rotation.x = pitch;
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
+
+    // Smooth circular stone joint cap closing diagonal bends flush with zero flickering overlap triangles
+    if (i > 0) {
+      const capGeo = track(new THREE.CylinderGeometry(2.14, 2.22, 0.30, 20));
+      const capMat = track(
+        new THREE.MeshStandardMaterial({
+          color: 0xbcb6a9,
+          map: segMap,
+          bumpMap: segBump,
+          bumpScale: 0.2,
+          roughness: 0.93,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        }),
+      );
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(ax, ay - 0.155 - 0.015, az);
+      cap.receiveShadow = true;
+      group.add(cap);
+    }
 
     // Irregular weathered curb stones & dense flanking pine/cypress grove along BOTH sides of the path!
     const nx = -dz / Math.max(0.01, segLen);
@@ -916,7 +1119,8 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       const py = ay + dy * t;
       const pz = az + dz * t;
       for (const side of [-1, 1] as const) {
-        // Low irregular weathered stepping curb boulder
+        // Low irregular weathered stepping curb boulder (skip inside the paved foot plaza!)
+        if (pz < -305.2 && px < 58.2 && px > -48.2) continue;
         if (pathRand() > 0.35) {
           const cx = px + nx * side * (2.25 + pathRand() * 0.35);
           const cz = pz + nz * side * (2.25 + pathRand() * 0.35);
@@ -943,8 +1147,9 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
           const off = (row === 0 ? 4.8 : 8.4) + pathRand() * 2.2;
           const tx = px + nx * side * off;
           const tz = pz + nz * side * off;
-          // Clear pagoda footprint east of entrance & clear open foot plaza north of Z=-323
+          // Clear pagoda footprint east of entrance & ENTIRE foot plaza / Zen halls / demo cave courtyard (north of Z=-302)!
           if (tz > -200 && tx > 80.5) continue;
+          if (tz < -301.5 && tx < 64.0 && tx > -58.0) continue;
           if (tz < -321) continue;
           if (Math.abs(tx - CLIFF_PAILOU_X) < 7.2 && Math.abs(tz - CLIFF_PAILOU_Z) < 3.4) continue;
           const ty = getTerrainY(tx, tz);
@@ -1118,47 +1323,87 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   addPailouRoof(3.55, 1.68, 5.46, 0.82, -4.52);
   addPailouRoof(3.55, 1.68, 5.46, 0.82, 4.52);
 
-  // Paired weathered granite guardian stone lanterns flanking the pailou entry
+  // Reusable 7-part sculpted weathered bluestone temple lantern (`青石六角灯笼`)
+  const addSculptedStoneLantern = (parent: THREE.Object3D, x: number, baseY: number, z: number, scale = 1.0) => {
+    const lg = new THREE.Group();
+    lg.name = "SCULPTED_STONE_LANTERN";
+    lg.position.set(x, baseY, z);
+    lg.scale.setScalar(scale);
+
+    // 1) Stepped octagonal base plinth
+    const plinth = new THREE.Mesh(track(new THREE.CylinderGeometry(0.42, 0.52, 0.22, 8)), lanternRoofMat);
+    plinth.position.y = 0.11;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    // 2) Beveled lower collar
+    const lowCollar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.26, 0.35, 0.13, 8)), lanternBodyMat);
+    lowCollar.position.y = 0.285;
+    // 3) Slightly tapered hexagonal granite shaft
+    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.13, 0.16, 0.86, 6)), lanternBodyMat);
+    shaft.position.y = 0.78;
+    shaft.castShadow = true;
+    // 4) Flared lotus platform tray beneath firebox
+    const tray = new THREE.Mesh(track(new THREE.CylinderGeometry(0.34, 0.19, 0.17, 6)), lanternRoofMat);
+    tray.position.y = 1.29;
+    // 5) Recessed glowing rice-paper firebox core + 6 stone corner mullions
+    const fireCore = new THREE.Mesh(track(new THREE.CylinderGeometry(0.19, 0.19, 0.36, 6)), lanternGlowMat);
+    fireCore.position.y = 1.56;
+    lg.add(plinth, lowCollar, shaft, tray, fireCore);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const mullion = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 0.40, 5)), lanternRoofMat);
+      mullion.position.set(Math.cos(a) * 0.23, 1.56, Math.sin(a) * 0.23);
+      lg.add(mullion);
+    }
+    // 6) Overhanging pitched hexagonal stone eaves roof
+    const roof = new THREE.Mesh(track(new THREE.ConeGeometry(0.54, 0.32, 6)), lanternRoofMat);
+    roof.position.y = 1.92;
+    roof.castShadow = true;
+    // 7) Lotus-bud jewel finial (`宝珠`)
+    const finialBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.11, 0.15, 0.07, 8)), lanternBodyMat);
+    finialBase.position.y = 2.11;
+    const finial = new THREE.Mesh(track(new THREE.SphereGeometry(0.088, 8, 7)), lanternRoofMat);
+    finial.scale.set(1, 1.32, 1);
+    finial.position.y = 2.24;
+    lg.add(roof, finialBase, finial);
+    parent.add(lg);
+  };
+
+  // Paired sculpted bluestone guardian lanterns flanking the pailou entry
   for (const sx of [-1, 1] as const) {
-    addPailouBox(0.68, 0.35, 0.68, sx * 7.1, 0.175, 1.4, graniteTrimMat);
-    addPailouBox(0.36, 1.15, 0.36, sx * 7.1, 0.92, 1.4, graniteTrimMat);
-    addPailouBox(0.46, 0.44, 0.46, sx * 7.1, 1.72, 1.4, lanternGlowMat, false);
-    addPailouBox(0.86, 0.24, 0.86, sx * 7.1, 2.06, 1.4, graniteTrimMat);
+    addSculptedStoneLantern(pailou, sx * 7.2, 0, 1.6, 1.05);
   }
   group.add(pailou);
 
   // =========================================================================
   // 4. AGED IRREGULAR FLAGSTONE FOOT PLAZA (`山下广场做旧不规则石板`) (Fig. 3)
-  //    Spans directly north of PLAT01's sheer north cliff wall (world X=-48..58, Z=-333..-305)!
+  //    Spans directly north of PLAT01's sheer north cliff wall (world X=-48..58, Z=-345..-305)!
   // =========================================================================
-  const footPlaza = new THREE.Mesh(track(new THREE.BoxGeometry(106.0, 0.68, 28.0)), footPlazaMat);
-  footPlaza.position.set(5.0, CLIFF_FOOT_PLAZA_Y - 0.34, -319.0);
+  const footPlaza = new THREE.Mesh(track(new THREE.BoxGeometry(106.0, 0.68, 40.0)), footPlazaMat);
+  footPlaza.position.set(5.0, CLIFF_FOOT_PLAZA_Y - 0.34, -325.0);
   footPlaza.receiveShadow = true;
   group.add(footPlaza);
   // Subtle aged granite border curbing stones along north outer edge of foot plaza
   for (let bx = -44; bx <= 54; bx += 4.2) {
     const curb = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.42, 0)), curbMat);
     curb.scale.set(1.6, 0.55, 0.9);
-    curb.position.set(bx, CLIFF_FOOT_PLAZA_Y - 0.05, -332.9);
+    curb.position.set(bx, CLIFF_FOOT_PLAZA_Y - 0.05, -344.9);
     curb.rotation.y = ((bx * 7) % 10) * 0.2;
     group.add(curb);
   }
-  // Weathered stone temple lanterns grounding the foot plaza in front of the cave cliff
-  for (const [lx, lz] of [
-    [25.5, -314.0],
-    [12.0, -316.0],
-    [-4.5, -316.0],
-    [-22.0, -316.0],
-    [50.5, -318.0],
-    [56.5, -318.0],
-  ] as Array<[number, number]>) {
-    const base = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 1.18, 0.62)), stonePadMat);
-    base.position.set(lx, CLIFF_FOOT_PLAZA_Y + 0.59, lz);
-    const glow = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.44, 0.46)), lanternGlowMat);
-    glow.position.set(lx, CLIFF_FOOT_PLAZA_Y + 1.4, lz);
-    const cap = new THREE.Mesh(track(new THREE.BoxGeometry(0.84, 0.24, 0.84)), graniteTrimMat);
-    cap.position.set(lx, CLIFF_FOOT_PLAZA_Y + 1.74, lz);
-    group.add(base, glow, cap);
+  // Serene, uncluttered axial rhythm — only 6 generously spaced bluestone lanterns, ALL cleanly off roads & walkways!
+  for (const [lx, lz, ls] of [
+    // Flanking the grand central diagonal cliff staircase approach
+    [13.4, -312.6, 0.96],
+    [22.0, -312.6, 0.96],
+    // Symmetrically tucked beside `北禅房`'s front entrance stairs (`X=36.5 ± 2.9m`, clear of stair cheeks & plinth!)
+    [33.6, -333.1, 0.90],
+    [39.4, -333.1, 0.90],
+    // Balancing west plaza vista
+    [-12.0, -314.5, 0.94],
+    [-26.0, -314.5, 0.94],
+  ] as Array<[number, number, number]>) {
+    addSculptedStoneLantern(group, lx, CLIFF_FOOT_PLAZA_Y, lz, ls);
   }
   walkables.push(
     makeRectWalkable({
@@ -1168,7 +1413,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       kind: "platform",
       minX: -48.0,
       maxX: 58.0,
-      minZ: -333.0,
+      minZ: -345.0,
       maxZ: -305.0,
       yFn: () => CLIFF_FOOT_PLAZA_Y,
     }),
@@ -1227,7 +1472,8 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   const demoBackZ = -12.35;
 
   // Hollowed rock-cut cave interior shell sharing native granite cliff color (`caveRecessMat` / `cellWallMat`)
-  addLocalBox(demoW + 0.4, 0.28, demoD + 0.9, demoX, demoY - 0.14, demoMidZ - 0.05, caveFloorMat); // flush aged flagstone floor
+  // Floor raised 24mm above `footPlaza` (Y=6.0) & front edge tucked cleanly inside threshold to prevent Z-fighting!
+  addLocalBox(demoW + 0.4, 0.28, demoD + 0.15, demoX, demoY - 0.116, demoMidZ + 0.08, caveFloorMat); // flush aged flagstone floor (top = demoY+0.024)
   addLocalBox(demoW + 0.5, 0.36, demoD + 1.0, demoX, demoY + demoH + 0.18, demoMidZ, caveRecessMat); // rugged rock ceiling
   addLocalBox(demoW + 0.5, demoH + 0.4, 0.42, demoX, demoY + demoH * 0.5, demoBackZ - 0.16, caveRecessMat); // deep back rock wall
   addLocalBox(0.36, demoH + 0.4, demoD + 0.8, demoX - demoW * 0.5 - 0.14, demoY + demoH * 0.5, demoMidZ, caveRecessMat);
@@ -1380,31 +1626,197 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
 
   // 8) Recessed back-wall stone Buddha niche (`石龛`) w/ seamless seated golden Buddha, glowing halo & top plaque
   addLocalBox(2.4, 2.25, 0.42, demoX, demoY + 1.56, demoBackZ + 0.34, graniteTrimMat);
-  const halo = new THREE.Mesh(track(new THREE.CircleGeometry(0.72, 20)), lanternGlowMat);
-  halo.position.set(demoX, demoY + 1.66, demoBackZ + 0.58);
-  cliffGroup.add(halo);
-  const lotusBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.48, 0.54, 0.24, 14)), gildedMat);
-  lotusBase.position.set(demoX, demoY + 0.92, demoBackZ + 0.72);
-  const buddhaLap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.35, 0.39, 0.16, 14)), gildedMat);
-  buddhaLap.position.set(demoX, demoY + 1.11, demoBackZ + 0.72);
-  const buddhaTorso = new THREE.Mesh(track(new THREE.CylinderGeometry(0.16, 0.28, 0.44, 12)), gildedMat);
-  buddhaTorso.position.set(demoX, demoY + 1.38, demoBackZ + 0.72);
-  const buddhaShoulders = new THREE.Mesh(track(new THREE.SphereGeometry(0.22, 12, 10)), gildedMat);
-  buddhaShoulders.scale.set(1.22, 0.62, 0.78);
-  buddhaShoulders.position.set(demoX, demoY + 1.57, demoBackZ + 0.72);
-  const buddhaNeck = new THREE.Mesh(track(new THREE.CylinderGeometry(0.085, 0.105, 0.14, 10)), gildedMat);
-  buddhaNeck.position.set(demoX, demoY + 1.68, demoBackZ + 0.72);
-  const buddhaHead = new THREE.Mesh(track(new THREE.SphereGeometry(0.18, 12, 10)), gildedMat);
-  buddhaHead.position.set(demoX, demoY + 1.84, demoBackZ + 0.72);
-  const buddhaCrown = new THREE.Mesh(track(new THREE.SphereGeometry(0.085, 10, 8)), gildedMat);
-  buddhaCrown.position.set(demoX, demoY + 2.01, demoBackZ + 0.72);
-  cliffGroup.add(lotusBase, buddhaLap, buddhaTorso, buddhaShoulders, buddhaNeck, buddhaHead, buddhaCrown);
+  // Reusable sculpted seated golden Buddha statue (`莲座金佛`) with double-tier lotus petals,
+  // draped kasaya folds, dhyana mudra hands, serene face (brows/eyelids/lashes/nose/lips/ears/curls/urna)
+  // & dual-ring openwork lotus mandorla halo — used in 示范石窟, 南禅房 & 北禅房!
+  const addSculptedCaveBuddha = (parent: THREE.Object3D, bx: number, baseY: number, bz: number, scale = 1.0) => {
+    const bg = new THREE.Group();
+    bg.name = "SCULPTED_GOLDEN_BUDDHA";
+    bg.position.set(bx, baseY, bz);
+    bg.scale.setScalar(scale);
+
+    // 1) Molded Sumeru lotus seat base + 14 upright & 14 inverted gilded lotus petals
+    const baseLathe = new THREE.Mesh(
+      track(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0.01, 0),
+            new THREE.Vector2(0.56, 0),
+            new THREE.Vector2(0.50, 0.06),
+            new THREE.Vector2(0.36, 0.13),
+            new THREE.Vector2(0.42, 0.18),
+            new THREE.Vector2(0.52, 0.25),
+            new THREE.Vector2(0.44, 0.28),
+            new THREE.Vector2(0.01, 0.28),
+          ],
+          24,
+        ),
+      ),
+      gildedMat,
+    );
+    bg.add(baseLathe);
+    const upPetalGeo = track(new THREE.SphereGeometry(0.105, 8, 6));
+    for (let p = 0; p < 14; p++) {
+      const a = (p / 14) * Math.PI * 2;
+      const up = new THREE.Mesh(upPetalGeo, gildedMat);
+      up.scale.set(0.62, 1.25, 0.34);
+      up.rotation.set(0.34, a, 0);
+      up.position.set(Math.sin(a) * 0.48, 0.20, Math.cos(a) * 0.48);
+      bg.add(up);
+      const da = a + Math.PI / 14;
+      const dn = new THREE.Mesh(upPetalGeo, gildedMat);
+      dn.scale.set(0.66, 0.96, 0.32);
+      dn.rotation.set(-0.38, da, 0);
+      dn.position.set(Math.sin(da) * 0.46, 0.06, Math.cos(da) * 0.46);
+      bg.add(dn);
+    }
+
+    // 2) Crossed lotus-position knees (`结跏趺坐`) + draped robe folds
+    const lapGeo = track(new THREE.SphereGeometry(0.36, 16, 12));
+    const lap = new THREE.Mesh(lapGeo, gildedMat);
+    lap.scale.set(1.25, 0.42, 0.92);
+    lap.position.set(0, 0.38, 0.04);
+    bg.add(lap);
+    for (const sx of [-1, 1] as const) {
+      const knee = new THREE.Mesh(track(new THREE.SphereGeometry(0.16, 12, 10)), gildedMat);
+      knee.scale.set(1.18, 0.72, 1.0);
+      knee.position.set(sx * 0.28, 0.41, 0.14);
+      bg.add(knee);
+    }
+    const drape = new THREE.Mesh(track(new THREE.TorusGeometry(0.28, 0.022, 7, 20, Math.PI * 0.85)), gildedMat);
+    drape.rotation.set(Math.PI * 0.45, 0, Math.PI * 1.08);
+    drape.position.set(0, 0.29, 0.25);
+    bg.add(drape);
+
+    // 3) Smooth torso lathe + draped crimson/gold kasaya diagonal sash + rounded shoulders
+    const torso = new THREE.Mesh(
+      track(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0.01, 0),
+            new THREE.Vector2(0.26, 0),
+            new THREE.Vector2(0.22, 0.18),
+            new THREE.Vector2(0.24, 0.38),
+            new THREE.Vector2(0.30, 0.50),
+            new THREE.Vector2(0.14, 0.58),
+            new THREE.Vector2(0.01, 0.58),
+          ],
+          22,
+        ),
+      ),
+      gildedMat,
+    );
+    torso.scale.set(1.06, 1, 0.72);
+    torso.position.set(0, 0.44, 0);
+    bg.add(torso);
+    const sash = new THREE.Mesh(track(new THREE.TorusGeometry(0.25, 0.026, 8, 22)), cinnabarMat);
+    sash.scale.set(1.02, 1.24, 0.72);
+    sash.rotation.z = 0.65;
+    sash.position.set(0, 0.72, 0.04);
+    bg.add(sash);
+    for (const sx of [-1, 1] as const) {
+      const sh = new THREE.Mesh(track(new THREE.SphereGeometry(0.125, 12, 10)), gildedMat);
+      sh.scale.set(1.0, 0.86, 0.9);
+      sh.position.set(sx * 0.24, 0.90, 0.0);
+      bg.add(sh);
+      // Forearms resting peacefully in dhyana meditation mudra (`禅定印`)
+      const arm = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.056, 0.24, 5, 10)), gildedMat);
+      arm.position.set(sx * 0.25, 0.70, 0.08);
+      arm.rotation.set(-0.35, 0, sx * 0.22);
+      bg.add(arm);
+      const forearm = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.048, 0.19, 5, 10)), gildedMat);
+      forearm.position.set(sx * 0.12, 0.53, 0.21);
+      forearm.rotation.set(0.1, 0, sx * Math.PI * 0.45);
+      bg.add(forearm);
+    }
+    // Alms pearl jewel resting atop cupped meditation hands
+    const almsPearl = new THREE.Mesh(track(new THREE.SphereGeometry(0.042, 10, 8)), lanternGlowMat);
+    almsPearl.position.set(0, 0.56, 0.25);
+    bg.add(almsPearl);
+
+    // 4) Graceful neck w/ triple beauty lines, serene contoured face, lashes, nose, bow lips, ears, spiral curls & ushnisha
+    const neck = new THREE.Mesh(track(new THREE.CylinderGeometry(0.072, 0.092, 0.12, 14)), gildedMat);
+    neck.position.set(0, 1.04, 0.0);
+    bg.add(neck);
+    for (let k = 0; k < 2; k++) {
+      const ring = new THREE.Mesh(track(new THREE.TorusGeometry(0.08, 0.006, 5, 14)), gildedMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.set(0, 1.02 + k * 0.025, 0.01);
+      bg.add(ring);
+    }
+    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.155, 22, 16)), gildedMat);
+    head.scale.set(0.91, 1.09, 0.94);
+    head.position.set(0, 1.20, 0.015);
+    bg.add(head);
+    const nose = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.019, 0.068, 7)), gildedMat);
+    nose.rotation.x = -0.2;
+    nose.position.set(0, 1.195, 0.158);
+    bg.add(nose);
+    const lip = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 8, 6)), cinnabarMat);
+    lip.scale.set(1.22, 0.34, 0.48);
+    lip.position.set(0, 1.132, 0.148);
+    bg.add(lip);
+    const urna = new THREE.Mesh(track(new THREE.SphereGeometry(0.014, 8, 6)), lanternGlowMat);
+    urna.position.set(0, 1.242, 0.162);
+    bg.add(urna);
+    for (const sx of [-1, 1] as const) {
+      const brow = new THREE.Mesh(track(new THREE.TorusGeometry(0.032, 0.0055, 5, 10, Math.PI * 0.78)), darkBeamMat);
+      brow.rotation.z = Math.PI * 0.11 + sx * -0.05;
+      brow.position.set(sx * 0.046, 1.224, 0.146);
+      bg.add(brow);
+      const lash = new THREE.Mesh(track(new THREE.TorusGeometry(0.021, 0.004, 5, 10, Math.PI * 0.85)), darkBeamMat);
+      lash.rotation.z = Math.PI * 1.075;
+      lash.position.set(sx * 0.046, 1.210, 0.158);
+      bg.add(lash);
+      const ear = new THREE.Mesh(track(new THREE.SphereGeometry(0.032, 8, 6)), gildedMat);
+      ear.scale.set(0.42, 2.25, 0.65);
+      ear.position.set(sx * 0.146, 1.165, 0.005);
+      bg.add(ear);
+    }
+    const hairCap = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.152, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.54)),
+      darkBeamMat,
+    );
+    hairCap.position.set(0, 1.23, 0.01);
+    const ush = new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 12, 10)), darkBeamMat);
+    ush.scale.set(1, 0.94, 1);
+    ush.position.set(0, 1.385, 0.01);
+    const jewel = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 8, 6)), lanternGlowMat);
+    jewel.position.set(0, 1.455, 0.01);
+    bg.add(hairCap, ush, jewel);
+    for (let ring = 0; ring < 3; ring++) {
+      const rr = 0.142 - ring * 0.034;
+      const yr = 1.275 + ring * 0.042;
+      const cnt = 12 - ring * 2;
+      for (let ci = 0; ci < cnt; ci++) {
+        const ca = (ci / cnt) * Math.PI * 2 + (ring % 2) * (Math.PI / cnt);
+        const curl = new THREE.Mesh(track(new THREE.SphereGeometry(0.019, 6, 5)), darkBeamMat);
+        curl.position.set(Math.sin(ca) * rr, yr, 0.01 + Math.cos(ca) * rr);
+        bg.add(curl);
+      }
+    }
+
+    // 5) Dual-ring openwork lotus mandorla halo (`背光`) + soft warm inner aura disc
+    const haloDisc = new THREE.Mesh(track(new THREE.CircleGeometry(0.66, 26)), lanternGlowMat);
+    haloDisc.position.set(0, 0.92, -0.22);
+    const innerRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.36, 0.022, 8, 26)), gildedMat);
+    innerRing.position.set(0, 1.20, -0.18);
+    const outerRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.68, 0.03, 10, 32)), gildedMat);
+    outerRing.scale.set(1, 1.18, 1);
+    outerRing.position.set(0, 0.94, -0.20);
+    bg.add(haloDisc, innerRing, outerRing);
+
+    parent.add(bg);
+  };
+
+  // Recessed back-wall stone Buddha niche (`石龛`) housing refined sculpted golden Buddha!
+  addSculptedCaveBuddha(cliffGroup, demoX, demoY + 0.80, demoBackZ + 0.72, 1.04);
 
   const innerPlaque = new THREE.Mesh(
     track(new THREE.PlaneGeometry(2.56, 0.72)),
-    track(new THREE.MeshStandardMaterial({ map: track(makeSignTexture("静观自在")), roughness: 0.88 })),
+    track(new THREE.MeshStandardMaterial({ map: track(makeSignTexture("静观自在")), roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
   );
-  innerPlaque.position.set(demoX, demoY + 3.22, demoBackZ + 0.22);
+  innerPlaque.position.set(demoX, demoY + 3.22, demoBackZ + 0.24);
   cliffGroup.add(innerPlaque);
 
   // 9) Trio of hanging warm silk palace lanterns + warm interior point lights lighting the full 11.6m depth!
@@ -1895,8 +2307,12 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
 
   // --- LOWER COURTYARD BUILDINGS (`崖下古寺建筑群` — BOTTOM-LEFT IN REFERENCE PAINTING!) ---
   // Traditional Han-Buddhist double-eave grey-slate tiled pavilions with upturned flying eaves!
-  const addTraditionalPavilion = (
+  const addZenHallPavilion = (
     id: string,
+    title: string,
+    subtitle: string,
+    poemTitle: string,
+    poemLines: string[],
     cx: number,
     baseY: number,
     cz: number,
@@ -1904,11 +2320,16 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     depth: number,
     yaw: number,
     doubleEave: boolean,
+    withEntrySteps: boolean,
   ) => {
     const pv = new THREE.Group();
     pv.name = `CLIFF_COURTYARD_${id}`;
     pv.position.set(cx, baseY, cz);
     pv.rotation.y = yaw;
+    // Doorway always sits on `pv local -Z` (facing outward toward courtyard center!).
+    const dirZ = Math.cos(yaw) >= 0 ? 1 : -1;
+    const toLocalZ = (pvZ: number) => cz + pvZ * dirZ;
+    const toLocalX = (pvX: number) => cx + pvX * dirZ;
 
     const addPvBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, cs = false) => {
       const m = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, d)), mat);
@@ -1919,133 +2340,667 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       return m;
     };
 
-    const addSlopedRoof = (rw: number, rd: number, ry: number, pitch: number, ridge = false) => {
+    const addSlopedRoof = (rw: number, rd: number, ry: number, pitch: number, ridge = false, coreW = rw * 0.84, coreD = rd * 0.82) => {
       const halfD = rd * 0.52;
-      const slopeLen = halfD / Math.cos(pitch);
+      const slopeLen = (halfD + 0.12) / Math.cos(pitch);
       const lift = halfD * Math.tan(pitch);
-      const front = addPvBox(rw, 0.18, slopeLen, 0, ry + lift * 0.5, halfD * 0.5, eaveTileMat, true);
+      // Solid horizontal soffit/ceiling slab sealing the roof interior from below (inside & outside!)
+      addPvBox(coreW + 0.24, 0.14, coreD + 0.24, 0, ry + 0.04, 0, darkBeamMat, false);
+      // Thick ribbed clay-tile roof slopes meeting flush at the ridge peak (`z = 0`)
+      const front = addPvBox(rw, 0.24, slopeLen, 0, ry + lift * 0.5 + 0.08, halfD * 0.49, roofTileMat, true);
       front.rotation.x = pitch;
-      const back = addPvBox(rw, 0.18, slopeLen, 0, ry + lift * 0.5, -halfD * 0.5, eaveTileMat, true);
+      const back = addPvBox(rw, 0.24, slopeLen, 0, ry + lift * 0.5 + 0.08, -halfD * 0.49, roofTileMat, true);
       back.rotation.x = -pitch;
-      // Dark upturned flying-eave corner finials
+      // Solid extruded triangular gable end walls (`山墙`) visible solidly from BOTH east & west angles!
+      const gableHalfD = halfD * 0.96;
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-gableHalfD, 0);
+      gShape.lineTo(0, lift + 0.06);
+      gShape.lineTo(gableHalfD, 0);
+      gShape.closePath();
+      const gableGeo = track(new THREE.ExtrudeGeometry(gShape, { depth: 0.28, bevelEnabled: false }));
+      gableGeo.translate(0, 0, -0.14);
+      for (const sx of [-1, 1] as const) {
+        const gable = new THREE.Mesh(gableGeo, darkBeamMat);
+        gable.position.set(sx * (coreW * 0.5 - 0.06), ry + 0.02, 0);
+        gable.rotation.y = Math.PI * 0.5;
+        gable.castShadow = true;
+        gable.receiveShadow = true;
+        pv.add(gable);
+        // Sloping carved gable bargeboards (`搏风板`) framing the outer roof overhang edges!
+        for (const sz of [-1, 1] as const) {
+          const barge = addPvBox(0.22, 0.30, slopeLen + 0.08, sx * (rw * 0.5 - 0.08), ry + lift * 0.5 + 0.08, sz * halfD * 0.49, eaveTileMat);
+          barge.rotation.x = sz * pitch;
+        }
+      }
+      // Subtle continuous fascia eave beams & connected diagonal hip ribs (`戗脊`) into corner flying eaves (`飞檐翘角`)
+      for (const sz of [-1, 1] as const) {
+        addPvBox(rw + 0.08, 0.16, 0.22, 0, ry + 0.04, sz * halfD, darkBeamMat);
+      }
       for (const sx of [-1, 1] as const) {
         for (const sz of [-1, 1] as const) {
-          const tip = addPvBox(0.95, 0.16, 0.95, sx * (rw * 0.5 - 0.1), ry + 0.18, sz * (rd * 0.5 - 0.1), darkBeamMat);
+          // Continuous sloped corner eave flare seated flush onto the main roof slope corners (zero floating gap!)
+          const hipLen = Math.hypot(0.65, 0.65);
+          const hip = addPvBox(0.22, 0.22, hipLen + 0.45, sx * (rw * 0.5 - 0.24), ry + 0.14, sz * (halfD - 0.22), eaveTileMat);
+          hip.rotation.order = "YXZ";
+          hip.rotation.y = sx * sz * Math.PI * 0.25;
+          hip.rotation.x = sz * 0.18;
+          const tip = addPvBox(0.48, 0.16, 0.48, sx * (rw * 0.5 + 0.02), ry + 0.20, sz * (halfD + 0.02), eaveTileMat);
           tip.rotation.set(sz * -0.22, 0, sx * 0.22);
+          const rafter = addPvBox(0.16, 0.16, 1.35, sx * (rw * 0.46), ry + 0.02, sz * (halfD - 0.36), darkBeamMat);
+          rafter.rotation.y = sx * sz * -0.58;
         }
       }
       if (ridge) {
-        addPvBox(rw * 0.96, 0.28, 0.34, 0, ry + lift + 0.08, 0, graniteTrimMat);
+        addPvBox(rw + 0.10, 0.32, 0.38, 0, ry + lift + 0.22, 0, graniteTrimMat);
+        addPvBox(rw + 0.14, 0.12, 0.46, 0, ry + lift + 0.38, 0, eaveTileMat);
         for (const sx of [-1, 1] as const) {
-          addPvBox(0.32, 0.52, 0.32, sx * (rw * 0.45), ry + lift + 0.24, 0, graniteTrimMat);
+          addPvBox(0.32, 0.56, 0.34, sx * (rw * 0.46), ry + lift + 0.42, 0, graniteTrimMat);
+          addPvBox(0.24, 0.20, 0.26, sx * (rw * 0.46), ry + lift + 0.76, 0, gildedMat);
         }
       }
     };
 
-    // Stepped stone foundation plinth
-    const plinthH = 0.72;
-    addPvBox(width + 1.2, plinthH, depth + 1.2, 0, plinthH * 0.5, 0, graniteTrimMat, true);
+    const plinthH = doubleEave ? 0.66 : 0.44;
+    const floorTopY = plinthH;
+    const wallT = 0.28;
+    const wallH = 3.45;
+    const doorHalfW = 1.24; // wide welcoming 2.48m doorway!
+    const doorH = 2.68;
 
-    // Lower hall timber walls, dark walnut corner columns & warm glowing lattice windows/doors
-    const wallH = 3.25;
-    addPvBox(width - 0.3, wallH, depth - 0.3, 0, plinthH + wallH * 0.5, 0, plankWoodMat, true);
+    // 1) Stepped carved granite plinth foundation + decorative skirt band
+    addPvBox(width + 1.35, plinthH, depth + 1.35, 0, plinthH * 0.5, 0, graniteTrimMat, true);
+    addPvBox(width + 1.52, 0.12, depth + 1.52, 0, plinthH - 0.06, 0, stonePadMat);
+    // Warm interior flagstone floor raised 24mm above plinth rim (zero Z-fighting!)
+    addPvBox(width - 0.1, 0.06, depth - 0.1, 0, floorTopY + 0.015, 0, caveFloorMat);
+
+    // 2) Hollow walkable exterior timber walls with carved wainscot, pilasters & bracket frieze (`斗拱额枋`)
+    const wallMidY = floorTopY + wallH * 0.5;
+    // Back wall (solid)
+    addPvBox(width, wallH, wallT, 0, wallMidY, depth * 0.5 - wallT * 0.5, plankWoodMat, true);
+    // Side walls (left & right)
+    for (const sx of [-1, 1] as const) {
+      addPvBox(wallT, wallH, depth, sx * (width * 0.5 - wallT * 0.5), wallMidY, 0, plankWoodMat, true);
+      // Warm glowing side lattice window centered on each side wall
+      const sWin = new THREE.Mesh(track(new THREE.PlaneGeometry(1.72, 1.48)), latticeMat);
+      sWin.position.set(sx * (width * 0.5 + 0.02), floorTopY + 1.82, 0);
+      sWin.rotation.y = sx * Math.PI * 0.5;
+      pv.add(sWin);
+      addPvBox(0.16, 0.11, 1.94, sx * (width * 0.5 + 0.04), floorTopY + 1.06, 0, darkBeamMat);
+      addPvBox(0.16, 0.11, 1.94, sx * (width * 0.5 + 0.04), floorTopY + 2.58, 0, darkBeamMat);
+    }
+    // Front wall split cleanly around centered 2.48m doorway!
+    const sidePierW = width * 0.5 - doorHalfW;
+    const frontZ = -depth * 0.5 + wallT * 0.5;
+    for (const sx of [-1, 1] as const) {
+      const px = sx * (doorHalfW + sidePierW * 0.5);
+      addPvBox(sidePierW, wallH, wallT, px, wallMidY, frontZ, plankWoodMat, true);
+      // Glowing front rice-paper lattice window centered on each flanking wall pier
+      const winW = Math.min(1.65, sidePierW - 0.85);
+      const fWin = new THREE.Mesh(track(new THREE.PlaneGeometry(winW, 1.56)), latticeMat);
+      fWin.position.set(px, floorTopY + 1.82, -depth * 0.5 - 0.02);
+      fWin.rotation.y = Math.PI;
+      pv.add(fWin);
+      addPvBox(winW + 0.22, 0.11, 0.18, px, floorTopY + 1.02, -depth * 0.5 - 0.04, darkBeamMat);
+      addPvBox(winW + 0.22, 0.11, 0.18, px, floorTopY + 2.62, -depth * 0.5 - 0.04, darkBeamMat);
+      // Stone window sill plinth
+      addPvBox(sidePierW - 0.05, 0.86, 0.14, px, floorTopY + 0.43, -depth * 0.5 - 0.03, graniteTrimMat);
+    }
+    // Doorway lintel wall header + dark walnut door frame jambs + granite threshold
+    addPvBox(doorHalfW * 2 + 0.06, wallH - doorH, wallT, 0, floorTopY + doorH + (wallH - doorH) * 0.5, frontZ, plankWoodMat);
+    addPvBox(0.20, doorH + 0.08, wallT + 0.16, -doorHalfW, floorTopY + doorH * 0.5, frontZ, darkBeamMat);
+    addPvBox(0.20, doorH + 0.08, wallT + 0.16, doorHalfW, floorTopY + doorH * 0.5, frontZ, darkBeamMat);
+    addPvBox(doorHalfW * 2 + 0.36, 0.20, wallT + 0.18, 0, floorTopY + doorH + 0.05, frontZ, darkBeamMat);
+    addPvBox(doorHalfW * 2 + 0.24, 0.08, wallT + 0.20, 0, floorTopY + 0.04, frontZ, graniteTrimMat);
+
+    // Open carved double wooden doors swung gracefully inward (leaving clear 2.3m entry!)
+    for (const sx of [-1, 1] as const) {
+      const leaf = addPvBox(doorHalfW - 0.06, doorH - 0.08, 0.08, sx * (doorHalfW - 0.08), floorTopY + doorH * 0.5, frontZ + 0.65, plankWoodMat);
+      leaf.rotation.y = sx * Math.PI * 0.48;
+      // Brass door ring accent
+      const knocker = new THREE.Mesh(track(new THREE.TorusGeometry(0.08, 0.015, 6, 12)), gildedMat);
+      knocker.position.set(sx * (doorHalfW - 0.13), floorTopY + 1.25, frontZ + 0.96);
+      knocker.rotation.y = Math.PI * 0.5;
+      pv.add(knocker);
+    }
+
+    // Perimeter dark timber columns, top eave beam & decorative `雀替` bracket frieze
     for (const sx of [-1, 1] as const) {
       for (const sz of [-1, 1] as const) {
-        addPvBox(0.34, wallH + 0.2, 0.34, sx * (width * 0.48), plinthH + wallH * 0.5, sz * (depth * 0.48), darkBeamMat);
+        addPvBox(0.32, wallH + 0.16, 0.32, sx * (width * 0.49), wallMidY, sz * (depth * 0.49), darkBeamMat, true);
+        addPvBox(0.46, 0.16, 0.46, sx * (width * 0.49), floorTopY + 0.08, sz * (depth * 0.49), graniteTrimMat);
       }
     }
-    // Glowing front/back lattice bays + warm corner hanging lanterns
-    for (const fz of [-1, 1] as const) {
-      const bayCount = Math.max(2, Math.floor(width / 3.0));
-      for (let bi = 0; bi < bayCount; bi++) {
-        const bx = -width * 0.34 + (bayCount > 1 ? (bi / (bayCount - 1)) * width * 0.68 : 0);
-        addPvBox(1.55, 2.05, 0.08, bx, plinthH + 1.38, fz * (depth * 0.48 + 0.02), latticeMat);
+    // Exposed bracket frieze band encircling top of hall walls (skip brackets behind centered entrance signboard!)
+    addPvBox(width + 0.44, 0.24, depth + 0.44, 0, floorTopY + wallH - 0.10, 0, darkBeamMat);
+    addPvBox(width + 0.62, 0.09, depth + 0.62, 0, floorTopY + wallH + 0.06, 0, gildedMat);
+    for (let bx = -width * 0.42; bx <= width * 0.42 + 0.01; bx += 1.05) {
+      if (Math.abs(bx) >= 1.55) {
+        addPvBox(0.20, 0.18, 0.42, bx, floorTopY + wallH - 0.24, -depth * 0.5 - 0.10, darkBeamMat);
       }
+      addPvBox(0.20, 0.18, 0.42, bx, floorTopY + wallH - 0.24, depth * 0.5 + 0.10, darkBeamMat);
     }
+
+    // Framed gold-on-obsidian entrance signboard (`南禅房` / `北禅房`, mounted clearly forward of frieze & cornice!)
+    const signCenterY = floorTopY + doorH + 0.36;
+    const signFrame = addPvBox(2.74, 0.88, 0.12, 0, signCenterY, -depth * 0.5 - 0.34, darkBeamMat);
+    signFrame.name = `${id}_SIGN_FRAME`;
+    const signPlane = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(2.50, 0.78)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: track(makeSignTexture(title, subtitle)),
+          roughness: 0.88,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      ),
+    );
+    signPlane.position.set(0, signCenterY, -depth * 0.5 - 0.415);
+    signPlane.rotation.y = Math.PI;
+    pv.add(signPlane);
+
+    // Paired warm hanging silk palace lanterns flanking the main doorway under the eaves
     for (const sx of [-1, 1] as const) {
-      const lan = new THREE.Mesh(wallLanternGeo, lanternGlowMat);
-      lan.position.set(sx * (width * 0.42), plinthH + 2.65, depth * 0.56 + 0.2);
+      addPvBox(0.05, 0.42, 0.05, sx * (doorHalfW + 0.58), floorTopY + wallH - 0.34, -depth * 0.5 - 0.46, darkBeamMat);
+      const lan = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.15, 0.38, 10)), lanternGlowMat);
+      lan.position.set(sx * (doorHalfW + 0.58), floorTopY + wallH - 0.68, -depth * 0.5 - 0.46);
       pv.add(lan);
+      const lanCap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 10)), darkBeamMat);
+      lanCap.position.set(sx * (doorHalfW + 0.58), floorTopY + wallH - 0.49, -depth * 0.5 - 0.46);
+      pv.add(lanCap);
     }
 
-    // Lower skirt eave
-    const lowerEaveY = plinthH + wallH;
-    addSlopedRoof(width + 2.6, depth + 2.6, lowerEaveY - 0.12, 0.34, !doubleEave);
+    // Broad carved two-tone granite porch steps (dark slate risers + overhanging weathered bullnose treads!)
+    if (withEntrySteps) {
+      const stepCount = doubleEave ? 3 : 2;
+      const stepW = 3.2;
+      const stepD = doubleEave ? 0.42 : 0.36;
+      const stepStartZ = -depth * 0.5 - 0.56;
+      for (let si = 0; si < stepCount; si++) {
+        const sh = ((stepCount - si) / stepCount) * plinthH;
+        const sz = stepStartZ - si * stepD;
+        addPvBox(stepW, Math.max(0.06, sh - 0.055), stepD, 0, Math.max(0.06, sh - 0.055) * 0.5, sz, stairRiserMat, true);
+        addPvBox(stepW + 0.06, 0.065, stepD + 0.05, 0, sh - 0.032, sz - 0.015, stairTreadMat, true);
+      }
+      for (const sx of [-1, 1] as const) {
+        const cheekLen = stepCount * stepD + 0.16;
+        const cheekZ = stepStartZ - (stepCount - 1) * stepD * 0.5;
+        addPvBox(0.28, plinthH + 0.04, cheekLen, sx * (stepW * 0.5 + 0.14), (plinthH + 0.04) * 0.5, cheekZ, terraceWallMat, true);
+        addPvBox(0.34, 0.08, cheekLen + 0.06, sx * (stepW * 0.5 + 0.14), plinthH + 0.08, cheekZ, cheekCapMat, true);
+      }
+      const stA = toLocalZ(stepStartZ + 0.18);
+      const stB = toLocalZ(stepStartZ - stepCount * stepD);
+      walkables.push(
+        makeOrientedWalkableQuad({
+          id: `WALK_CLIFF_${id}_STAIR`,
+          label: `${title}台阶级`,
+          priority: 7.5,
+          kind: "stair",
+          ax: toWorldX(cx),
+          ay: baseY + plinthH,
+          az: toWorldZ(stA),
+          bx: toWorldX(cx),
+          by: baseY,
+          bz: toWorldZ(stB),
+          widthM: stepW + 0.2,
+        }),
+      );
+    }
 
-    // Upper clerestory + sweeping double-eave flying grey-slate roof!
+    // --- Full `#28S`-Grade Walkable Zen Hall Interior Furnishings ---
+    const innerBackZ = depth * 0.5 - wallT;
+    // Walnut wainscoting dado around interior walls & ceiling tie beams
+    addPvBox(width - 0.56, 0.88, 0.08, 0, floorTopY + 0.44, innerBackZ - 0.04, darkBeamMat);
+    for (const sx of [-1, 1] as const) {
+      addPvBox(0.08, 0.88, depth - 0.6, sx * (width * 0.5 - wallT - 0.04), floorTopY + 0.44, 0, darkBeamMat);
+    }
+    for (const bz of [-depth * 0.24, 0, depth * 0.24]) {
+      addPvBox(width - 0.3, 0.18, 0.20, 0, floorTopY + wallH - 0.22, bz, darkBeamMat);
+    }
+    // Broad woven straw meditation mat (`草席`)
+    addPvBox(width - 2.4, 0.032, depth - 2.4, 0, floorTopY + 0.046, 0.15, reedMat);
+    // Low cinnabar lacquer meditation desk (`案几`) w/ brass censer, celadon teapot, teacups, sutra scroll & oil lamp
+    addPvBox(2.25, 0.46, 0.92, 0, floorTopY + 0.26, 0.42, darkBeamMat, true);
+    addPvBox(2.08, 0.055, 0.76, 0, floorTopY + 0.515, 0.42, cinnabarMat);
+    const censer = new THREE.Mesh(track(new THREE.CylinderGeometry(0.10, 0.085, 0.14, 12)), gildedMat);
+    censer.position.set(0, floorTopY + 0.61, 0.42);
+    const teapot = new THREE.Mesh(track(new THREE.SphereGeometry(0.105, 10, 8)), ceramicMat);
+    teapot.position.set(-0.56, floorTopY + 0.64, 0.40);
+    const lamp = new THREE.Mesh(track(new THREE.SphereGeometry(0.075, 8, 8)), lanternGlowMat);
+    lamp.position.set(0.84, floorTopY + 0.63, 0.30);
+    pv.add(censer, teapot, lamp);
+    addPvBox(0.46, 0.035, 0.66, 0.50, floorTopY + 0.56, 0.44, whiteMarbleMat).rotation.y = -0.15;
+    for (const dx of [-0.36, -0.74]) {
+      const cup = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.034, 0.078, 8)), ceramicMat);
+      cup.position.set(dx, floorTopY + 0.58, 0.28);
+      pv.add(cup);
+    }
+    // Centered crimson meditation cushions (`蒲团` — main + two flanking guest cushions)
+    for (const [qx, qz] of [[0, -0.72], [-1.32, -0.68], [1.32, -0.68]] as Array<[number, number]>) {
+      const cush = new THREE.Mesh(track(new THREE.CylinderGeometry(0.42, 0.45, 0.14, 16)), cushionMat);
+      cush.position.set(qx, floorTopY + 0.125, qz);
+      pv.add(cush);
+    }
+    // Carved wooden Zen meditation cot (`禅榻`) against side wall w/ folded saffron blanket & bolster
+    const cotX = -width * 0.5 + 1.05;
+    addPvBox(1.22, 0.40, 2.45, cotX, floorTopY + 0.22, 0.4, darkBeamMat, true);
+    addPvBox(1.10, 0.12, 2.30, cotX, floorTopY + 0.48, 0.4, cushionMat);
+    addPvBox(1.04, 0.12, 0.88, cotX, floorTopY + 0.58, 0.92, saffronMat);
+    const bol = new THREE.Mesh(track(new THREE.CylinderGeometry(0.12, 0.12, 0.72, 10)), reedMat);
+    bol.rotation.z = Math.PI * 0.5;
+    bol.position.set(cotX, floorTopY + 0.65, 1.32);
+    pv.add(bol);
+    // Tall carved sutra bookcase (`经架`) against opposite rear corner lined with silk sutra volumes
+    const rackX = width * 0.5 - 1.55;
+    addPvBox(1.62, 2.02, 0.40, rackX, floorTopY + 1.01, innerBackZ - 0.32, darkBeamMat, true);
+    for (const sy of [0.56, 1.04, 1.52]) {
+      addPvBox(1.48, 0.045, 0.34, rackX, floorTopY + sy, innerBackZ - 0.30, plankWoodMat);
+      for (let k = 0; k < 4; k++) {
+        addPvBox(0.22, 0.28, 0.22, rackX - 0.45 + k * 0.30, floorTopY + sy + 0.17, innerBackZ - 0.29, k % 2 === 0 ? saffronMat : cinnabarMat);
+      }
+    }
+    // Potted indoor zen bamboo planter near front-right corner
+    const potX = width * 0.5 - 0.95;
+    const potZ = -depth * 0.5 + 1.25;
+    const pot = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.21, 0.44, 10)), ceramicMat);
+    pot.position.set(potX, floorTopY + 0.24, potZ);
+    pv.add(pot);
+    for (const [bx, bz, bh] of [[-0.06, 0.03, 1.42], [0.07, -0.04, 1.62]] as Array<[number, number, number]>) {
+      const st = new THREE.Mesh(track(new THREE.CylinderGeometry(0.025, 0.034, bh, 6)), bambooMat);
+      st.position.set(potX + bx, floorTopY + 0.44 + bh * 0.5, potZ + bz);
+      const tf = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.20, 0)), bambooMat);
+      tf.scale.set(1.15, 0.62, 1.15);
+      tf.position.set(potX + bx, floorTopY + 0.44 + bh, potZ + bz);
+      pv.add(st, tf);
+    }
+    // Hanging calligraphy poem scroll on inner back wall (`诗匾`)
+    const poem = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.06, 1.50)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: makePoemPlaqueTexture(poemTitle, poemLines, "#251a14"),
+          roughness: 0.85,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      ),
+    );
+    poem.position.set(-width * 0.5 + 1.65, floorTopY + 1.98, innerBackZ - 0.08);
+    poem.rotation.y = Math.PI;
+    pv.add(poem);
+
+    // Carved stone Buddha altar niche against back wall featuring refined `addSculptedCaveBuddha`!
+    addPvBox(1.88, 0.72, 0.88, 0, floorTopY + 0.36, innerBackZ - 0.52, graniteTrimMat, true);
+    addPvBox(1.98, 0.08, 0.96, 0, floorTopY + 0.74, innerBackZ - 0.52, cinnabarMat);
+    const altarBuddhaHolder = new THREE.Group();
+    altarBuddhaHolder.rotation.y = Math.PI;
+    altarBuddhaHolder.position.set(0, floorTopY + 0.78, innerBackZ - 0.52);
+    addSculptedCaveBuddha(altarBuddhaHolder, 0, 0, 0, 0.88);
+    pv.add(altarBuddhaHolder);
+
+    // Twin warm hanging interior silk lanterns + soft warm golden glow lighting the whole room
+    for (const lz of [-0.85, 0.85]) {
+      addPvBox(0.04, 0.52, 0.04, 0, floorTopY + wallH - 0.44, lz, darkBeamMat);
+      const il = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.15, 0.38, 10)), lanternGlowMat);
+      il.position.set(0, floorTopY + wallH - 0.82, lz);
+      pv.add(il);
+    }
+    const innerLight = new THREE.PointLight(0xffb862, 2.8, 16, 1.35);
+    innerLight.position.set(0, floorTopY + 2.35, -0.2);
+    pv.add(innerLight);
+
+    // Sweeping lower skirt eave roof (solid soffit + extruded gables + ribbed grey-slate clay tiles!)
+    const lowerEaveY = floorTopY + wallH;
+    addSlopedRoof(width + 2.6, depth + 2.6, lowerEaveY - 0.06, 0.32, !doubleEave, width, depth);
+
+    // Upper clerestory + sweeping double-eave flying grey-slate roof for grand `北禅房`!
     if (doubleEave) {
-      const upH = 1.65;
-      addPvBox(width * 0.72, upH, depth * 0.68, 0, lowerEaveY + upH * 0.5 + 0.25, 0, darkBeamMat, true);
-      addPvBox(width * 0.52, 0.72, depth * 0.70, 0, lowerEaveY + 1.15, 0, latticeMat);
-      addSlopedRoof(width * 0.92 + 1.8, depth * 0.88 + 1.8, lowerEaveY + upH + 0.22, 0.42, true);
+      const upH = 1.62;
+      const upW = width * 0.72;
+      const upD = depth * 0.68;
+      addPvBox(upW, upH, upD, 0, lowerEaveY + upH * 0.5 + 0.18, 0, darkBeamMat, true);
+      for (const fz of [-1, 1] as const) {
+        const upLat = new THREE.Mesh(track(new THREE.PlaneGeometry(width * 0.46, 0.62)), latticeMat);
+        upLat.position.set(0, lowerEaveY + 1.06, fz * (upD * 0.505));
+        if (fz < 0) upLat.rotation.y = Math.PI;
+        pv.add(upLat);
+      }
+      addSlopedRoof(width * 0.92 + 2.0, depth * 0.86 + 2.0, lowerEaveY + upH + 0.14, 0.42, true, upW, upD);
     }
 
-    // Warm interior courtyard ambient spill light
-    const pLight = new THREE.PointLight(0xffb45c, 2.2, 16, 1.4);
-    pLight.position.set(0, plinthH + 2.0, depth * 0.5 + 1.4);
-    pv.add(pLight);
+    // Subtle exterior welcome courtyard spill light
+    const extLight = new THREE.PointLight(0xffb45c, 2.1, 14, 1.45);
+    extLight.position.set(0, floorTopY + 2.1, -depth * 0.5 - 1.5);
+    pv.add(extLight);
 
     cliffGroup.add(pv);
 
-    // Solid axis-aligned collider matching pavilion footprint
-    const hw = width * 0.55;
-    const hd = depth * 0.55;
-    colliders.push({
-      id: `COL_CLIFF_COURTYARD_${id}`,
-      minX: Math.min(toWorldX(cx - hw), toWorldX(cx + hw)),
-      maxX: Math.max(toWorldX(cx - hw), toWorldX(cx + hw)),
-      minZ: Math.min(toWorldZ(cz - hd), toWorldZ(cz + hd)),
-      maxZ: Math.max(toWorldZ(cz - hd), toWorldZ(cz + hd)),
-      minY: oy + baseY,
-      maxY: oy + baseY + 8.5,
-      kind: "wall",
-    });
+    // Exact walkable interior floor slab!
+    const wMinX = Math.min(toWorldX(cx - width * 0.5 + wallT + 0.05), toWorldX(cx + width * 0.5 - wallT - 0.05));
+    const wMaxX = Math.max(toWorldX(cx - width * 0.5 + wallT + 0.05), toWorldX(cx + width * 0.5 - wallT - 0.05));
+    const wMinZ = Math.min(toWorldZ(cz - depth * 0.5 - 0.35), toWorldZ(cz + depth * 0.5 - wallT - 0.05));
+    const wMaxZ = Math.max(toWorldZ(cz - depth * 0.5 - 0.35), toWorldZ(cz + depth * 0.5 - wallT - 0.05));
+    walkables.push(
+      makeRectWalkable({
+        id: `WALK_CLIFF_${id}_INTERIOR`,
+        label: title,
+        priority: 8,
+        kind: "interior",
+        minX: wMinX,
+        maxX: wMaxX,
+        minZ: wMinZ,
+        maxZ: wMaxZ,
+        yFn: () => baseY + floorTopY + 0.045,
+      }),
+    );
+
+    // Perimeter wall colliders leaving the centered 2.48m doorway 100% OPEN to walk through!
+    const pushWallCol = (tag: string, lx0: number, lx1: number, lz0: number, lz1: number) => {
+      const aX = toWorldX(toLocalX(lx0));
+      const bX = toWorldX(toLocalX(lx1));
+      const aZ = toWorldZ(toLocalZ(lz0));
+      const bZ = toWorldZ(toLocalZ(lz1));
+      colliders.push({
+        id: `COL_CLIFF_${id}_${tag}`,
+        minX: Math.min(aX, bX),
+        maxX: Math.max(aX, bX),
+        minZ: Math.min(aZ, bZ),
+        maxZ: Math.max(aZ, bZ),
+        minY: oy + baseY,
+        maxY: oy + baseY + 6.5,
+        kind: "wall",
+      });
+    };
+    const hw = width * 0.5;
+    const hd = depth * 0.5;
+    pushWallCol("BACK", -hw, hw, hd - wallT, hd + 0.1);
+    pushWallCol("LEFT", -hw - 0.1, -hw + wallT, -hd, hd);
+    pushWallCol("RIGHT", hw - wallT, hw + 0.1, -hd, hd);
+    pushWallCol("FRONT_L", -hw, -doorHalfW, -hd - 0.1, -hd + wallT);
+    pushWallCol("FRONT_R", doorHalfW, hw, -hd - 0.1, -hd + wallT);
   };
 
-  // Helper: twisted sculptural courtyard bonsai pine (`盆景迎客松`) in stone planter
-  const addCourtyardBonsaiPine = (px: number, py: number, pz: number, lean: number, scale: number) => {
+  // Helper: varied, naturally growing courtyard specimen trees (distinct species & seeded silhouettes — zero clones!)
+  const addNaturalCourtyardTree = (
+    px: number,
+    py: number,
+    pz: number,
+    kind: "pine" | "maple" | "bamboo",
+    seed: number,
+    scale: number,
+  ) => {
+    const rand = mulberry32(seed);
     const bp = new THREE.Group();
+    bp.name = `COURTYARD_NATURAL_${kind.toUpperCase()}`;
     bp.position.set(px, py, pz);
     bp.scale.setScalar(scale);
-    const planter = new THREE.Mesh(track(new THREE.CylinderGeometry(1.05, 0.92, 0.55, 8)), graniteTrimMat);
-    planter.position.y = 0.275;
-    bp.add(planter);
-    const trunk = new THREE.Mesh(track(new THREE.CylinderGeometry(0.14, 0.26, 2.9, 7)), pineBarkMat);
-    trunk.rotation.z = lean;
-    trunk.position.set(-Math.sin(lean) * 0.65, 1.65, 0);
+
+    // Subtle low weathered ashlar granite ground planter ring with moss bed & natural garden stones
+    const planterH = kind === "bamboo" ? 0.34 : 0.42;
+    const planterR = kind === "bamboo" ? 1.18 : 1.08;
+    const planter = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(planterR, planterR * 0.94, planterH, 10)),
+      terraceWallMat,
+    );
+    planter.position.y = planterH * 0.5;
+    planter.castShadow = true;
+    planter.receiveShadow = true;
+    const rim = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(planterR + 0.08, planterR + 0.05, 0.09, 10)),
+      cheekCapMat,
+    );
+    rim.position.y = planterH + 0.035;
+    const soil = new THREE.Mesh(track(new THREE.SphereGeometry(planterR - 0.06, 12, 8)), mossMat);
+    soil.scale.set(1, 0.16, 1);
+    soil.position.y = planterH;
+    bp.add(planter, rim, soil);
+    for (let rk = 0; rk < 3; rk++) {
+      const ra = rand() * Math.PI * 2;
+      const rr = (0.38 + rand() * 0.44) * planterR;
+      const rock = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.15 + rand() * 0.11, 1)), stairRiserMat);
+      rock.scale.set(1.25, 0.55 + rand() * 0.25, 0.95);
+      rock.position.set(Math.cos(ra) * rr, planterH + 0.09, Math.sin(ra) * rr);
+      rock.rotation.y = rand() * Math.PI;
+      bp.add(rock);
+    }
+
+    if (kind === "bamboo") {
+      // Natural slender arching segmented `翠竹丛` clump with varied culm heights & airy leaf sprays
+      const bambooLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x3b6330, roughness: 0.86 }));
+      const bambooLightMat = track(new THREE.MeshStandardMaterial({ color: 0x4f7a38, roughness: 0.84 }));
+      const culmCount = 8 + Math.floor(rand() * 3);
+      for (let i = 0; i < culmCount; i++) {
+        const a = (i / culmCount) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+        const rad = 0.16 + rand() * 0.56;
+        const bx = Math.cos(a) * rad;
+        const bz = Math.sin(a) * rad;
+        const h = 3.2 + rand() * 2.2;
+        const leanX = Math.cos(a) * (0.28 + rand() * 0.42);
+        const leanZ = Math.sin(a) * (0.28 + rand() * 0.42);
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(bx, planterH - 0.05, bz),
+          new THREE.Vector3(bx + leanX * 0.35, planterH + h * 0.45, bz + leanZ * 0.35),
+          new THREE.Vector3(bx + leanX, planterH + h, bz + leanZ),
+        ]);
+        const culm = new THREE.Mesh(track(new THREE.TubeGeometry(curve, 12, 0.036 + rand() * 0.018, 6, false)), bambooMat);
+        culm.castShadow = true;
+        bp.add(culm);
+        for (const t of [0.62, 0.80, 0.96]) {
+          const pt = curve.getPoint(t);
+          const spray = new THREE.Mesh(track(new THREE.SphereGeometry(0.42 + rand() * 0.24, 10, 7)), rand() > 0.4 ? bambooLeafMat : bambooLightMat);
+          spray.scale.set(1.35, 0.46, 1.15);
+          spray.position.set(pt.x + (rand() - 0.5) * 0.25, pt.y + 0.12, pt.z + (rand() - 0.5) * 0.25);
+          spray.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
+          bp.add(spray);
+        }
+      }
+      cliffGroup.add(bp);
+      return;
+    }
+
+    // Smoothly shaded rounded organic foliage tuft helper (zero chunky flat-faceted polyhedrons!)
+    const tuftGeo = track(new THREE.SphereGeometry(0.56, 12, 9));
+    const leafColors =
+      kind === "maple"
+        ? [0x587039, 0x7c863a, 0x9c6e35, 0x4b6332] // subtle mountain-temple autumn olive-gold-green palette!
+        : [0x2c4b27, 0x355830, 0x264223, 0x3f6436];
+    const leafMats = leafColors.map((hex) => track(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.88 })));
+
+    const height = kind === "maple" ? 3.8 + rand() * 0.8 : 4.2 + rand() * 1.1;
+    const sweepAng = rand() * Math.PI * 2;
+    const sweepDist = kind === "maple" ? 0.55 + rand() * 0.45 : 0.72 + rand() * 0.58;
+    const sx = Math.cos(sweepAng);
+    const sz = Math.sin(sweepAng);
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, planterH - 0.04, 0),
+      new THREE.Vector3(sx * sweepDist * 0.22, planterH + height * 0.24, sz * sweepDist * 0.22),
+      new THREE.Vector3(sx * sweepDist * 0.72, planterH + height * 0.52, sz * sweepDist * 0.58 + (rand() - 0.5) * 0.35),
+      new THREE.Vector3(sx * sweepDist * 0.48, planterH + height * 0.80, sz * sweepDist * 0.45 + (rand() - 0.5) * 0.4),
+      new THREE.Vector3(sx * sweepDist * 0.34, planterH + height, sz * sweepDist * 0.32),
+    ]);
+    const trunkGeo = track(new THREE.TubeGeometry(trunkCurve, 18, 0.17, 9, false));
+    const tPos = trunkGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < tPos.count; i++) {
+      const y = tPos.getY(i);
+      const t = THREE.MathUtils.clamp((y - planterH) / height, 0, 1);
+      const cPt = trunkCurve.getPoint(t);
+      const taper = 1.32 - t * 0.76;
+      tPos.setXYZ(
+        i,
+        cPt.x + (tPos.getX(i) - cPt.x) * taper,
+        cPt.y + (tPos.getY(i) - cPt.y) * taper,
+        cPt.z + (tPos.getZ(i) - cPt.z) * taper,
+      );
+    }
+    trunkGeo.computeVertexNormals();
+    const trunk = new THREE.Mesh(trunkGeo, pineBarkMat);
+    trunk.castShadow = true;
     bp.add(trunk);
-    const padGeo = track(new THREE.SphereGeometry(0.95, 9, 7));
-    for (const [dx, dy, dz, sx, sy, sz] of [
-      [-Math.sin(lean) * 1.2, 2.85, 0.2, 1.45, 0.36, 1.1],
-      [-Math.sin(lean) * 1.7, 2.25, -0.35, 1.15, 0.34, 0.92],
-      [-Math.sin(lean) * 0.5, 3.25, -0.15, 1.05, 0.32, 0.88],
-    ] as Array<[number, number, number, number, number, number]>) {
-      const pad = new THREE.Mesh(padGeo, pineNeedleMat);
-      pad.position.set(dx, dy, dz);
-      pad.scale.set(sx, sy, sz);
-      bp.add(pad);
+
+    const branchCount = kind === "maple" ? 5 : 4;
+    for (let b = 0; b < branchCount; b++) {
+      const tAttach = 0.42 + (b / branchCount) * 0.44 + (rand() - 0.5) * 0.06;
+      const basePt = trunkCurve.getPoint(THREE.MathUtils.clamp(tAttach, 0.38, 0.88));
+      const bAng = (b / branchCount) * Math.PI * 2 + rand() * 0.65;
+      const bLen = (kind === "maple" ? 1.25 : 1.15) + rand() * 0.65;
+      const bLift = 0.45 + rand() * 0.55;
+      const midPt = new THREE.Vector3(
+        basePt.x + Math.cos(bAng) * bLen * 0.55,
+        basePt.y + bLift * 0.65,
+        basePt.z + Math.sin(bAng) * bLen * 0.55,
+      );
+      const tipPt = new THREE.Vector3(
+        basePt.x + Math.cos(bAng) * bLen,
+        basePt.y + bLift,
+        basePt.z + Math.sin(bAng) * bLen,
+      );
+      const limb = new THREE.Mesh(
+        track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([basePt, midPt, tipPt]), 10, 0.065 + (1 - tAttach) * 0.045, 7, false)),
+        pineBarkMat,
+      );
+      limb.castShadow = true;
+      bp.add(limb);
+
+      // Soft airy layered foliage cluster around each natural limb tip
+      const subClusters = 3 + Math.floor(rand() * 2);
+      for (let sc = 0; sc < subClusters; sc++) {
+        const m = new THREE.Mesh(tuftGeo, leafMats[Math.floor(rand() * leafMats.length)]);
+        m.position.set(
+          tipPt.x + (rand() - 0.5) * 0.72,
+          tipPt.y + 0.16 + (rand() - 0.4) * 0.36,
+          tipPt.z + (rand() - 0.5) * 0.72,
+        );
+        const rx = 0.78 + rand() * 0.56;
+        const ry = kind === "maple" ? 0.48 + rand() * 0.24 : 0.38 + rand() * 0.20;
+        const rz = 0.74 + rand() * 0.50;
+        m.scale.set(rx, ry, rz);
+        m.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI, (rand() - 0.5) * 0.22);
+        m.castShadow = true;
+        bp.add(m);
+      }
+    }
+    // Crown apex soft rounded cluster
+    const topPt = trunkCurve.getPoint(1.0);
+    for (let tc = 0; tc < 3; tc++) {
+      const m = new THREE.Mesh(tuftGeo, leafMats[Math.floor(rand() * leafMats.length)]);
+      m.position.set(
+        topPt.x + (rand() - 0.5) * 0.68,
+        topPt.y + 0.18 + tc * 0.14,
+        topPt.z + (rand() - 0.5) * 0.68,
+      );
+      m.scale.set(0.95 + rand() * 0.38, 0.44 + rand() * 0.18, 0.90 + rand() * 0.36);
+      m.castShadow = true;
+      bp.add(m);
     }
     cliffGroup.add(bp);
   };
 
-  // 1) Raised terrace & mid-ground pavilion `栖云阁` tucked right beneath the east flank of Left Tier 4!
-  addLocalBox(12.2, 1.4, 8.8, -44.5, CLIFF_FOOT_PLAZA_Y + 0.7, 5.8, graniteTrimMat, true);
-  // Terrace low stone balustrade railing overlooking the courtyard plaza
-  addLocalBox(12.2, 0.78, 0.24, -44.5, CLIFF_FOOT_PLAZA_Y + 1.78, 10.05, graniteTrimMat);
-  addTraditionalPavilion("XIYUNGE", -44.5, CLIFF_FOOT_PLAZA_Y + 1.4, 5.4, 8.8, 6.0, 0.14, false);
+  // 1) Raised carved ashlar stone terrace & refined walkable **`南禅房`** (doorway facing NORTH `local +Z`!)
+  addLocalBox(12.4, 1.4, 8.8, -44.5, CLIFF_FOOT_PLAZA_Y + 0.7, 5.8, terraceWallMat, true);
+  // Subtle dark carved coping rim crowning the terrace masonry wall
+  addLocalBox(12.6, 0.12, 9.0, -44.5, CLIFF_FOOT_PLAZA_Y + 1.38, 5.8, cheekCapMat, true);
+  // Split terrace balustrade railing leaving a clear 3.4m central stair opening at local X ∈ [-46.2, -42.8]!
+  addLocalBox(4.3, 0.74, 0.24, -48.35, CLIFF_FOOT_PLAZA_Y + 1.77, 10.05, terraceWallMat);
+  addLocalBox(4.3, 0.74, 0.24, -40.65, CLIFF_FOOT_PLAZA_Y + 1.77, 10.05, terraceWallMat);
+  addLocalBox(4.38, 0.09, 0.32, -48.35, CLIFF_FOOT_PLAZA_Y + 2.18, 10.05, cheekCapMat);
+  addLocalBox(4.38, 0.09, 0.32, -40.65, CLIFF_FOOT_PLAZA_Y + 2.18, 10.05, cheekCapMat);
+  // Central 6-step two-tone carved granite staircase (dark slate risers + warm weathered bullnose treads!)
+  for (let ti = 0; ti < 6; ti++) {
+    const sh = ((6 - ti) / 6) * 1.4;
+    const riserH = Math.max(0.08, sh - 0.065);
+    const sz = 10.32 + ti * 0.42;
+    addLocalBox(3.4, riserH, 0.42, -44.5, CLIFF_FOOT_PLAZA_Y + riserH * 0.5, sz, stairRiserMat, true);
+    addLocalBox(3.46, 0.072, 0.47, -44.5, CLIFF_FOOT_PLAZA_Y + sh - 0.036, sz + 0.02, stairTreadMat, true);
+  }
+  // Carved masonry stair cheek walls with dark bluestone coping caps & lotus-bud corner newel posts (`望柱`)!
+  for (const sx of [-1, 1] as const) {
+    const cx = -44.5 + sx * 1.86;
+    addLocalBox(0.32, 1.46, 2.75, cx, CLIFF_FOOT_PLAZA_Y + 0.73, 11.35, terraceWallMat, true);
+    addLocalBox(0.38, 0.10, 2.86, cx, CLIFF_FOOT_PLAZA_Y + 1.50, 11.35, cheekCapMat, true);
+    // Top & foot newel posts with lotus finials
+    for (const [nz, nh] of [[10.05, 2.38], [12.70, 1.56]] as Array<[number, number]>) {
+      addLocalBox(0.36, nh, 0.36, cx, CLIFF_FOOT_PLAZA_Y + nh * 0.5, nz, stairRiserMat, true);
+      const cap = new THREE.Mesh(track(new THREE.SphereGeometry(0.15, 10, 8)), cheekCapMat);
+      cap.scale.set(1, 1.25, 1);
+      cap.position.set(cx, CLIFF_FOOT_PLAZA_Y + nh + 0.12, nz);
+      cliffGroup.add(cap);
+    }
+  }
+  walkables.push(
+    makeRectWalkable({
+      id: "WALK_CLIFF_SOUTH_ZEN_TERRACE",
+      label: "南禅房台基平台",
+      priority: 7,
+      kind: "platform",
+      minX: Math.min(toWorldX(-50.5), toWorldX(-38.5)),
+      maxX: Math.max(toWorldX(-50.5), toWorldX(-38.5)),
+      minZ: Math.min(toWorldZ(1.6), toWorldZ(10.2)),
+      maxZ: Math.max(toWorldZ(1.6), toWorldZ(10.2)),
+      yFn: () => CLIFF_FOOT_PLAZA_Y + 1.4,
+    }),
+    makeOrientedWalkableQuad({
+      id: "WALK_CLIFF_SOUTH_ZEN_TERRACE_STAIR",
+      label: "南禅房石阶",
+      priority: 7.4,
+      kind: "stair",
+      ax: toWorldX(-44.5),
+      ay: CLIFF_FOOT_PLAZA_Y + 1.4,
+      az: toWorldZ(10.1),
+      bx: toWorldX(-44.5),
+      by: CLIFF_FOOT_PLAZA_Y,
+      bz: toWorldZ(12.65),
+      widthM: 3.4,
+    }),
+  );
+  addZenHallPavilion(
+    "SOUTH_ZEN",
+    "南禅房",
+    "松影禅窗 · 听风品茗",
+    "松声静处",
+    ["一帘松影映禅窗", "半盏清茶涤世尘", "山静日长心自定", "风来竹韵悟真如"],
+    -44.5,
+    CLIFF_FOOT_PLAZA_Y + 1.4,
+    5.0,
+    8.8,
+    5.8,
+    Math.PI,
+    false,
+    true,
+  );
 
-  // 2) Foreground grand double-eave grey-slate hall `迎云寮` framing the bottom-left corner of the courtyard!
-  // Leaves a wide 11m+ clear arrival walkway between `迎云寮` (Z=16.6..25) and `栖云阁` (Z=2..10)!
-  addTraditionalPavilion("YINGYUNLIAO", -36.5, CLIFF_FOOT_PLAZA_Y, 21.0, 11.4, 7.6, 0.24, true);
+  // 2) Grand double-eave grey-slate walkable **`北禅房`** (shifted back 12.5m to nestle right near rear cliff wall!)
+  addZenHallPavilion(
+    "NORTH_ZEN",
+    "北禅房",
+    "清风入户 · 静坐观心",
+    "清心坐禅",
+    ["云绕层峦护净堂", "灯明古刹照玄关", "万缘放下归虚寂", "坐看春风渡远山"],
+    -36.5,
+    CLIFF_FOOT_PLAZA_Y,
+    33.5,
+    11.4,
+    7.6,
+    0,
+    true,
+    true,
+  );
 
-  // Low grey-brick courtyard walls framing the south/west edge of the foreground hall (clear of walkway!)
-  addLocalBox(8.6, 1.65, 0.55, -24.5, CLIFF_FOOT_PLAZA_Y + 0.82, 23.2, graniteTrimMat, true);
-  addLocalBox(8.8, 0.22, 0.76, -24.5, CLIFF_FOOT_PLAZA_Y + 1.72, 23.2, eaveTileMat);
+  // Low grey-brick courtyard wall shifted back together with `北禅房` (world X=20.2..28.8, Z=-340.7)
+  addLocalBox(8.6, 1.65, 0.55, -24.5, CLIFF_FOOT_PLAZA_Y + 0.82, 35.7, terraceWallMat, true);
+  addLocalBox(8.8, 0.22, 0.76, -24.5, CLIFF_FOOT_PLAZA_Y + 1.72, 35.7, eaveTileMat);
 
-  // Sculpted courtyard bonsai pines (`迎客松`) grounding the pavilions (matching reference painting!)
-  addCourtyardBonsaiPine(-29.2, CLIFF_FOOT_PLAZA_Y, 19.6, 0.28, 1.05);
-  addCourtyardBonsaiPine(-44.8, CLIFF_FOOT_PLAZA_Y, 19.8, -0.24, 1.12);
-  addCourtyardBonsaiPine(-37.8, CLIFF_FOOT_PLAZA_Y, 10.6, 0.22, 0.96);
+  // Diverse naturally growing courtyard trees shifted back with `北禅房` at outer perimeter corners!
+  // • Outer east flank of `北禅房` (world X=27.0, Z=-336.3)
+  addNaturalCourtyardTree(-27.0, CLIFF_FOOT_PLAZA_Y, 31.3, "pine", 107, 1.05);
+  // • Outer west flank of `北禅房` (world X=46.6, Z=-338.1)
+  addNaturalCourtyardTree(-46.6, CLIFF_FOOT_PLAZA_Y, 33.1, "bamboo", 211, 1.08);
+  // • Outer courtyard wall corner east of `北禅房` (world X=23.2, Z=-339.5)
+  addNaturalCourtyardTree(-23.2, CLIFF_FOOT_PLAZA_Y, 34.5, "bamboo", 419, 0.96);
+  // • Far west outer courtyard corner (world X=50.2, Z=-341.3 — clear of `北禅房`, `南禅房`, and east arrival path!)
+  addNaturalCourtyardTree(-50.2, CLIFF_FOOT_PLAZA_Y, 36.3, "maple", 317, 1.06);
 
   // =========================================================================
   // 7. MERIT FOREST (功德林 — flat sunlit terrace at 190, 0, 150)

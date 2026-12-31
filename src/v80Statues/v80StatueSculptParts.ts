@@ -89,7 +89,7 @@ export function boxPart(
 }
 
 /**
- * Multi-tier lotus Xumi seat with upright + inverted sculpted lotus petals and gilt collar
+ * Multi-tier lotus Xumi seat with upright + inverted sculpted lotus petals, inner tier & beaded gilt collars
  */
 export function addLayeredLotusPedestal(
   buckets: StatueBuckets,
@@ -104,56 +104,89 @@ export function addLayeredLotusPedestal(
   const lathe = new THREE.LatheGeometry(
     [
       new THREE.Vector2(0.01 * s, 0),
-      new THREE.Vector2(0.76 * s, 0),
-      new THREE.Vector2(0.68 * s, 0.08 * s),
-      new THREE.Vector2(0.48 * s, 0.16 * s),
-      new THREE.Vector2(0.56 * s, 0.22 * s),
-      new THREE.Vector2(0.72 * s, 0.31 * s),
-      new THREE.Vector2(0.6 * s, 0.34 * s),
-      new THREE.Vector2(0.01 * s, 0.34 * s),
+      new THREE.Vector2(0.80 * s, 0),
+      new THREE.Vector2(0.76 * s, 0.045 * s),
+      new THREE.Vector2(0.68 * s, 0.09 * s),
+      new THREE.Vector2(0.50 * s, 0.145 * s),
+      new THREE.Vector2(0.45 * s, 0.175 * s),
+      new THREE.Vector2(0.50 * s, 0.205 * s),
+      new THREE.Vector2(0.64 * s, 0.255 * s),
+      new THREE.Vector2(0.74 * s, 0.315 * s),
+      new THREE.Vector2(0.62 * s, 0.345 * s),
+      new THREE.Vector2(0.01 * s, 0.345 * s),
     ],
-    22,
+    28,
   ).toNonIndexed();
   lathe.translate(x, baseY, z);
   pushPart(buckets, baseMat, lathe);
 
-  // Gilded collar ring at top rim
-  const collar = new THREE.TorusGeometry(0.64 * s, 0.025 * s, 8, 22)
+  // Gilded collar ring at top rim + molded Sumeru waist ring
+  const collar = new THREE.TorusGeometry(0.66 * s, 0.024 * s, 8, 28)
     .toNonIndexed()
     .rotateX(Math.PI * 0.5)
-    .translate(x, baseY + 0.33 * s, z);
+    .translate(x, baseY + 0.335 * s, z);
   pushPart(buckets, "burnishedGilt", collar);
 
-  // 16 Upright + 16 inverted lotus petals
-  for (let p = 0; p < 16; p++) {
-    const ang = (p / 16) * Math.PI * 2;
-    const upPetal = new THREE.SphereGeometry(0.14 * s, 8, 6).toNonIndexed();
-    upPetal.scale(0.68, 1.24, 0.36);
-    upPetal.rotateX(0.32);
+  const waistRing = new THREE.TorusGeometry(0.465 * s, 0.018 * s, 8, 24)
+    .toNonIndexed()
+    .rotateX(Math.PI * 0.5)
+    .translate(x, baseY + 0.175 * s, z);
+  pushPart(buckets, "burnishedGilt", waistRing);
+
+  // Beaded gilt pearl ring (连珠纹) framing the top lotus rim
+  for (let b = 0; b < 24; b++) {
+    const ba = (b / 24) * Math.PI * 2;
+    const bead = new THREE.SphereGeometry(0.018 * s, 6, 5).toNonIndexed();
+    bead.translate(
+      x + Math.sin(ba) * 0.685 * s,
+      baseY + 0.332 * s,
+      z + Math.cos(ba) * 0.685 * s,
+    );
+    pushPart(buckets, petalMat, bead);
+  }
+
+  // 18 Upright + 18 inverted outer sculpted lotus petals + 18 offset inner upper petals
+  for (let p = 0; p < 18; p++) {
+    const ang = (p / 18) * Math.PI * 2;
+    const upPetal = new THREE.SphereGeometry(0.135 * s, 9, 7).toNonIndexed();
+    upPetal.scale(0.62, 1.32, 0.34);
+    upPetal.rotateX(0.36);
     upPetal.rotateY(ang);
     upPetal.translate(
-      x + Math.sin(ang) * 0.65 * s,
-      baseY + 0.24 * s,
-      z + Math.cos(ang) * 0.65 * s,
+      x + Math.sin(ang) * 0.67 * s,
+      baseY + 0.255 * s,
+      z + Math.cos(ang) * 0.67 * s,
     );
     pushPart(buckets, petalMat, upPetal);
 
-    const dnAng = ang + Math.PI / 16;
-    const dnPetal = new THREE.SphereGeometry(0.125 * s, 7, 5).toNonIndexed();
-    dnPetal.scale(0.7, 1.0, 0.36);
-    dnPetal.rotateX(-0.38);
+    const innerAng = ang + Math.PI / 18;
+    const innerPetal = new THREE.SphereGeometry(0.11 * s, 8, 6).toNonIndexed();
+    innerPetal.scale(0.58, 1.15, 0.28);
+    innerPetal.rotateX(0.24);
+    innerPetal.rotateY(innerAng);
+    innerPetal.translate(
+      x + Math.sin(innerAng) * 0.62 * s,
+      baseY + 0.285 * s,
+      z + Math.cos(innerAng) * 0.62 * s,
+    );
+    pushPart(buckets, "burnishedGilt", innerPetal);
+
+    const dnAng = ang + Math.PI / 18;
+    const dnPetal = new THREE.SphereGeometry(0.125 * s, 8, 6).toNonIndexed();
+    dnPetal.scale(0.66, 1.05, 0.34);
+    dnPetal.rotateX(-0.4);
     dnPetal.rotateY(dnAng);
     dnPetal.translate(
-      x + Math.sin(dnAng) * 0.64 * s,
+      x + Math.sin(dnAng) * 0.66 * s,
       baseY + 0.08 * s,
-      z + Math.cos(dnAng) * 0.64 * s,
+      z + Math.cos(dnAng) * 0.66 * s,
     );
     pushPart(buckets, petalMat, dnPetal);
   }
 }
 
 /**
- * Multi-material openwork mandorla (bronze/gilt dual rings + radial lotus rays + flame tongues)
+ * Multi-material openwork mandorla (bronze/gilt dual rings + pearl bead ring + radial lotus rays + flame tongues)
  */
 export function addOpenworkMandorla(
   buckets: StatueBuckets,
@@ -162,28 +195,40 @@ export function addOpenworkMandorla(
   z: number,
   radiusX: number,
   radiusY: number,
-  flameCount = 15,
+  flameCount = 19,
   ringMat: V80StatueMaterialKey = "burnishedGilt",
   flameMat: V80StatueMaterialKey = "antiqueBronze",
 ): void {
-  const innerRing = new THREE.TorusGeometry(radiusX * 0.41, 0.028 * radiusX, 8, 24)
+  const innerRing = new THREE.TorusGeometry(radiusX * 0.41, 0.026 * radiusX, 10, 32)
     .toNonIndexed()
     .translate(x, centerY + radiusY * 0.3, z + 0.025);
   pushPart(buckets, ringMat, innerRing);
 
-  const midRing = new THREE.TorusGeometry(radiusX * 0.72, 0.026 * radiusX, 8, 28).toNonIndexed();
+  // Subtle pearl halo beads ringing the head nimbus (`头光连珠`)
+  for (let b = 0; b < 20; b++) {
+    const ba = (b / 20) * Math.PI * 2;
+    const bead = new THREE.SphereGeometry(0.017 * radiusX, 6, 5).toNonIndexed();
+    bead.translate(
+      x + Math.cos(ba) * radiusX * 0.41,
+      centerY + radiusY * 0.3 + Math.sin(ba) * radiusX * 0.41,
+      z + 0.044,
+    );
+    pushPart(buckets, "cintamaniGlow", bead);
+  }
+
+  const midRing = new THREE.TorusGeometry(radiusX * 0.72, 0.025 * radiusX, 10, 36).toNonIndexed();
   midRing.scale(1, radiusY / radiusX, 1);
   midRing.translate(x, centerY, z + 0.012);
   pushPart(buckets, ringMat, midRing);
 
-  const outerRing = new THREE.TorusGeometry(radiusX, 0.042 * radiusX, 10, 32).toNonIndexed();
+  const outerRing = new THREE.TorusGeometry(radiusX, 0.04 * radiusX, 12, 40).toNonIndexed();
   outerRing.scale(1, radiusY / radiusX, 1);
   outerRing.translate(x, centerY, z);
   pushPart(buckets, flameMat, outerRing);
 
-  for (let i = 0; i < 12; i++) {
-    const ang = (i / 12) * Math.PI * 2;
-    const spoke = new THREE.CylinderGeometry(0.011 * radiusX, 0.015 * radiusX, radiusX * 0.62, 6).toNonIndexed();
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    const spoke = new THREE.CylinderGeometry(0.01 * radiusX, 0.015 * radiusX, radiusX * 0.62, 6).toNonIndexed();
     spoke.rotateZ(ang - Math.PI * 0.5);
     spoke.scale(1, radiusY / radiusX, 1);
     spoke.translate(
@@ -194,16 +239,17 @@ export function addOpenworkMandorla(
     pushPart(buckets, ringMat, spoke);
   }
 
-  for (let i = 0; i < flameCount; i++) {
-    const t = i / Math.max(1, flameCount - 1);
+  const actualFlames = Math.max(flameCount, 17);
+  for (let i = 0; i < actualFlames; i++) {
+    const t = i / Math.max(1, actualFlames - 1);
     const ang = THREE.MathUtils.lerp(-Math.PI * 0.16, Math.PI * 1.16, t);
-    const tipBoost = 1 + 0.16 * Math.sin(t * Math.PI);
-    const flame = new THREE.ConeGeometry(0.068 * radiusX, 0.25 * radiusX * tipBoost, 5).toNonIndexed();
-    flame.scale(0.84, 1.0, 0.42);
-    flame.rotateZ(ang - Math.PI * 0.5 + Math.sin(i * 1.7) * 0.12);
+    const tipBoost = 1 + 0.2 * Math.sin(t * Math.PI);
+    const flame = new THREE.ConeGeometry(0.06 * radiusX, 0.26 * radiusX * tipBoost, 6).toNonIndexed();
+    flame.scale(0.8, 1.0, 0.4);
+    flame.rotateZ(ang - Math.PI * 0.5 + Math.sin(i * 1.65) * 0.14);
     flame.translate(
-      x + Math.cos(ang) * radiusX * 1.07,
-      centerY + Math.sin(ang) * radiusY * 1.07,
+      x + Math.cos(ang) * radiusX * 1.065,
+      centerY + Math.sin(ang) * radiusY * 1.065,
       z,
     );
     pushPart(buckets, i % 2 === 0 ? ringMat : flameMat, flame);
@@ -220,7 +266,8 @@ export type V80HeadDressStyle =
   | "bearded-general";
 
 /**
- * Contoured serene face with sculpted brow ridge, closed eyelids, nose bridge, lips, earlobes, urna & hair/crown
+ * Contoured serene face with sculpted brow ridge, half-closed eyelids & lash curve, nose bridge + nostrils,
+ * bow-shaped lips, outer ear helix + elongated earlobes, urna & 4-ring spiral curls / crown
  */
 export function addContouredHead(
   buckets: StatueBuckets,
@@ -234,79 +281,127 @@ export function addContouredHead(
   crownMat: V80StatueMaterialKey = "burnishedGilt",
 ): void {
   const s = scale;
-  const neck = new THREE.CylinderGeometry(0.088 * s, 0.105 * s, 0.13 * s, 12).toNonIndexed();
-  neck.translate(x, headCenterY - 0.16 * s, z);
+  const neck = new THREE.CylinderGeometry(0.086 * s, 0.108 * s, 0.14 * s, 16).toNonIndexed();
+  neck.translate(x, headCenterY - 0.162 * s, z);
   pushPart(buckets, skinMat, neck);
 
-  // Subtle neck triple beauty lines (三道纹)
-  for (let n = 0; n < 2; n++) {
-    const fold = new THREE.TorusGeometry(0.095 * s, 0.008 * s, 5, 14)
+  // Auspicious triple beauty neck folds (三道纹)
+  for (let n = 0; n < 3; n++) {
+    const fold = new THREE.TorusGeometry((0.092 + n * 0.005) * s, 0.007 * s, 5, 18)
       .toNonIndexed()
       .rotateX(Math.PI * 0.5)
-      .translate(x, headCenterY - (0.14 + n * 0.03) * s, z + 0.01 * s);
+      .translate(x, headCenterY - (0.128 + n * 0.028) * s, z + 0.012 * s);
     pushPart(buckets, skinMat, fold);
   }
 
-  const head = new THREE.SphereGeometry(0.185 * s, 18, 14).toNonIndexed();
-  head.scale(0.92, 1.09, 0.94);
+  // Higher-segment serene ovoid cranium
+  const head = new THREE.SphereGeometry(0.184 * s, 24, 18).toNonIndexed();
+  head.scale(0.91, 1.09, 0.94);
   head.translate(x, headCenterY, z + 0.02 * s);
   pushPart(buckets, skinMat, head);
 
-  // Nose bridge + nostrils
-  const nose = new THREE.CylinderGeometry(0.014 * s, 0.025 * s, 0.085 * s, 6).toNonIndexed();
-  nose.rotateX(-0.22);
-  nose.translate(x, headCenterY - 0.012 * s, z + 0.186 * s);
+  // Softly rounded chin fullness & sculpted cheekbones
+  const chin = new THREE.SphereGeometry(0.072 * s, 12, 10).toNonIndexed();
+  chin.scale(1.06, 0.72, 0.88);
+  chin.translate(x, headCenterY - 0.132 * s, z + 0.105 * s);
+  pushPart(buckets, skinMat, chin);
+
+  for (const sx of [-1, 1] as const) {
+    const cheek = new THREE.SphereGeometry(0.068 * s, 10, 8).toNonIndexed();
+    cheek.scale(0.95, 0.82, 0.72);
+    cheek.translate(x + sx * 0.078 * s, headCenterY - 0.036 * s, z + 0.132 * s);
+    pushPart(buckets, skinMat, cheek);
+  }
+
+  // Refined straight nose bridge + gentle nose tip + nostrils (鼻梁与鼻翼)
+  const nose = new THREE.CylinderGeometry(0.012 * s, 0.022 * s, 0.088 * s, 8).toNonIndexed();
+  nose.rotateX(-0.2);
+  nose.translate(x, headCenterY - 0.006 * s, z + 0.186 * s);
   pushPart(buckets, skinMat, nose);
 
-  // Serene curved upper/lower lips
-  const lips = new THREE.SphereGeometry(0.036 * s, 8, 6).toNonIndexed();
-  lips.scale(1.18, 0.38, 0.5);
-  lips.translate(x, headCenterY - 0.078 * s, z + 0.172 * s);
-  pushPart(buckets, style === "bearded-general" ? "kasayaCrimson" : skinMat, lips);
+  const noseTip = new THREE.SphereGeometry(0.018 * s, 8, 6).toNonIndexed();
+  noseTip.scale(1.1, 0.78, 0.92);
+  noseTip.translate(x, headCenterY - 0.044 * s, z + 0.194 * s);
+  pushPart(buckets, skinMat, noseTip);
 
-  // Contemplative arched brow ridges & half-closed eyelids
   for (const sx of [-1, 1] as const) {
-    const brow = new THREE.TorusGeometry(0.038 * s, 0.0075 * s, 5, 10, Math.PI * 0.72).toNonIndexed();
-    brow.rotateZ(sx * 0.18);
-    brow.translate(x + sx * 0.056 * s, headCenterY + 0.022 * s, z + 0.168 * s);
-    pushPart(buckets, style === "helmet" || style === "bearded-general" ? "hairDark" : skinMat, brow);
+    const nostril = new THREE.SphereGeometry(0.012 * s, 7, 6).toNonIndexed();
+    nostril.scale(1.1, 0.72, 0.9);
+    nostril.translate(x + sx * 0.018 * s, headCenterY - 0.048 * s, z + 0.182 * s);
+    pushPart(buckets, skinMat, nostril);
+  }
 
-    const eyelid = new THREE.SphereGeometry(0.026 * s, 8, 6).toNonIndexed();
-    eyelid.scale(1.2, 0.42, 0.55);
-    eyelid.translate(x + sx * 0.055 * s, headCenterY + 0.016 * s, z + 0.174 * s);
+  // Gentle serene bow-shaped upper & lower lips with faint smile curve
+  const upperLip = new THREE.TorusGeometry(0.028 * s, 0.0075 * s, 6, 12, Math.PI * 0.82).toNonIndexed();
+  upperLip.rotateZ(Math.PI + Math.PI * 0.09);
+  upperLip.translate(x, headCenterY - 0.068 * s, z + 0.175 * s);
+  pushPart(buckets, style === "bearded-general" ? "kasayaCrimson" : skinMat, upperLip);
+
+  const lowerLip = new THREE.SphereGeometry(0.03 * s, 10, 7).toNonIndexed();
+  lowerLip.scale(1.18, 0.36, 0.56);
+  lowerLip.translate(x, headCenterY - 0.086 * s, z + 0.171 * s);
+  pushPart(buckets, style === "bearded-general" ? "kasayaCrimson" : skinMat, lowerLip);
+
+  // Contemplative willow-leaf brow ridges, half-closed eyelids & subtle dark downcast lash lines
+  const isFierce = style === "helmet" || style === "bearded-general";
+  for (const sx of [-1, 1] as const) {
+    const brow = new THREE.TorusGeometry(0.041 * s, isFierce ? 0.009 * s : 0.0068 * s, 6, 14, Math.PI * 0.78).toNonIndexed();
+    brow.rotateZ(Math.PI * 0.11 + sx * (isFierce ? 0.26 : -0.05));
+    brow.translate(x + sx * 0.056 * s, headCenterY + 0.028 * s, z + 0.166 * s);
+    pushPart(buckets, isFierce ? "hairDark" : hairMat, brow);
+
+    const eyelid = new THREE.SphereGeometry(0.029 * s, 10, 7).toNonIndexed();
+    eyelid.scale(1.22, 0.44, 0.58);
+    eyelid.translate(x + sx * 0.055 * s, headCenterY + 0.014 * s, z + 0.173 * s);
     pushPart(buckets, skinMat, eyelid);
 
-    // Elongated auspicious earlobes
-    const ear = new THREE.SphereGeometry(0.044 * s, 8, 6).toNonIndexed();
-    ear.scale(0.45, 2.25, 0.65);
-    ear.translate(x + sx * 0.174 * s, headCenterY - 0.03 * s, z + 0.01 * s);
-    pushPart(buckets, skinMat, ear);
+    // Subtle crisp dark closed-eye lash curve conveying serene downcast compassion
+    const lash = new THREE.TorusGeometry(0.024 * s, 0.0042 * s, 5, 10, Math.PI * 0.85).toNonIndexed();
+    lash.rotateZ(Math.PI * 1.075);
+    lash.translate(x + sx * 0.055 * s, headCenterY + 0.015 * s, z + 0.184 * s);
+    pushPart(buckets, "hairDark", lash);
+
+    // Sculpted outer ear helix + long auspicious earlobe (`长耳垂`)
+    const earRim = new THREE.TorusGeometry(0.042 * s, 0.011 * s, 6, 12, Math.PI * 1.4).toNonIndexed();
+    earRim.rotateY(sx * Math.PI * 0.5);
+    earRim.translate(x + sx * 0.168 * s, headCenterY - 0.004 * s, z + 0.01 * s);
+    pushPart(buckets, skinMat, earRim);
+
+    const earLobe = new THREE.SphereGeometry(0.036 * s, 9, 7).toNonIndexed();
+    earLobe.scale(0.46, 1.95, 0.68);
+    earLobe.translate(x + sx * 0.172 * s, headCenterY - 0.068 * s, z + 0.01 * s);
+    pushPart(buckets, skinMat, earLobe);
   }
 
   // Urna jewel (白毫相)
-  if (style !== "helmet" && style !== "bearded-general") {
-    const urna = new THREE.SphereGeometry(0.017 * s, 8, 6).toNonIndexed();
-    urna.translate(x, headCenterY + 0.048 * s, z + 0.186 * s);
+  if (!isFierce) {
+    const urna = new THREE.SphereGeometry(0.016 * s, 10, 8).toNonIndexed();
+    urna.translate(x, headCenterY + 0.05 * s, z + 0.188 * s);
     pushPart(buckets, "cintamaniGlow", urna);
   }
 
   if (style === "buddha") {
-    // Cranial cap + spiral conch curls in rings + ushnisha + finial pearl
-    const hairCap = new THREE.SphereGeometry(0.178 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54).toNonIndexed();
-    hairCap.translate(x, headCenterY + 0.035 * s, z + 0.01 * s);
-    const ush = new THREE.SphereGeometry(0.095 * s, 12, 10).toNonIndexed();
+    // Cranial cap + forehead hairline band + 4 dense spiral conch curl rings + ushnisha + lotus finial pearl
+    const hairCap = new THREE.SphereGeometry(0.178 * s, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54).toNonIndexed();
+    hairCap.translate(x, headCenterY + 0.036 * s, z + 0.01 * s);
+    const hairline = new THREE.TorusGeometry(0.172 * s, 0.012 * s, 6, 26)
+      .toNonIndexed()
+      .rotateX(Math.PI * 0.52)
+      .translate(x, headCenterY + 0.088 * s, z + 0.012 * s);
+    const ush = new THREE.SphereGeometry(0.096 * s, 16, 12).toNonIndexed();
     ush.scale(1, 0.94, 1);
-    ush.translate(x, headCenterY + 0.225 * s, z + 0.01 * s);
+    ush.translate(x, headCenterY + 0.228 * s, z + 0.01 * s);
     pushPart(buckets, hairMat, hairCap);
+    pushPart(buckets, hairMat, hairline);
     pushPart(buckets, hairMat, ush);
 
-    for (let ring = 0; ring < 3; ring++) {
-      const rRing = (0.165 - ring * 0.042) * s;
-      const yRing = headCenterY + (0.09 + ring * 0.055) * s;
-      const cnt = 12 - ring * 2;
+    for (let ring = 0; ring < 4; ring++) {
+      const rRing = (0.168 - ring * 0.035) * s;
+      const yRing = headCenterY + (0.092 + ring * 0.044) * s;
+      const cnt = 15 - ring * 2;
       for (let i = 0; i < cnt; i++) {
-        const a = (i / cnt) * Math.PI * 2;
-        const curl = new THREE.SphereGeometry(0.025 * s, 6, 5).toNonIndexed();
+        const a = (i / cnt) * Math.PI * 2 + (ring % 2) * (Math.PI / cnt);
+        const curl = new THREE.SphereGeometry(0.023 * s, 7, 5).toNonIndexed();
         curl.translate(
           x + Math.sin(a) * rRing,
           yRing,
@@ -315,8 +410,8 @@ export function addContouredHead(
         pushPart(buckets, hairMat, curl);
       }
     }
-    const jewel = new THREE.SphereGeometry(0.03 * s, 8, 6).toNonIndexed();
-    jewel.translate(x, headCenterY + 0.305 * s, z + 0.01 * s);
+    const jewel = new THREE.SphereGeometry(0.031 * s, 10, 8).toNonIndexed();
+    jewel.translate(x, headCenterY + 0.308 * s, z + 0.01 * s);
     pushPart(buckets, "cintamaniGlow", jewel);
   } else if (style === "five-buddha-crown" || style === "amitabha-crown") {
     const chignon = new THREE.SphereGeometry(0.11 * s, 12, 10).toNonIndexed();

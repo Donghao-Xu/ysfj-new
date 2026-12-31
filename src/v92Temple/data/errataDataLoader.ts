@@ -313,9 +313,9 @@ export function createV92TerrainHeightFn(
       }
       // Crisp drop-off directly NORTH of PLAT01's sheer cliff wall (Z <= -298.5) down to the flat 山下 basin (5.72m)
       // so the embedded Cliffside Monk Rooms (`崖壁僧房`) carved into PLAT01's own north cliff face are fully clear!
-      if (z < -296.5 && z > -358.0 && Math.abs(x) < 78) {
+      if (z < -296.5 && z > -360.0 && Math.abs(x) < 78) {
         const gx = 1 - Math.max(0, Math.min(1, (Math.abs(x) - 48) / 30));
-        const gz = z > -300.0 ? (-296.5 - z) / 3.5 : z < -346.0 ? Math.max(0, (z - -358.0) / 12.0) : 1.0;
+        const gz = z > -300.0 ? (-296.5 - z) / 3.5 : z < -348.0 ? Math.max(0, (z - -360.0) / 12.0) : 1.0;
         const basinW = gx * (gz * gz * (3 - 2 * gz));
         const basinFloor = 5.72;
         if (y > basinFloor) {
@@ -323,9 +323,9 @@ export function createV92TerrainHeightFn(
         }
       }
       // Low scenic eastern valley foothill corridor (`山下`) leading from Pagoda Forest (X=76, Z=-185, Y=5.3)
-      // north to the Cliffside Monk Rooms mountain-foot entrance plaza (X=54, Z=-320, Y=6.0)!
-      if (z <= -184 && z >= -340 && x >= 34 && x <= 106) {
-        const pathT = Math.max(0, Math.min(1, (-184 - z) / 138));
+      // north to the Cliffside Monk Rooms mountain-foot entrance plaza (X=54, Z=-329, Y=6.0)!
+      if (z <= -184 && z >= -348 && x >= 34 && x <= 106) {
+        const pathT = Math.max(0, Math.min(1, (-184 - z) / 145));
         const pathCx = z > -245 ? 76 : z > -312 ? 76 - ((-245 - z) / 67) * 22 : 54;
         const dPath = Math.abs(x - pathCx);
         if (dPath < 22) {
@@ -337,9 +337,9 @@ export function createV92TerrainHeightFn(
           y = y * (1 - blend) + (pathTargetY - 0.18) * blend;
         }
       }
-      // Flat mountain-foot entrance plaza basin right beneath PLAT01's sheer north cliff wall (X in [-46, 66], Z in [-336, -299])
-      if (z <= -298.5 && z >= -340 && x >= -50 && x <= 70) {
-        const pzFade = Math.min(1, (z - -340) / 8) * Math.min(1, (-298.5 - z) / 2.5);
+      // Flat mountain-foot entrance plaza basin right beneath PLAT01's sheer north cliff wall (X in [-48, 68], Z in [-348, -299])
+      if (z <= -298.5 && z >= -348 && x >= -50 && x <= 70) {
+        const pzFade = Math.min(1, (z - -348) / 4.5) * Math.min(1, (-298.5 - z) / 2.5);
         const pxFade = Math.min(1, (x - -50) / 10) * Math.min(1, (70 - x) / 10);
         const plazaW = Math.max(0, Math.min(1, pzFade * pxFade));
         y = y * (1 - plazaW) + 5.75 * plazaW;
