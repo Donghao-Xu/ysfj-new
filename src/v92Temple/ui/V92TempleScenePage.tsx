@@ -196,6 +196,8 @@ import { hasPermission, resolveCurrentActor } from "../rbac/v92RbacStore";
 import { V93_HALL19_Z } from "../data/v93ExpandedMasterplan";
 import { useAppState } from "@/context/AppContext";
 import {
+  canUserEnterCliffRoom,
+  getAcceptedCliffDoorIdsForUser,
   isVerifiedMember,
   loadLocalCliffRooms,
   loadLocalMeritForest,
@@ -205,7 +207,9 @@ import {
   syncCliffRoomsFromCloud,
   syncMeritConfigFromCloud,
   syncMeritForestFromCloud,
+  syncMyIncomingCliffInvites,
   syncMyMeritProfileFromCloud,
+  syncRoomInvitesForOwner,
 } from "../merit/v92MeritStore";
 import {
   buildV92MeritWorld,
@@ -639,7 +643,11 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       setSutraList(loadSutras());
     });
     const unsubMerit = subscribeMeritStore(() => {
-      meritWorldRef.current?.syncCliffRooms(loadLocalCliffRooms());
+      const rooms = loadLocalCliffRooms();
+      const curUser = auth.currentUser;
+      const acceptedDoorIds = getAcceptedCliffDoorIdsForUser(curUser?.uid, curUser?.email);
+      meritWorldRef.current?.syncCliffRooms(rooms);
+      meritWorldRef.current?.enforceDoorAccess({ uid: curUser?.uid, acceptedDoorIds });
       meritWorldRef.current?.syncForestTrees(loadLocalMeritForest());
       refreshMyCliffRoom();
       refreshMyMeritTotal();
@@ -703,8 +711,23 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
     }
     void syncMeritConfigFromCloud();
     void syncCliffRoomsFromCloud().then((rooms) => {
+      const curUser = auth.currentUser;
       meritWorldRef.current?.syncCliffRooms(rooms);
       refreshMyCliffRoom();
+      if (curUser && curUser.emailVerified) {
+        void syncMyIncomingCliffInvites(curUser.uid, curUser.email).then(() => {
+          meritWorldRef.current?.enforceDoorAccess({
+            uid: curUser.uid,
+            acceptedDoorIds: getAcceptedCliffDoorIdsForUser(curUser.uid, curUser.email),
+          });
+        });
+        const mine = rooms.find((r) => r.ownerUid === curUser.uid);
+        if (mine) {
+          void syncRoomInvitesForOwner(mine.doorId);
+        }
+      } else {
+        meritWorldRef.current?.enforceDoorAccess({ uid: null, acceptedDoorIds: new Set() });
+      }
     });
     void syncMeritForestFromCloud().then((trees) => meritWorldRef.current?.syncForestTrees(trees));
   }, [sceneReady, authReady, authUser, isEmailVerified, guestAcknowledged]);
@@ -2334,15 +2357,26 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         }
       },
       toggleCliffDoor: (doorId: string) => {
-        const res = meritWorld.toggleDoor(doorId);
+        const curUser = auth.currentUser;
+        const acceptedDoorIds = getAcceptedCliffDoorIdsForUser(curUser?.uid, curUser?.email);
+        const res = meritWorld.toggleDoor(doorId, { uid: curUser?.uid, acceptedDoorIds });
         if (res.ok) {
           showToast(`${res.isOpen ? "已推开" : "已掩上"} ${res.label}`);
-          lastCliffKey = "";
+        } else if (res.reason) {
+          showToast(res.reason);
         }
+        lastCliffKey = "";
       },
       jumpToCliffDoor: (doorNumber: number) => {
         const target = meritWorld.getCliffDoorTeleport(doorNumber);
+        const curUser = auth.currentUser;
+        const room = loadLocalCliffRooms().find((r) => r.doorNumber === doorNumber) ?? null;
         teleportTo({ id: "cliffRooms", label: `崖壁僧房 #${doorNumber}`, x: target.x, z: target.z, yawDeg: target.yawDeg });
+        if (!room) {
+          showToast(`#${String(doorNumber).padStart(3, "0")} 尚未开辟，仅限达到第 9 阶的修行者付费申请为私有领地。`);
+        } else if (!canUserEnterCliffRoom(room, curUser?.uid, curUser?.email)) {
+          showToast(`已抵达 #${String(doorNumber).padStart(3, "0")} 门前（私有领地，须接受主人邀请方可推门入室）。`);
+        }
       },
     };
 
@@ -2644,9 +2678,16 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           setNearbyShelfId(foundShelf);
         }
 
-        // Cliffside monastic retreat doorway proximity check
-        const nearCliff = meritWorld.findNearestCliffDoor(fp.x, fp.y, fp.z);
-        const cliffKey = nearCliff ? `${nearCliff.doorId}:${nearCliff.isOpen ? 1 : 0}:${nearCliff.record?.ownerName || ""}` : "";
+        // Cliffside monastic retreat doorway proximity check (live private-territory authorization)
+        const curUserNow = auth.currentUser;
+        const acceptedDoorIdsNow = getAcceptedCliffDoorIdsForUser(curUserNow?.uid, curUserNow?.email);
+        const nearCliff = meritWorld.findNearestCliffDoor(fp.x, fp.y, fp.z, {
+          uid: curUserNow?.uid,
+          acceptedDoorIds: acceptedDoorIdsNow,
+        });
+        const cliffKey = nearCliff
+          ? `${nearCliff.doorId}:${nearCliff.isOpen ? 1 : 0}:${nearCliff.access}:${nearCliff.record?.ownerName || ""}`
+          : "";
         if (cliffKey !== lastCliffKey) {
           lastCliffKey = cliffKey;
           setNearbyCliffDoor(nearCliff);
@@ -3308,12 +3349,28 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
             <button
               type="button"
               onClick={() => apiRef.current?.toggleCliffDoor(nearbyCliffDoor.doorId)}
-              className="flex cursor-pointer items-center gap-1.5 rounded bg-[#4a3622] px-2.5 py-1 font-medium text-[#f8e6be] ring-1 ring-[#e0b25c]/50 hover:bg-[#5f452c]"
+              className={`flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 font-medium ring-1 ${
+                nearbyCliffDoor.access === "owner" || nearbyCliffDoor.access === "invited"
+                  ? "bg-[#4a3622] text-[#f8e6be] ring-[#e0b25c]/50 hover:bg-[#5f452c]"
+                  : "bg-[#2c211e] text-[#e8c6bc] ring-[#b86f60]/45 hover:bg-[#3c2d28]"
+              }`}
             >
-              {nearbyCliffDoor.isOpen ? <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" /> : <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />}
-              {nearbyCliffDoor.record
-                ? `${nearbyCliffDoor.isOpen ? "掩上" : "推开"} #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")} ${nearbyCliffDoor.record.ownerName}`
-                : `${nearbyCliffDoor.isOpen ? "关闭" : "查看"}石龛 #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")}（待开凿）`}
+              {nearbyCliffDoor.access === "owner" || nearbyCliffDoor.access === "invited" ? (
+                nearbyCliffDoor.isOpen ? (
+                  <DoorClosed className="h-3.5 w-3.5 text-[#e8be68]" />
+                ) : (
+                  <DoorOpen className="h-3.5 w-3.5 text-[#e8be68]" />
+                )
+              ) : (
+                <Lock className="h-3.5 w-3.5 text-[#e89c8a]" />
+              )}
+              {nearbyCliffDoor.access === "owner"
+                ? `${nearbyCliffDoor.isOpen ? "掩上" : "推开"} #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")} 我的僧房`
+                : nearbyCliffDoor.access === "invited"
+                  ? `${nearbyCliffDoor.isOpen ? "掩上" : "推开"} #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")} ${nearbyCliffDoor.record?.ownerName || ""}（已受邀）`
+                  : nearbyCliffDoor.access === "locked"
+                    ? `已上锁 #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")} ${nearbyCliffDoor.record?.ownerName || ""}（需主人邀请）`
+                    : `未开辟石窟 #${String(nearbyCliffDoor.doorNumber).padStart(3, "0")}（私有领地）`}
             </button>
           )}
           {nearby && (

@@ -19,11 +19,15 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   applyForCliffRoom,
+  canUserEnterCliffRoom,
   claimFestivalTitle,
   computeMeritCalibrationTable,
   estimateDaysToNextTier,
+  getIncomingCliffInvitesForUser,
   getNextTreeMeritTarget,
+  getSentCliffInvitesForRoom,
   getStreakBonusPoints,
+  inviteGuestToCliffRoom,
   isVerifiedMember,
   likeDedicationPost,
   loadLocalCliffRooms,
@@ -37,6 +41,8 @@ import {
   postDedicationWish,
   recordPracticeEvent,
   resolveNameplateBottomLine,
+  respondToCliffRoomInvite,
+  revokeCliffRoomInvite,
   submitGoodDeed,
   subscribeMeritStore,
   syncCliffRoomsFromCloud,
@@ -44,8 +50,10 @@ import {
   syncGoodDeedsFromCloud,
   syncMeritConfigFromCloud,
   syncMeritForestFromCloud,
+  syncMyIncomingCliffInvites,
   syncMyLedgerFromCloud,
   syncMyMeritProfileFromCloud,
+  syncRoomInvitesForOwner,
   updateCliffRoomDecor,
   updateProfileTitlePreference,
 } from "../merit/v92MeritStore";
@@ -98,11 +106,15 @@ export function V92MeritCenterModal({
   const [deedDesc, setDeedDesc] = useState("");
   const [deedEvidence, setDeedEvidence] = useState("");
 
-  // Cliffside room checkout & search state
+  // Cliffside room checkout, search & invitation state
   const [roomSearch, setRoomSearch] = useState("");
   const [selectedMaterial, setSelectedMaterial] = useState<"wood" | "bronze">("wood");
   const [feeConfirmChecked, setFeeConfirmChecked] = useState(false);
   const [groupFilter, setGroupFilter] = useState("all");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteNote, setInviteNote] = useState("");
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const userEmail = auth.currentUser?.email || "";
 
   useEffect(() => {
     const unsub = subscribeMeritStore(() => setTick((n) => n + 1));
@@ -112,7 +124,15 @@ export function V92MeritCenterModal({
   useEffect(() => {
     if (!open) return;
     void syncMeritConfigFromCloud();
-    void syncCliffRoomsFromCloud();
+    void syncCliffRoomsFromCloud().then((rooms) => {
+      if (verified && uid) {
+        void syncMyIncomingCliffInvites(uid, userEmail);
+        const mine = rooms.find((r) => r.ownerUid === uid);
+        if (mine) {
+          void syncRoomInvitesForOwner(mine.doorId);
+        }
+      }
+    });
     void syncMeritForestFromCloud();
     void syncDedicationWallFromCloud();
     if (verified) {
@@ -625,15 +645,94 @@ export function V92MeritCenterModal({
                   </button>
                 </div>
 
+                {(() => {
+                  const incomingInvites = verified ? getIncomingCliffInvitesForUser(uid, userEmail) : [];
+                  if (incomingInvites.length === 0) return null;
+                  return (
+                    <div className="mt-3 space-y-2 rounded-lg border border-[#e0b25c]/45 bg-[#201c13] p-3">
+                      <div className="text-[11px] font-semibold text-[#f5d896]">
+                        我收到的私有僧房邀请（{incomingInvites.length}）
+                      </div>
+                      {incomingInvites.map((inv) => (
+                        <div
+                          key={`${inv.doorId}_${inv.id}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded bg-[#141712] px-3 py-2 text-[11px]"
+                        >
+                          <div>
+                            <div className="font-medium text-[#f5e7c4]">
+                              #{String(inv.doorNumber).padStart(3, "0")} · {inv.ownerName} 的崖壁僧房
+                            </div>
+                            <div className="text-[10px] text-[#b4a78d]">
+                              {inv.note ? `留言：${inv.note} · ` : ""}
+                              状态：{inv.status === "pending" ? "待接受" : inv.status === "accepted" ? "已接受（可入室）" : "已婉拒"}
+                            </div>
+                          </div>
+                          {inv.status === "pending" ? (
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                disabled={inviteBusy}
+                                onClick={async () => {
+                                  setInviteBusy(true);
+                                  const res = await respondToCliffRoomInvite({
+                                    doorId: inv.doorId,
+                                    inviteId: inv.id,
+                                    accept: true,
+                                    displayName: profile?.displayName,
+                                  });
+                                  setInviteBusy(false);
+                                  onNotify(res.message);
+                                }}
+                                className="cursor-pointer rounded bg-[#3a6b48] px-2.5 py-1 text-[10px] font-semibold text-[#f1faf3] hover:bg-[#478258] disabled:opacity-50"
+                              >
+                                接受邀请
+                              </button>
+                              <button
+                                type="button"
+                                disabled={inviteBusy}
+                                onClick={async () => {
+                                  setInviteBusy(true);
+                                  const res = await respondToCliffRoomInvite({
+                                    doorId: inv.doorId,
+                                    inviteId: inv.id,
+                                    accept: false,
+                                    displayName: profile?.displayName,
+                                  });
+                                  setInviteBusy(false);
+                                  onNotify(res.message);
+                                }}
+                                className="cursor-pointer rounded bg-[#3d2522] px-2.5 py-1 text-[10px] text-[#f0cfc7] hover:bg-[#52302c] disabled:opacity-50"
+                              >
+                                婉拒
+                              </button>
+                            </div>
+                          ) : inv.status === "accepted" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onJumpToCliffDoor(inv.doorNumber);
+                              }}
+                              className="cursor-pointer rounded bg-[#c9953c] px-2.5 py-1 text-[10px] font-semibold text-[#151d17]"
+                            >
+                              前往推门
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
                 {ownRoom ? (
-                  <div className="mt-3 rounded-lg border border-[#8ec198]/35 bg-[#121a15] p-3.5">
+                  <div className="mt-3 space-y-3 rounded-lg border border-[#8ec198]/35 bg-[#121a15] p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-sm font-semibold text-[#a8e6b7]">
                           已落成：第 #{String(ownRoom.doorNumber).padStart(3, "0")} 号崖壁僧房（第 {ownRoom.floor} 层）
                         </div>
                         <div className="mt-0.5 text-[11px] text-[#c7b99e]">
-                          门牌：{ownRoom.ownerName} · {ownRoom.titleDisplay || "（隐藏底行）"} · 材质：{ownRoom.material === "bronze" ? "青铜" : "原木"} · 永不删除回收
+                          门牌：{ownRoom.ownerName} · {ownRoom.titleDisplay || "（隐藏底行）"} · 材质：{ownRoom.material === "bronze" ? "青铜" : "原木"} · 私有领地（仅本人与已接受邀请者可进）
                         </div>
                       </div>
                       <button
@@ -646,6 +745,106 @@ export function V92MeritCenterModal({
                       >
                         推门入室
                       </button>
+                    </div>
+
+                    {/* Owner private invitation manager */}
+                    <div className="border-t border-[#d9ae5a]/20 pt-3">
+                      <div className="mb-2 text-[11px] font-semibold text-[#f3dfb2]">
+                        私有领地访客邀请（未受邀或未接受者无法开门/入室）
+                      </div>
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setInviteBusy(true);
+                          const res = await inviteGuestToCliffRoom({
+                            doorId: ownRoom.doorId,
+                            inviteeEmail: inviteEmail,
+                            note: inviteNote,
+                          });
+                          setInviteBusy(false);
+                          onNotify(res.message);
+                          if (res.ok) {
+                            setInviteEmail("");
+                            setInviteNote("");
+                          }
+                        }}
+                        className="flex flex-wrap gap-2"
+                      >
+                        <input
+                          type="email"
+                          required
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                          placeholder="输入受邀人邮箱"
+                          className="min-w-[160px] flex-1 rounded-md border border-[#d9ae5a]/30 bg-[#0d120f] px-2.5 py-1.5 text-[11px] text-[#f5e8cc] outline-none"
+                        />
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={inviteNote}
+                          onChange={(e) => setInviteNote(e.target.value)}
+                          placeholder="邀请留言（可选）"
+                          className="min-w-[120px] flex-1 rounded-md border border-[#d9ae5a]/30 bg-[#0d120f] px-2.5 py-1.5 text-[11px] text-[#f5e8cc] outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={inviteBusy || !inviteEmail.trim()}
+                          className="cursor-pointer rounded-md bg-[#3c6348] px-3 py-1.5 text-[11px] font-semibold text-[#f1faf3] hover:bg-[#497857] disabled:opacity-50"
+                        >
+                          发送邀请
+                        </button>
+                      </form>
+                      {(() => {
+                        const sent = getSentCliffInvitesForRoom(ownRoom.doorId);
+                        if (sent.length === 0) {
+                          return (
+                            <div className="mt-2 text-[10px] text-[#8d846f]">
+                              当前尚未邀请其他访客；目前仅您本人可开启并进入该僧房。
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="mt-2 space-y-1.5">
+                            {sent.map((inv) => (
+                              <div
+                                key={inv.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded bg-[#0e1410] px-2.5 py-1.5 text-[10px]"
+                              >
+                                <span className="text-[#e7dab9]">
+                                  {inv.inviteeEmail}
+                                  <span className="ml-2 text-[#a89e85]">
+                                    {inv.status === "accepted"
+                                      ? "已接受"
+                                      : inv.status === "pending"
+                                        ? "待接受"
+                                        : inv.status === "declined"
+                                          ? "已婉拒"
+                                          : "已撤回"}
+                                  </span>
+                                </span>
+                                {(inv.status === "pending" || inv.status === "accepted") && (
+                                  <button
+                                    type="button"
+                                    disabled={inviteBusy}
+                                    onClick={async () => {
+                                      setInviteBusy(true);
+                                      const res = await revokeCliffRoomInvite({
+                                        doorId: ownRoom.doorId,
+                                        inviteId: inv.id,
+                                      });
+                                      setInviteBusy(false);
+                                      onNotify(res.message);
+                                    }}
+                                    className="cursor-pointer rounded bg-[#3d2522] px-2 py-0.5 text-[#f0cfc7] hover:bg-[#52302c] disabled:opacity-50"
+                                  >
+                                    撤回
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 ) : profile && profile.tierLevel >= CLIFF_ROOM_MIN_TIER ? (
@@ -766,28 +965,34 @@ export function V92MeritCenterModal({
                   <div className="py-6 text-center text-[11px] text-[#9a8e76]">暂无已开凿僧房记录，达到第 9 阶后将从 #001 起依序开凿。</div>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {filteredRooms.map((r) => (
-                      <div key={r.doorId} className="flex items-center justify-between rounded bg-[#121814] px-3 py-2 text-[11px]">
-                        <div>
-                          <div className="font-semibold text-[#f5e5c1]">
-                            #{String(r.doorNumber).padStart(3, "0")} · {r.ownerName}
+                    {filteredRooms.map((r) => {
+                      const isMine = Boolean(uid && r.ownerUid === uid);
+                      const canEnter = canUserEnterCliffRoom(r, uid, userEmail);
+                      return (
+                        <div key={r.doorId} className="flex items-center justify-between rounded bg-[#121814] px-3 py-2 text-[11px]">
+                          <div>
+                            <div className="font-semibold text-[#f5e5c1]">
+                              #{String(r.doorNumber).padStart(3, "0")} · {r.ownerName}
+                            </div>
+                            <div className="text-[10px] text-[#b4a78d]">
+                              第 {r.floor} 层 · {r.titleDisplay || "隐名"} · {isMine ? "我的私有房间" : canEnter ? "已受邀可入室" : "私有锁定（需邀请）"}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-[#b4a78d]">
-                            第 {r.floor} 层 · {r.titleDisplay || "隐名"} · {r.material === "bronze" ? "青铜" : "原木"}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onJumpToCliffDoor(r.doorNumber);
+                            }}
+                            className={`cursor-pointer rounded px-2 py-1 text-[10px] ${
+                              canEnter ? "bg-[#2c3b31] text-[#e6be6a]" : "bg-[#2c211e] text-[#e8b4a6]"
+                            }`}
+                          >
+                            {canEnter ? "前往推门" : "拜访门前"}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onJumpToCliffDoor(r.doorNumber);
-                          }}
-                          className="cursor-pointer rounded bg-[#2c3b31] px-2 py-1 text-[10px] text-[#e6be6a]"
-                        >
-                          拜访门前
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

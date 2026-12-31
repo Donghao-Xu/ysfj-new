@@ -24,6 +24,8 @@ import {
   LADDER_TIERS,
   LAY_TITLE_LABELS,
   SPECIAL_TITLES,
+  type CliffRoomInviteRecord,
+  type CliffRoomInviteStatus,
   type CliffRoomRecord,
   type DailyMeritBucket,
   type DedicationPost,
@@ -42,6 +44,7 @@ const CONFIG_LS_KEY = "v93_merit_config_v1";
 const PROFILE_LS_PREFIX = "v93_merit_profile_";
 const LEDGER_LS_PREFIX = "v93_merit_ledger_";
 const CLIFF_ROOMS_LS_KEY = "v93_cliff_rooms_v1";
+const CLIFF_INVITES_LS_KEY = "v93_cliff_invites_v1";
 const FOREST_LS_KEY = "v93_merit_forest_v1";
 const WALL_LS_KEY = "v93_dedication_wall_v1";
 const DEEDS_LS_KEY = "v93_good_deeds_v1";
@@ -1130,6 +1133,325 @@ export async function updateCliffRoomDecor(
   }
   notify();
   return { ok: true, message: "崖壁僧房布置已更新（仅改变视觉与氛围，不加速功德获取）" };
+}
+
+// --- Cliffside Room Private Invitations & Strict Access Control ---
+
+export function normalizeInviteEmail(email?: string | null): string {
+  return String(email || "").trim().toLowerCase();
+}
+
+export function makeInviteDocId(email: string): string {
+  const norm = normalizeInviteEmail(email);
+  const safe = norm.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  // Keep deterministic, Firestore-safe ID strictly matching ^[a-zA-Z0-9_-]+$ and <= 120 chars
+  return `inv_${safe.slice(0, 100) || "guest"}`;
+}
+
+export function loadLocalCliffInvites(): CliffRoomInviteRecord[] {
+  return readJson<CliffRoomInviteRecord[]>(CLIFF_INVITES_LS_KEY, []);
+}
+
+function upsertLocalCliffInvite(inv: CliffRoomInviteRecord) {
+  const list = loadLocalCliffInvites();
+  const idx = list.findIndex((item) => item.doorId === inv.doorId && item.id === inv.id);
+  const next = idx >= 0 ? list.map((item, i) => (i === idx ? inv : item)) : [inv, ...list];
+  writeJson(CLIFF_INVITES_LS_KEY, next);
+}
+
+function parseCliffInviteDoc(id: string, x: Record<string, unknown>, doorIdFallback = ""): CliffRoomInviteRecord {
+  const rawStatus = String(x.status || "pending");
+  const status: CliffRoomInviteStatus =
+    rawStatus === "accepted" || rawStatus === "declined" || rawStatus === "revoked"
+      ? rawStatus
+      : "pending";
+  const createdTs = x.createdAt as { toMillis?: () => number } | number | undefined;
+  const updatedTs = x.updatedAt as { toMillis?: () => number } | number | undefined;
+  return {
+    id,
+    doorId: String(x.doorId || doorIdFallback),
+    doorNumber: Number(x.doorNumber || 1),
+    ownerUid: String(x.ownerUid || ""),
+    ownerName: String(x.ownerName || "云上行者"),
+    inviteeEmail: normalizeInviteEmail(String(x.inviteeEmail || "")),
+    inviteeUid: String(x.inviteeUid || ""),
+    inviteeName: String(x.inviteeName || ""),
+    status,
+    note: String(x.note || ""),
+    createdAt: typeof createdTs === "number" ? createdTs : createdTs?.toMillis?.() ?? Date.now(),
+    updatedAt: typeof updatedTs === "number" ? updatedTs : updatedTs?.toMillis?.() ?? Date.now(),
+  };
+}
+
+export function getAcceptedCliffDoorIdsForUser(
+  uid?: string | null,
+  email?: string | null,
+): Set<string> {
+  const accepted = new Set<string>();
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid) return accepted;
+  const normEmail = normalizeInviteEmail(email);
+  for (const inv of loadLocalCliffInvites()) {
+    if (inv.status !== "accepted") continue;
+    if (inv.inviteeUid === cleanUid || (normEmail && inv.inviteeEmail === normEmail)) {
+      accepted.add(inv.doorId);
+    }
+  }
+  return accepted;
+}
+
+export function canUserEnterCliffRoom(
+  room: CliffRoomRecord | null | undefined,
+  uid?: string | null,
+  email?: string | null,
+): boolean {
+  if (!room) return false;
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid) return false;
+  if (room.ownerUid === cleanUid) return true;
+  return getAcceptedCliffDoorIdsForUser(cleanUid, email).has(room.doorId);
+}
+
+export function getIncomingCliffInvitesForUser(
+  uid?: string | null,
+  email?: string | null,
+): CliffRoomInviteRecord[] {
+  const cleanUid = String(uid || "").trim();
+  const normEmail = normalizeInviteEmail(email);
+  if (!cleanUid && !normEmail) return [];
+  return loadLocalCliffInvites().filter((inv) => {
+    if (inv.status === "revoked") return false;
+    return (
+      (normEmail && inv.inviteeEmail === normEmail) ||
+      (cleanUid && inv.inviteeUid === cleanUid)
+    );
+  });
+}
+
+export function getSentCliffInvitesForRoom(doorId: string): CliffRoomInviteRecord[] {
+  return loadLocalCliffInvites()
+    .filter((inv) => inv.doorId === doorId)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function syncRoomInvitesForOwner(doorId: string): Promise<CliffRoomInviteRecord[]> {
+  if (!isVerifiedMember() || !auth.currentUser) return getSentCliffInvitesForRoom(doorId);
+  try {
+    const q = query(collection(db, "cliffRooms", doorId, "invites"), limit(50));
+    const snap = await getDocs(q);
+    const fetched = snap.docs.map((d) =>
+      parseCliffInviteDoc(d.id, d.data() as Record<string, unknown>, doorId),
+    );
+    const others = loadLocalCliffInvites().filter((item) => item.doorId !== doorId);
+    writeJson(CLIFF_INVITES_LS_KEY, [...fetched, ...others]);
+    notify();
+    return fetched;
+  } catch {
+    return getSentCliffInvitesForRoom(doorId);
+  }
+}
+
+export async function syncMyIncomingCliffInvites(
+  uid?: string | null,
+  email?: string | null,
+): Promise<CliffRoomInviteRecord[]> {
+  const normEmail = normalizeInviteEmail(email || auth.currentUser?.email);
+  const cleanUid = String(uid || auth.currentUser?.uid || "").trim();
+  if (!isVerifiedMember() || !normEmail || !cleanUid) {
+    return getIncomingCliffInvitesForUser(cleanUid, normEmail);
+  }
+  const inviteId = makeInviteDocId(normEmail);
+  const rooms = loadLocalCliffRooms();
+  const fetched: CliffRoomInviteRecord[] = [];
+  // Deterministic doc lookup avoids composite indexes and scales cheaply per room
+  await Promise.all(
+    rooms.slice(0, 60).map(async (room) => {
+      if (room.ownerUid === cleanUid) return;
+      try {
+        const snap = await getDoc(doc(db, "cliffRooms", room.doorId, "invites", inviteId));
+        if (snap.exists()) {
+          fetched.push(
+            parseCliffInviteDoc(snap.id, snap.data() as Record<string, unknown>, room.doorId),
+          );
+        }
+      } catch {
+        // Permission denied or offline simply means no invite for this room
+      }
+    }),
+  );
+  if (fetched.length > 0) {
+    const keep = loadLocalCliffInvites().filter(
+      (item) =>
+        !(
+          item.id === inviteId &&
+          item.inviteeEmail === normEmail &&
+          rooms.some((r) => r.doorId === item.doorId && r.ownerUid !== cleanUid)
+        ),
+    );
+    writeJson(CLIFF_INVITES_LS_KEY, [...fetched, ...keep]);
+    notify();
+  }
+  return getIncomingCliffInvitesForUser(cleanUid, normEmail);
+}
+
+export async function inviteGuestToCliffRoom(params: {
+  doorId: string;
+  inviteeEmail: string;
+  note?: string;
+}): Promise<{ ok: boolean; message: string; invite?: CliffRoomInviteRecord }> {
+  if (!isVerifiedMember() || !auth.currentUser) {
+    return { ok: false, message: "请先完成注册并验证邮箱后再发出邀请。" };
+  }
+  const normEmail = normalizeInviteEmail(params.inviteeEmail);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normEmail) || normEmail.length > 120) {
+    return { ok: false, message: "请输入有效的受邀人电子邮箱地址。" };
+  }
+  const selfEmail = normalizeInviteEmail(auth.currentUser.email);
+  if (selfEmail && normEmail === selfEmail) {
+    return { ok: false, message: "您已是房间主人，无需邀请自己。" };
+  }
+  const room = loadLocalCliffRooms().find((r) => r.doorId === params.doorId);
+  if (!room || room.ownerUid !== auth.currentUser.uid) {
+    return { ok: false, message: "只有房间主人本人可以发送入室邀请。" };
+  }
+  const inviteId = makeInviteDocId(normEmail);
+  const cleanNote = String(params.note || "").trim().slice(0, 120);
+  const record: CliffRoomInviteRecord = {
+    id: inviteId,
+    doorId: room.doorId,
+    doorNumber: room.doorNumber,
+    ownerUid: room.ownerUid,
+    ownerName: room.ownerName,
+    inviteeEmail: normEmail,
+    inviteeUid: "",
+    inviteeName: "",
+    status: "pending",
+    note: cleanNote,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+
+  try {
+    const ref = doc(db, "cliffRooms", room.doorId, "invites", inviteId);
+    const prev = await getDoc(ref);
+    if (prev.exists()) {
+      await updateDoc(ref, {
+        status: "pending",
+        note: cleanNote,
+        inviteeUid: "",
+        inviteeName: "",
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: record.id,
+        doorId: record.doorId,
+        doorNumber: record.doorNumber,
+        ownerUid: record.ownerUid,
+        ownerName: record.ownerName,
+        inviteeEmail: record.inviteeEmail,
+        inviteeUid: "",
+        inviteeName: "",
+        status: "pending",
+        note: cleanNote,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.warn("cliffRoom invite cloud write failed, keeping local cache:", err);
+  }
+
+  upsertLocalCliffInvite(record);
+  notify();
+  return {
+    ok: true,
+    message: `已向 ${normEmail} 发送第 #${String(room.doorNumber).padStart(3, "0")} 号僧房的私人邀请，对方接受后方可进入。`,
+    invite: record,
+  };
+}
+
+export async function respondToCliffRoomInvite(params: {
+  doorId: string;
+  inviteId: string;
+  accept: boolean;
+  displayName?: string;
+}): Promise<{ ok: boolean; message: string }> {
+  if (!isVerifiedMember() || !auth.currentUser) {
+    return { ok: false, message: "请先登录并验证邮箱后再回应邀请。" };
+  }
+  const normEmail = normalizeInviteEmail(auth.currentUser.email);
+  const list = loadLocalCliffInvites();
+  const target = list.find((inv) => inv.doorId === params.doorId && inv.id === params.inviteId);
+  if (!target || (normEmail && target.inviteeEmail !== normEmail)) {
+    return { ok: false, message: "仅受邀本人可回应此邀请。" };
+  }
+  if (target.status !== "pending") {
+    return { ok: false, message: "该邀请状态已变更，无法重复操作。" };
+  }
+  const nextStatus: CliffRoomInviteStatus = params.accept ? "accepted" : "declined";
+  const inviteeName = (params.displayName || auth.currentUser.displayName || normEmail.split("@")[0] || "云上行者")
+    .trim()
+    .slice(0, 24);
+  const updated: CliffRoomInviteRecord = {
+    ...target,
+    status: nextStatus,
+    inviteeUid: auth.currentUser.uid,
+    inviteeName,
+    updatedAt: Date.now(),
+  };
+
+  try {
+    await updateDoc(doc(db, "cliffRooms", target.doorId, "invites", target.id), {
+      status: nextStatus,
+      inviteeUid: auth.currentUser.uid,
+      inviteeName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("cliffRoom invite response cloud write failed, keeping local cache:", err);
+  }
+
+  upsertLocalCliffInvite(updated);
+  notify();
+  return {
+    ok: true,
+    message: params.accept
+      ? `已接受 ${target.ownerName} 的邀请，现在您可以推开 #${String(target.doorNumber).padStart(3, "0")} 号僧房入室参观。`
+      : `已婉拒 #${String(target.doorNumber).padStart(3, "0")} 号僧房的邀请。`,
+  };
+}
+
+export async function revokeCliffRoomInvite(params: {
+  doorId: string;
+  inviteId: string;
+}): Promise<{ ok: boolean; message: string }> {
+  if (!isVerifiedMember() || !auth.currentUser) {
+    return { ok: false, message: "请先登录。" };
+  }
+  const room = loadLocalCliffRooms().find((r) => r.doorId === params.doorId);
+  if (!room || room.ownerUid !== auth.currentUser.uid) {
+    return { ok: false, message: "只有房间主人本人可以撤回邀请。" };
+  }
+  const list = loadLocalCliffInvites();
+  const target = list.find((inv) => inv.doorId === params.doorId && inv.id === params.inviteId);
+  if (!target) return { ok: false, message: "未找到对应邀请记录。" };
+  const updated: CliffRoomInviteRecord = {
+    ...target,
+    status: "revoked",
+    updatedAt: Date.now(),
+  };
+  try {
+    await updateDoc(doc(db, "cliffRooms", target.doorId, "invites", target.id), {
+      status: "revoked",
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("cliffRoom invite revoke cloud write failed, keeping local cache:", err);
+  }
+  upsertLocalCliffInvite(updated);
+  notify();
+  return { ok: true, message: `已撤回对 ${target.inviteeEmail} 的邀请，对方将无法再进入该僧房。` };
 }
 
 // --- Merit Forest ---

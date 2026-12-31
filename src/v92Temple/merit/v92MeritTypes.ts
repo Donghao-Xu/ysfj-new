@@ -167,6 +167,23 @@ export interface CliffRoomRecord {
   updatedAt: number;
 }
 
+export type CliffRoomInviteStatus = "pending" | "accepted" | "declined" | "revoked";
+
+export interface CliffRoomInviteRecord {
+  id: string; // deterministic sanitized invitee email key
+  doorId: string; // e.g. "cliff_001"
+  doorNumber: number;
+  ownerUid: string;
+  ownerName: string;
+  inviteeEmail: string; // lowercase trimmed
+  inviteeUid: string; // empty string until invitee responds
+  inviteeName: string;
+  status: CliffRoomInviteStatus;
+  note: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface MeritTreeRecord {
   treeId: string;
   uid: string;

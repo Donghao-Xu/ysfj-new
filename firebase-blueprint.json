@@ -629,6 +629,26 @@
       },
       "required": ["doorId", "doorNumber", "floor", "slot", "ownerUid", "ownerName", "material", "feePaidUsd", "createdAt", "updatedAt"]
     },
+    "CliffRoomInvite": {
+      "title": "CliffRoomInvite",
+      "description": "Private territory invitation authorizing a specific guest email to enter a cliffside monastic retreat room once accepted.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 120, "pattern": "^inv_[a-z0-9_]+$" },
+        "doorId": { "type": "string", "maxLength": 64, "pattern": "^cliff_[0-9]{3,}$" },
+        "doorNumber": { "type": "integer" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "inviteeEmail": { "type": "string", "minLength": 5, "maxLength": 120, "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+        "inviteeUid": { "type": "string", "maxLength": 128 },
+        "inviteeName": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "revoked"] },
+        "note": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "doorId", "doorNumber", "ownerUid", "ownerName", "inviteeEmail", "inviteeUid", "inviteeName", "status", "note", "createdAt", "updatedAt"]
+    },
     "MeritTree": {
       "title": "MeritTree",
       "description": "Permanent tree record inside the Merit Forest (first tree at 7,200 / Tier 12).",
@@ -748,6 +768,10 @@
     "/cliffRooms/{doorId}": {
       "schema": { "$ref": "#/entities/CliffRoom" },
       "description": "Permanent sequential 3D cliffside rooms (Tier 9 gate enforced in rules, never deletable)."
+    },
+    "/cliffRooms/{doorId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/CliffRoomInvite" },
+      "description": "Private guest invitations for cliffside rooms. Owner creates/revokes/lists; verified invitee reads/accepts/declines their own invite."
     },
     "/meritForest/{treeId}": {
       "schema": { "$ref": "#/entities/MeritTree" },

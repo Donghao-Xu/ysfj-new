@@ -25,13 +25,21 @@ export const CLIFF_FLOOR_HEIGHT = 4.2;
 export const MERIT_FOREST_CENTER_X = 190;
 export const MERIT_FOREST_CENTER_Z = 150;
 
+export type CliffDoorAccessState = "unowned" | "owner" | "invited" | "locked";
+
 export interface NearbyCliffDoor {
   doorId: string;
   doorNumber: number;
   floor: number;
   isOpen: boolean;
+  access: CliffDoorAccessState;
   record: CliffRoomRecord | null;
   distanceM: number;
+}
+
+export interface CliffDoorAuthContext {
+  uid?: string | null;
+  acceptedDoorIds?: Set<string>;
 }
 
 export interface V92MeritWorldHandle {
@@ -40,8 +48,17 @@ export interface V92MeritWorldHandle {
   colliders: V92CollisionBox[];
   syncCliffRooms: (rooms: CliffRoomRecord[]) => void;
   syncForestTrees: (trees: MeritTreeRecord[]) => void;
-  toggleDoor: (doorId: string) => { ok: boolean; isOpen: boolean; label: string };
-  findNearestCliffDoor: (x: number, y: number, z: number) => NearbyCliffDoor | null;
+  enforceDoorAccess: (authCtx?: CliffDoorAuthContext) => void;
+  toggleDoor: (
+    doorId: string,
+    authCtx?: CliffDoorAuthContext,
+  ) => { ok: boolean; isOpen: boolean; label: string; reason?: string };
+  findNearestCliffDoor: (
+    x: number,
+    y: number,
+    z: number,
+    authCtx?: CliffDoorAuthContext,
+  ) => NearbyCliffDoor | null;
   getCliffDoorTeleport: (doorNumber: number) => { x: number; z: number; yawDeg: number };
   update: (dt: number, camX: number, camZ: number) => void;
   dispose: () => void;
@@ -455,6 +472,7 @@ interface DoorNode {
   plateMat: THREE.MeshStandardMaterial;
   plateTex: THREE.CanvasTexture;
   lampMat: THREE.MeshStandardMaterial;
+  collider: V92CollisionBox;
   targetOpen: boolean;
   openProgress: number;
   record: CliffRoomRecord | null;
@@ -1209,7 +1227,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   const demoBackZ = -12.35;
 
   // Hollowed rock-cut cave interior shell sharing native granite cliff color (`caveRecessMat` / `cellWallMat`)
-  addLocalBox(demoW + 0.4, 0.28, demoD + 1.0, demoX, demoY - 0.12, demoMidZ, caveFloorMat); // aged flagstone floor
+  addLocalBox(demoW + 0.4, 0.28, demoD + 0.9, demoX, demoY - 0.14, demoMidZ - 0.05, caveFloorMat); // flush aged flagstone floor
   addLocalBox(demoW + 0.5, 0.36, demoD + 1.0, demoX, demoY + demoH + 0.18, demoMidZ, caveRecessMat); // rugged rock ceiling
   addLocalBox(demoW + 0.5, demoH + 0.4, 0.42, demoX, demoY + demoH * 0.5, demoBackZ - 0.16, caveRecessMat); // deep back rock wall
   addLocalBox(0.36, demoH + 0.4, demoD + 0.8, demoX - demoW * 0.5 - 0.14, demoY + demoH * 0.5, demoMidZ, caveRecessMat);
@@ -1230,13 +1248,14 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     addLocalBox(demoW + 0.1, 0.22, 0.22, demoX, demoY + demoH - 0.12, bz, darkBeamMat);
   }
 
-  // Front native rock facade piers framing the wide open doorway & SINGLE warm lattice window (per user request!)
-  addLocalBox(2.55, demoH, 0.42, demoX - 2.92, demoY + demoH * 0.5, -0.75, cellWallMat);
-  addLocalBox(2.55, demoH, 0.42, demoX + 2.92, demoY + demoH * 0.5, -0.75, cellWallMat);
-  addLocalBox(3.4, 1.08, 0.42, demoX, demoY + 3.46, -0.75, cellWallMat); // doorway lintel header
-  addLocalBox(0.18, 2.92, 0.48, demoX - 1.24, demoY + 1.46, -0.75, darkBeamMat);
-  addLocalBox(0.18, 2.92, 0.48, demoX + 1.24, demoY + 1.46, -0.75, darkBeamMat);
-  addLocalBox(2.68, 0.20, 0.50, demoX, demoY + 2.92, -0.75, darkBeamMat);
+  // Front native rock facade piers tightly overlapping dark timber door jambs (eliminates 31.5cm side gaps!)
+  addLocalBox(3.24, demoH, 0.42, demoX - 2.81, demoY + demoH * 0.5, -0.75, cellWallMat);
+  addLocalBox(3.24, demoH, 0.42, demoX + 2.81, demoY + demoH * 0.5, -0.75, cellWallMat);
+  addLocalBox(2.90, 1.18, 0.42, demoX, demoY + 3.48, -0.75, cellWallMat); // seamless doorway lintel header
+  addLocalBox(0.22, 2.98, 0.50, demoX - 1.24, demoY + 1.49, -0.75, darkBeamMat);
+  addLocalBox(0.22, 2.98, 0.50, demoX + 1.24, demoY + 1.49, -0.75, darkBeamMat);
+  addLocalBox(2.80, 0.22, 0.52, demoX, demoY + 2.94, -0.75, darkBeamMat);
+  addLocalBox(2.68, 0.09, 0.46, demoX, demoY + 0.045, -0.75, graniteTrimMat); // flush stone threshold
 
   // Protective dark-grey clay-tile lean-to eave tucked cleanly under the projecting cliff rock overhang!
   const demoEave = addLocalBox(demoW + 1.8, 0.20, 2.8, demoX, demoY + 4.30, 0.55, eaveTileMat, true);
@@ -1359,18 +1378,27 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   eastPoem.rotation.y = -Math.PI * 0.5;
   cliffGroup.add(eastPoem);
 
-  // 8) Recessed back-wall stone Buddha niche (`石龛`) w/ golden seated Buddha, glowing halo & top plaque (`静观自在`)
+  // 8) Recessed back-wall stone Buddha niche (`石龛`) w/ seamless seated golden Buddha, glowing halo & top plaque
   addLocalBox(2.4, 2.25, 0.42, demoX, demoY + 1.56, demoBackZ + 0.34, graniteTrimMat);
   const halo = new THREE.Mesh(track(new THREE.CircleGeometry(0.72, 20)), lanternGlowMat);
   halo.position.set(demoX, demoY + 1.66, demoBackZ + 0.58);
   cliffGroup.add(halo);
   const lotusBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.48, 0.54, 0.24, 14)), gildedMat);
   lotusBase.position.set(demoX, demoY + 0.92, demoBackZ + 0.72);
-  const buddhaBody = new THREE.Mesh(track(new THREE.ConeGeometry(0.34, 0.76, 12)), gildedMat);
-  buddhaBody.position.set(demoX, demoY + 1.38, demoBackZ + 0.72);
-  const buddhaHead = new THREE.Mesh(track(new THREE.SphereGeometry(0.19, 12, 10)), gildedMat);
-  buddhaHead.position.set(demoX, demoY + 1.88, demoBackZ + 0.72);
-  cliffGroup.add(lotusBase, buddhaBody, buddhaHead);
+  const buddhaLap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.35, 0.39, 0.16, 14)), gildedMat);
+  buddhaLap.position.set(demoX, demoY + 1.11, demoBackZ + 0.72);
+  const buddhaTorso = new THREE.Mesh(track(new THREE.CylinderGeometry(0.16, 0.28, 0.44, 12)), gildedMat);
+  buddhaTorso.position.set(demoX, demoY + 1.38, demoBackZ + 0.72);
+  const buddhaShoulders = new THREE.Mesh(track(new THREE.SphereGeometry(0.22, 12, 10)), gildedMat);
+  buddhaShoulders.scale.set(1.22, 0.62, 0.78);
+  buddhaShoulders.position.set(demoX, demoY + 1.57, demoBackZ + 0.72);
+  const buddhaNeck = new THREE.Mesh(track(new THREE.CylinderGeometry(0.085, 0.105, 0.14, 10)), gildedMat);
+  buddhaNeck.position.set(demoX, demoY + 1.68, demoBackZ + 0.72);
+  const buddhaHead = new THREE.Mesh(track(new THREE.SphereGeometry(0.18, 12, 10)), gildedMat);
+  buddhaHead.position.set(demoX, demoY + 1.84, demoBackZ + 0.72);
+  const buddhaCrown = new THREE.Mesh(track(new THREE.SphereGeometry(0.085, 10, 8)), gildedMat);
+  buddhaCrown.position.set(demoX, demoY + 2.01, demoBackZ + 0.72);
+  cliffGroup.add(lotusBase, buddhaLap, buddhaTorso, buddhaShoulders, buddhaNeck, buddhaHead, buddhaCrown);
 
   const innerPlaque = new THREE.Mesh(
     track(new THREE.PlaneGeometry(2.56, 0.72)),
@@ -1733,19 +1761,42 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       plate.position.set(localX - 0.46, fy + 2.82, -0.54);
       cliffGroup.add(plate);
 
+      const doorWorldX = toWorldX(localX - 0.46);
+      const doorWorldY = oy + fy;
+      const doorWorldZ = toWorldZ(-0.56);
+      // Dynamic physical barrier preventing unauthorized visitors from walking through closed cliff rooms
+      const doorCollider: V92CollisionBox = {
+        id: `COL_CLIFF_DOOR_${doorId}`,
+        minX: doorWorldX - 1.65,
+        maxX: doorWorldX + 1.65,
+        minZ: doorWorldZ - 0.55,
+        maxZ: doorWorldZ + 0.55,
+        minY: doorWorldY,
+        maxY: doorWorldY + 3.2,
+        kind: "door",
+        sweepBounds: {
+          minX: doorWorldX - 1.65,
+          maxX: doorWorldX + 1.65,
+          minZ: doorWorldZ - 0.55,
+          maxZ: doorWorldZ + 0.55,
+        },
+      };
+      colliders.push(doorCollider);
+
       doorNodes.push({
         doorId,
         doorNumber: doorSpec.doorNumber,
         floor: doorSpec.floor,
         slot: doorSpec.slot,
-        worldX: toWorldX(localX - 0.46),
-        worldY: oy + fy,
+        worldX: doorWorldX,
+        worldY: doorWorldY,
         worldZ: toWorldZ(-0.3),
         pivot,
         leafMat,
         plateMat,
         plateTex,
         lampMat,
+        collider: doorCollider,
         targetOpen: false,
         openProgress: 0,
         record: null,
@@ -2126,17 +2177,72 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     }
   };
 
-  const toggleDoor = (doorId: string) => {
+  const getDoorAccessState = (node: DoorNode, authCtx?: CliffDoorAuthContext): CliffDoorAccessState => {
+    if (!node.record) return "unowned";
+    const uid = authCtx?.uid || "";
+    if (uid && node.record.ownerUid === uid) return "owner";
+    if (uid && authCtx?.acceptedDoorIds?.has(node.doorId)) return "invited";
+    return "locked";
+  };
+
+  const syncColliderForDoor = (node: DoorNode) => {
+    if (node.targetOpen) {
+      node.collider.minY = -999;
+      node.collider.maxY = -998;
+    } else {
+      node.collider.minY = node.worldY;
+      node.collider.maxY = node.worldY + 3.2;
+    }
+  };
+
+  const enforceDoorAccess = (authCtx?: CliffDoorAuthContext) => {
+    for (const node of doorNodes) {
+      const access = getDoorAccessState(node, authCtx);
+      if (node.targetOpen && access !== "owner" && access !== "invited") {
+        node.targetOpen = false;
+        syncColliderForDoor(node);
+      }
+    }
+  };
+
+  const toggleDoor = (doorId: string, authCtx?: CliffDoorAuthContext) => {
     const node = doorNodes.find((d) => d.doorId === doorId);
-    if (!node) return { ok: false, isOpen: false, label: doorId };
-    node.targetOpen = !node.targetOpen;
+    if (!node) return { ok: false, isOpen: false, label: doorId, reason: "未找到对应崖壁僧房。" };
     const label = node.record
       ? `${node.record.ownerName}的崖壁僧房 #${String(node.doorNumber).padStart(3, "0")}`
       : `崖壁石窟 #${String(node.doorNumber).padStart(3, "0")}`;
+    const access = getDoorAccessState(node, authCtx);
+    if (access === "unowned") {
+      node.targetOpen = false;
+      syncColliderForDoor(node);
+      return {
+        ok: false,
+        isOpen: false,
+        label,
+        reason: "此石窟尚未开辟，仅限达到第 9 阶的修行者付费申请开辟为私有领地。",
+      };
+    }
+    if (access === "locked") {
+      node.targetOpen = false;
+      syncColliderForDoor(node);
+      return {
+        ok: false,
+        isOpen: false,
+        label,
+        reason: `「${label}」为私有静修领地，未经房间主人邀请并接受邀请，禁止进入。`,
+      };
+    }
+    node.targetOpen = !node.targetOpen;
+    syncColliderForDoor(node);
     return { ok: true, isOpen: node.targetOpen, label };
   };
 
-  const findNearestCliffDoor = (x: number, y: number, z: number): NearbyCliffDoor | null => {
+  const findNearestCliffDoor = (
+    x: number,
+    y: number,
+    z: number,
+    authCtx?: CliffDoorAuthContext,
+  ): NearbyCliffDoor | null => {
     let best: DoorNode | null = null;
     let bestDist = 4.4;
     for (const node of doorNodes) {
@@ -2153,6 +2259,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       doorNumber: best.doorNumber,
       floor: best.floor,
       isOpen: best.targetOpen,
+      access: getDoorAccessState(best, authCtx),
       record: best.record,
       distanceM: bestDist,
     };
@@ -2162,7 +2269,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     const node = doorNodes.find((d) => d.doorNumber === doorNumber) ?? doorNodes[0];
     return {
       x: node.worldX,
-      z: node.worldZ - 2.25,
+      z: node.worldZ - 2.35,
       yawDeg: 180,
     };
   };
@@ -2195,6 +2302,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     colliders,
     syncCliffRooms,
     syncForestTrees,
+    enforceDoorAccess,
     toggleDoor,
     findNearestCliffDoor,
     getCliffDoorTeleport,

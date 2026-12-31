@@ -292,6 +292,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCliffRoomInvite(data) {
+      return data.keys().hasAll(['id', 'doorId', 'doorNumber', 'ownerUid', 'ownerName', 'inviteeEmail', 'inviteeUid', 'inviteeName', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'doorId', 'doorNumber', 'ownerUid', 'ownerName', 'inviteeEmail', 'inviteeUid', 'inviteeName', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.matches('^inv_[a-z0-9_]+$') && data.id.size() >= 5 && data.id.size() <= 120
+        && data.doorId is string && data.doorId.matches('^cliff_[0-9]{3,}$') && data.doorId.size() <= 64
+        && data.doorNumber is int && data.doorNumber >= 1 && data.doorNumber <= 100000
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 24
+        && data.inviteeEmail is string && data.inviteeEmail.size() >= 5 && data.inviteeEmail.size() <= 120
+        && data.inviteeEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.inviteeEmail == data.inviteeEmail.lower()
+        && data.inviteeUid is string && data.inviteeUid.size() <= 128
+        && data.inviteeName is string && data.inviteeName.size() <= 24
+        && data.status in ['pending', 'accepted', 'declined', 'revoked']
+        && data.note is string && data.note.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isParentCliffRoomOwner(doorId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/cliffRooms/$(doorId))
+        && get(/databases/$(database)/documents/cliffRooms/$(doorId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isCliffInviteRecipient(data) {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && data.inviteeEmail == request.auth.token.email.lower();
+    }
+
     function isValidMeritTree(data) {
       return data.keys().hasAll(['treeId', 'uid', 'ownerName', 'treeIndex', 'plantedDate', 'meritAtPlanting', 'slotIndex', 'createdAt'])
         && isValidId(data.treeId)
@@ -675,6 +706,54 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (isOwner(existing().ownerUid) || isAdmin());
       allow delete: if false;
+
+      // Private territory guest invitations subcollection (Master Gate checks parent cliffRooms/{doorId})
+      match /invites/{inviteId} {
+        allow get: if isValidId(doorId) && isValidId(inviteId)
+          && (
+            isParentCliffRoomOwner(doorId)
+            || isCliffInviteRecipient(resource.data)
+          );
+        allow list: if isValidId(doorId) && isParentCliffRoomOwner(doorId);
+        allow create: if isValidId(doorId) && isValidId(inviteId)
+          && isParentCliffRoomOwner(doorId)
+          && isValidCliffRoomInvite(incoming())
+          && incoming().id == inviteId
+          && incoming().doorId == doorId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().inviteeUid == ''
+          && incoming().inviteeName == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(doorId) && isValidId(inviteId)
+          && isValidCliffRoomInvite(incoming())
+          && incoming().id == existing().id
+          && incoming().doorId == existing().doorId
+          && incoming().doorNumber == existing().doorNumber
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().ownerName == existing().ownerName
+          && incoming().inviteeEmail == existing().inviteeEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Tier 1: Room owner can revoke or reset to pending with updated note
+            (
+              isParentCliffRoomOwner(doorId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'inviteeUid', 'inviteeName', 'updatedAt'])
+              && incoming().status in ['pending', 'revoked']
+            )
+            // Tier 2: Verified invitee can ONLY accept or decline a pending invite for themselves
+            || (
+              isCliffInviteRecipient(existing())
+              && existing().status == 'pending'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'inviteeUid', 'inviteeName', 'updatedAt'])
+              && incoming().status in ['accepted', 'declined']
+              && incoming().inviteeUid == request.auth.uid
+            )
+          );
+        allow delete: if false;
+      }
     }
 
     match /meritForest/{treeId} {
