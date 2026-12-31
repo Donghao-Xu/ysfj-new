@@ -2004,6 +2004,267 @@ function addBronzeRoofedIncenseBurner(
   grp.add(spire);
 }
 
+interface GrandOfferingTableMats {
+  rosewoodSatinMat: THREE.Material;
+  walnutRichMat: THREE.Material;
+  darkLacquerMat: THREE.Material;
+  goldLeafMat: THREE.Material;
+  altarValanceMat: THREE.Material;
+  bronzeAntiqueMat: THREE.Material;
+  burnerInscribedMat: THREE.Material;
+  ashMat: THREE.Material;
+  grainGoldMat: THREE.Material;
+  flameGlowMat: THREE.Material;
+  candleRedMat: THREE.Material;
+  leafDarkMat: THREE.Material;
+  leafMidMat: THREE.Material;
+  pearlWhiteMat: THREE.Material;
+  blossomPinkMat: THREE.Material;
+  silverPewterMat: THREE.Material;
+  melonMat: THREE.Material;
+  waterMat: THREE.Material;
+  orangeMat: THREE.Material;
+  peachMat: THREE.Material;
+}
+
+/**
+ * Shared museum-grade rosewood upturned-scroll offering table (`红木翘头雕花供案`)
+ * matching #05W 大文殊殿: brocade valance, lidded tripod bronze cauldron,
+ * gilt-inscribed lacquer burner, twin candlesticks, twin flared Gu vases w/ lilies,
+ * and four silver-pewter stemmed fruit platters.
+ */
+function addGrandRosewoodOfferingTable(
+  parent: THREE.Object3D,
+  geometries: THREE.BufferGeometry[],
+  stH: number,
+  tZ: number,
+  hallId: string,
+  anchor: [number, number, number],
+  rotYDeg: number,
+  colliders: V92CollisionBox[],
+  tMats: GrandOfferingTableMats,
+) {
+  const {
+    rosewoodSatinMat,
+    walnutRichMat,
+    darkLacquerMat,
+    goldLeafMat,
+    altarValanceMat,
+    bronzeAntiqueMat,
+    burnerInscribedMat,
+    ashMat,
+    grainGoldMat,
+    flameGlowMat,
+    candleRedMat,
+    leafDarkMat,
+    leafMidMat,
+    pearlWhiteMat,
+    blossomPinkMat,
+    silverPewterMat,
+    melonMat,
+    waterMat,
+    orangeMat,
+    peachMat,
+  } = tMats;
+
+  addBox(parent, geometries, 6.6, 0.13, 1.62, 0, stH + 1.04, tZ, rosewoodSatinMat);
+  // Upturned carved cloud-scroll end flanges (`翘头`)
+  for (const side of [-1, 1] as const) {
+    addBox(parent, geometries, 0.24, 0.18, 1.66, side * 3.38, stH + 1.15, tZ, rosewoodSatinMat);
+    addBox(parent, geometries, 0.1, 0.12, 1.68, side * 3.48, stH + 1.21, tZ, goldLeafMat);
+  }
+  // Recessed cabinet base + sturdy corner legs + brass corner mounts
+  addBox(parent, geometries, 6.08, 0.9, 1.38, 0, stH + 0.52, tZ, walnutRichMat);
+  addBox(parent, geometries, 6.24, 0.1, 1.5, 0, stH + 0.05, tZ, darkLacquerMat);
+  for (const lx of [-2.95, 2.95]) {
+    for (const lz of [-0.66, 0.66]) {
+      addBox(parent, geometries, 0.22, 0.96, 0.22, lx, stH + 0.48, tZ + lz, rosewoodSatinMat);
+      addBox(parent, geometries, 0.25, 0.1, 0.25, lx, stH + 0.92, tZ + lz, goldLeafMat);
+      addBox(parent, geometries, 0.25, 0.08, 0.25, lx, stH + 0.09, tZ + lz, goldLeafMat);
+    }
+  }
+  // Embroidered crimson-gold brocade front valance (`案围`)
+  const valPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.78), altarValanceMat);
+  geometries.push(valPlane.geometry);
+  valPlane.position.set(0, stH + 0.58, tZ + 0.7);
+  parent.add(valPlane);
+  colliders.push(
+    localBoxToWorldCollider(`COL_${hallId}_ALTAR_TABLE`, anchor, rotYDeg, -3.4, 3.4, tZ - 0.85, tZ + 0.85, stH, stH + 1.4, "prop"),
+  );
+
+  // Center antique bronze lidded tripod cauldron (`双耳三足宝盖铜香炉`)
+  const cauldronPts = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.18, 0.04), new THREE.Vector2(0.32, 0.18),
+    new THREE.Vector2(0.33, 0.34), new THREE.Vector2(0.24, 0.44), new THREE.Vector2(0.29, 0.48),
+    new THREE.Vector2(0.24, 0.50), new THREE.Vector2(0.18, 0.62), new THREE.Vector2(0.06, 0.68),
+    new THREE.Vector2(0, 0.74),
+  ];
+  const cauldronGeo = new THREE.LatheGeometry(cauldronPts, 20);
+  const earGeo = new THREE.TorusGeometry(0.1, 0.024, 8, 16);
+  const legGeo = new THREE.CylinderGeometry(0.042, 0.03, 0.18, 8);
+  geometries.push(cauldronGeo, earGeo, legGeo);
+  const cauldron = new THREE.Mesh(cauldronGeo, bronzeAntiqueMat);
+  cauldron.position.set(0, stH + 1.24, tZ - 0.24);
+  parent.add(cauldron);
+  for (const side of [-1, 1] as const) {
+    const ear = new THREE.Mesh(earGeo, bronzeAntiqueMat);
+    ear.position.set(side * 0.33, stH + 1.56, tZ - 0.24);
+    parent.add(ear);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI * 0.5;
+    const leg = new THREE.Mesh(legGeo, bronzeAntiqueMat);
+    leg.position.set(Math.cos(a) * 0.2, stH + 1.19, tZ - 0.24 + Math.sin(a) * 0.2);
+    parent.add(leg);
+  }
+
+  // Foreground black-lacquer gilt-inscribed round incense burner + ash mound + 3 glowing incense sticks
+  const fgBurnerGeo = new THREE.CylinderGeometry(0.27, 0.24, 0.34, 20);
+  const fgBandGeo = new THREE.CylinderGeometry(0.274, 0.256, 0.16, 20, 1, true);
+  const fgRimGeo = new THREE.TorusGeometry(0.26, 0.026, 8, 20);
+  const ashGeo = new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45);
+  const stickGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.44, 6);
+  const emberGeo = new THREE.SphereGeometry(0.018, 6, 6);
+  geometries.push(fgBurnerGeo, fgBandGeo, fgRimGeo, ashGeo, stickGeo, emberGeo);
+  const fgBurner = new THREE.Mesh(fgBurnerGeo, darkLacquerMat);
+  fgBurner.position.set(0, stH + 1.27, tZ + 0.36);
+  const fgBand = new THREE.Mesh(fgBandGeo, burnerInscribedMat);
+  fgBand.position.set(0, stH + 1.27, tZ + 0.36);
+  const fgRim = new THREE.Mesh(fgRimGeo, goldLeafMat);
+  fgRim.rotation.x = Math.PI * 0.5;
+  fgRim.position.set(0, stH + 1.44, tZ + 0.36);
+  const ash = new THREE.Mesh(ashGeo, ashMat);
+  ash.position.set(0, stH + 1.38, tZ + 0.36);
+  ash.scale.set(1, 0.4, 1);
+  parent.add(fgBurner, fgBand, fgRim, ash);
+  for (const sx of [-0.07, 0, 0.07]) {
+    const stick = new THREE.Mesh(stickGeo, grainGoldMat);
+    stick.position.set(sx, stH + 1.62, tZ + 0.36);
+    stick.rotation.z = -sx * 0.8;
+    const ember = new THREE.Mesh(emberGeo, flameGlowMat);
+    ember.position.set(sx * 1.35, stH + 1.83, tZ + 0.36);
+    parent.add(stick, ember);
+  }
+
+  // Twin tall lathe-turned bronze candlesticks (`高足铜烛台`) w/ crimson pillar candles & warm glowing flames
+  const csPts = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.22, 0), new THREE.Vector2(0.18, 0.1),
+    new THREE.Vector2(0.06, 0.2), new THREE.Vector2(0.09, 0.36), new THREE.Vector2(0.045, 0.54),
+    new THREE.Vector2(0.17, 0.72), new THREE.Vector2(0.14, 0.78), new THREE.Vector2(0.04, 0.78),
+  ];
+  const csGeo = new THREE.LatheGeometry(csPts, 16);
+  const cStickGeo = new THREE.CylinderGeometry(0.042, 0.044, 0.34, 10);
+  const cFlameGeo = new THREE.ConeGeometry(0.036, 0.12, 8);
+  geometries.push(csGeo, cStickGeo, cFlameGeo);
+
+  // Twin tall flared bronze Gu vases (`大铜觚花瓶`) w/ curved arching palm/iris blades & multi-petal lotus/lily blooms!
+  const vasePts = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.18, 0), new THREE.Vector2(0.15, 0.22),
+    new THREE.Vector2(0.22, 0.44), new THREE.Vector2(0.14, 0.68), new THREE.Vector2(0.18, 0.9),
+    new THREE.Vector2(0.32, 1.18), new THREE.Vector2(0.28, 1.18),
+  ];
+  const vaseGeo = new THREE.LatheGeometry(vasePts, 20);
+  const irisLeafShape = new THREE.Shape();
+  irisLeafShape.moveTo(-0.045, 0);
+  irisLeafShape.quadraticCurveTo(-0.085, 0.46, 0, 0.96);
+  irisLeafShape.quadraticCurveTo(0.085, 0.46, 0.045, 0);
+  irisLeafShape.closePath();
+  const irisLeafGeo = new THREE.ExtrudeGeometry(irisLeafShape, { depth: 0.015, bevelEnabled: false });
+  const lilyPetalGeo = new THREE.SphereGeometry(0.068, 8, 6);
+  const lilyCoreGeo = new THREE.SphereGeometry(0.032, 6, 6);
+  geometries.push(vaseGeo, irisLeafGeo, lilyPetalGeo, lilyCoreGeo);
+
+  const addLayeredBlossom = (bx: number, by: number, bz: number, mat: THREE.Material) => {
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      const pet = new THREE.Mesh(lilyPetalGeo, mat);
+      pet.scale.set(0.65, 1.35, 0.28);
+      pet.position.set(bx + Math.cos(a) * 0.065, by + Math.sin(a) * 0.055, bz);
+      pet.rotation.z = a - Math.PI * 0.5;
+      parent.add(pet);
+    }
+    const core = new THREE.Mesh(lilyCoreGeo, grainGoldMat);
+    core.position.set(bx, by, bz + 0.02);
+    parent.add(core);
+  };
+
+  for (const side of [-1, 1] as const) {
+    const cx = side * 0.92;
+    const cs = new THREE.Mesh(csGeo, bronzeAntiqueMat);
+    cs.position.set(cx, stH + 1.1, tZ - 0.16);
+    const candle = new THREE.Mesh(cStickGeo, candleRedMat);
+    candle.position.set(cx, stH + 2.02, tZ - 0.16);
+    const flame = new THREE.Mesh(cFlameGeo, flameGlowMat);
+    flame.position.set(cx, stH + 2.26, tZ - 0.16);
+    parent.add(cs, candle, flame);
+
+    const vx = side * 2.42;
+    addBox(parent, geometries, 0.44, 0.08, 0.44, vx, stH + 1.14, tZ - 0.18, darkLacquerMat);
+    const vase = new THREE.Mesh(vaseGeo, bronzeAntiqueMat);
+    vase.position.set(vx, stH + 1.18, tZ - 0.18);
+    parent.add(vase);
+    for (let f = 0; f < 9; f++) {
+      const fanAng = (f - 4) * 0.22;
+      const leaf = new THREE.Mesh(irisLeafGeo, f % 2 === 0 ? leafDarkMat : leafMidMat);
+      leaf.position.set(vx + (f - 4) * 0.025, stH + 2.3, tZ - 0.18 + (f % 2 === 0 ? 0.03 : -0.03));
+      leaf.rotation.set((f % 2 === 0 ? 0.14 : -0.14), (f - 4) * 0.12, fanAng);
+      leaf.scale.set(1, 0.86 + (4 - Math.abs(f - 4)) * 0.07, 1);
+      parent.add(leaf);
+    }
+    const plumeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(vx, stH + 2.32, tZ - 0.18),
+      new THREE.Vector3(vx + side * 0.08, stH + 3.05, tZ - 0.14),
+      new THREE.Vector3(vx + side * 0.28, stH + 3.44, tZ - 0.08),
+    ]);
+    const plumeGeo = new THREE.TubeGeometry(plumeCurve, 12, 0.026, 6, false);
+    geometries.push(plumeGeo);
+    parent.add(new THREE.Mesh(plumeGeo, grainGoldMat));
+    for (const [bx, by, mat] of [
+      [-0.18, 2.74, pearlWhiteMat], [0.16, 2.94, blossomPinkMat], [-0.04, 3.16, pearlWhiteMat],
+      [0.1, 2.6, blossomPinkMat], [-0.02, 2.86, pearlWhiteMat],
+    ] as Array<[number, number, THREE.Material]>) {
+      addLayeredBlossom(vx + bx, stH + by, tZ - 0.08, mat);
+    }
+  }
+
+  // Four silver-pewter lathe-turned stemmed fruit bowls (`高足银铜供果盘`: 哈密瓜 / 橘子山 / 寿桃山 / 西瓜)
+  const bowlPts = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.14, 0), new THREE.Vector2(0.06, 0.1),
+    new THREE.Vector2(0.055, 0.22), new THREE.Vector2(0.28, 0.30), new THREE.Vector2(0.24, 0.32),
+    new THREE.Vector2(0, 0.26),
+  ];
+  const bowlGeo = new THREE.LatheGeometry(bowlPts, 18);
+  const fruitSmallGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  const fruitBigGeo = new THREE.SphereGeometry(0.105, 14, 12);
+  geometries.push(bowlGeo, fruitSmallGeo, fruitBigGeo);
+  const bowlSpecs: Array<[number, "melon" | "orange" | "peach" | "watermelon"]> = [
+    [-2.02, "melon"], [-1.02, "orange"], [1.02, "peach"], [2.02, "watermelon"],
+  ];
+  for (const [bx, kind] of bowlSpecs) {
+    const bz = tZ + 0.36;
+    const bowl = new THREE.Mesh(bowlGeo, silverPewterMat);
+    bowl.position.set(bx, stH + 1.1, bz);
+    parent.add(bowl);
+    if (kind === "melon" || kind === "watermelon") {
+      const mMesh = new THREE.Mesh(fruitBigGeo, kind === "melon" ? melonMat : waterMat);
+      mMesh.position.set(bx, stH + 1.51, bz);
+      if (kind === "watermelon") mMesh.scale.set(0.95, 1.08, 0.95);
+      parent.add(mMesh);
+    } else {
+      const fm = kind === "orange" ? orangeMat : peachMat;
+      const pyramid: Array<[number, number, number]> = [
+        [-0.1, 0, -0.06], [0.1, 0, -0.06], [0, 0, 0.1], [0.09, 0, 0.08], [-0.09, 0, 0.08],
+        [-0.06, 0.1, 0.02], [0.06, 0.1, 0.02], [0, 0.1, -0.06], [0, 0.2, 0],
+      ];
+      for (const [fx, fy, fz] of pyramid) {
+        const fr = new THREE.Mesh(fruitSmallGeo, fm);
+        fr.position.set(bx + fx, stH + 1.44 + fy, bz + fz);
+        parent.add(fr);
+      }
+    }
+  }
+}
+
 /**
  * Rebuilds #04 观音殿 interior faithfully matching the attached reference photo:
  * - Warm glossy cream-beige stone floor
@@ -2011,7 +2272,7 @@ function addBronzeRoofedIncenseBurner(
  * - Central golden concentric Thousand-Buddha dome caisson flanked by twin blue-sky cloud murals
  * - Cream-plaster & dark-red timber grid interior walls with twin flanking sanctuary doors
  * - Glowing square golden shrine backing, giant circular radiant flame-and-pearl halo mandorla
- * - Carved white-marble Sumeru altar table with bright yellow pleated drape, twin attendants, colorful offerings
+ * - Carved white-marble Sumeru altar table + #05W-style grand rosewood upturned-scroll offering table, twin attendants, colorful offerings
  * - Left vermilion floor drum & right drum frame / bronze singing bowl (`大磬`)
  * - Neat foreground rows of kneeling cushions leaving center walk lane completely open
  */
@@ -2026,6 +2287,7 @@ function addGuanyinInteriorPhotoRebuild(
   anchor: [number, number, number],
   rotYDeg: number,
   colliders: V92CollisionBox[],
+  disposeFns?: Array<() => void>,
 ) {
   const ceilY = stH + wallH - 0.12;
   const altarZ = -bd * 0.24; // -4.32m (aligns with world X=73.6 Guanyin collider probe!)
@@ -2041,14 +2303,15 @@ function addGuanyinInteriorPhotoRebuild(
     addBox(parent, geometries, 0.18, 0.022, bd - 1.6, side * (bw * 0.5 - 1.15), stH + 0.057, 0, mats.darkTimber);
     addBox(parent, geometries, bw - 2.1, 0.022, 0.18, 0, stH + 0.057, side * (bd * 0.5 - 1.15), mats.darkTimber);
   }
-  // Imperial burgundy-gold axial carpet runner from doorway straight to bowing line (top = stH + 0.074; gilt trim top = stH + 0.088)
-  const carpetLen = bd * 0.5 - (altarZ + 1.95) - 0.4;
-  const carpetCZ = altarZ + 1.95 + carpetLen * 0.5;
+  // Imperial burgundy-gold axial carpet runner from doorway straight to grand offering table (top = stH + 0.074; gilt trim top = stH + 0.088)
+  const carpetStartZ = altarZ + 2.65 + 0.82;
+  const carpetLen = bd * 0.5 - carpetStartZ - 0.4;
+  const carpetCZ = carpetStartZ + carpetLen * 0.5;
   addBox(parent, geometries, 4.15, 0.024, carpetLen, 0, stH + 0.062, carpetCZ, mats.sutraRedBrick, false, true);
   for (const sx of [-1.96, 1.96]) {
     addBox(parent, geometries, 0.14, 0.026, carpetLen, sx, stH + 0.075, carpetCZ, goldMat);
   }
-  addBox(parent, geometries, 3.6, 0.026, 0.14, 0, stH + 0.075, altarZ + 2.02, goldMat);
+  addBox(parent, geometries, 3.6, 0.026, 0.14, 0, stH + 0.075, carpetStartZ + 0.07, goldMat);
   addBox(parent, geometries, 3.6, 0.026, 0.14, 0, stH + 0.075, bd * 0.5 - 0.48, goldMat);
 
   // 2. Floor-to-ceiling satin walnut wainscot paneling + cobalt-and-gold framed mural bays + hanging silk banners
@@ -2282,44 +2545,116 @@ function addGuanyinInteriorPhotoRebuild(
   addBox(parent, geometries, 9.24, 0.16, 2.56, 0, stH + 1.24, altarZ + 0.1, mats.whiteMarble);
   // Subtle recessed gilded band framing marble altar front
   addBox(parent, geometries, 8.3, 0.12, 0.08, 0, stH + 0.96, altarZ + 1.23, goldMat);
-  // Embroidered saffron-gold silk offering table valance (`绣金桌围`) — restored grand 5.2m offering table!
-  addBox(parent, geometries, 5.1, 1.04, 0.78, 0, stH + 0.52, altarZ + 1.48, mats.guanyinYellowDrape);
-  addBox(parent, geometries, 5.2, 0.09, 0.92, 0, stH + 1.08, altarZ + 1.48, mats.darkTimber);
-  addBox(parent, geometries, 5.18, 0.05, 0.86, 0, stH + 1.02, altarZ + 1.54, goldMat);
-
-  // Refined Five Offerings (`五供`): central tripod bronze censer, twin tall lotus candlesticks w/ glowing flames, twin celadon lotus vases
-  const topY = stH + 1.14;
-  const censerBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.36, 16), mats.bronzeBell);
-  const censerEmber = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), mats.lanternGlow);
-  geometries.push(censerBowl.geometry, censerEmber.geometry);
-  censerBowl.position.set(0, topY + 0.26, altarZ + 1.48);
-  censerEmber.position.set(0, topY + 0.45, altarZ + 1.48);
-  parent.add(censerBowl, censerEmber);
-  for (let li = 0; li < 3; li++) {
-    const a = (li / 3) * Math.PI * 2;
-    addBox(parent, geometries, 0.06, 0.16, 0.06, Math.cos(a) * 0.18, topY + 0.08, altarZ + 1.48 + Math.sin(a) * 0.18, mats.bronzeBell);
+  // Grand Rosewood Upturned-Scroll Offering Table (`红木翘头雕花供案`) matching #05W 大文殊殿!
+  const localTableMats: THREE.Material[] = [];
+  const localTableTexs: THREE.Texture[] = [];
+  const trackTMat = <T extends THREE.Material>(m: T): T => {
+    localTableMats.push(m);
+    return m;
+  };
+  const makeTTex = (w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture | null => {
+    if (typeof document === "undefined") return null;
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext("2d");
+    if (ctx) draw(ctx, w, h);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    localTableTexs.push(tex);
+    return tex;
+  };
+  const valanceTex04 = makeTTex(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#7a1218";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#e5b851";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = "#d9a23d";
+    ctx.fillRect(0, h - 12, w, 12);
+    ctx.strokeStyle = "#f2cd6d";
+    ctx.lineWidth = 3;
+    for (let cx = 64; cx < w; cx += 96) {
+      ctx.beginPath(); ctx.arc(cx, h * 0.46, 26, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, h * 0.46, 12, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  const burnerTex04 = makeTTex(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#171311";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#d8ad4c";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(w, 18); ctx.moveTo(0, h - 18); ctx.lineTo(w, h - 18); ctx.stroke();
+    ctx.fillStyle = "#f0c966";
+    ctx.font = "bold 44px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("南 无 大 悲 观 音", w * 0.5, h * 0.52);
+  });
+  const melonTex04 = makeTTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#c9d4b2";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(155, 148, 118, 0.55)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 16; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 18, 0); ctx.lineTo(i * 18 - 40, h); ctx.moveTo(i * 18, 0); ctx.lineTo(i * 18 + 40, h); ctx.stroke();
+    }
+  });
+  const peachTex04 = makeTTex(128, 128, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#e55d7c");
+    g.addColorStop(0.55, "#f29ba9");
+    g.addColorStop(1, "#f7e0cb");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const waterTex04 = makeTTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#2d6840";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#9bc18e";
+    ctx.lineWidth = 9;
+    for (let x = 12; x < w; x += 28) {
+      ctx.beginPath();
+      for (let y = 0; y <= h; y += 8) {
+        const dx = Math.sin(y * 0.14 + x * 0.2) * 3;
+        if (y === 0) ctx.moveTo(x + dx, y);
+        else ctx.lineTo(x + dx, y);
+      }
+      ctx.stroke();
+    }
+  });
+  addGrandRosewoodOfferingTable(parent, geometries, stH, altarZ + 2.65, "#04", anchor, rotYDeg, colliders, {
+    rosewoodSatinMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x5e2714, roughness: 0.34, metalness: 0.08 })),
+    walnutRichMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.54, metalness: 0.04 })),
+    darkLacquerMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.26, metalness: 0.18 })),
+    goldLeafMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.92 })),
+    altarValanceMat: trackTMat(new THREE.MeshStandardMaterial({ ...(valanceTex04 ? { map: valanceTex04 } : { color: 0x7a1218 }), roughness: 0.72, metalness: 0.14 })),
+    bronzeAntiqueMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x6b4f32, roughness: 0.36, metalness: 0.84 })),
+    burnerInscribedMat: trackTMat(new THREE.MeshStandardMaterial({ ...(burnerTex04 ? { map: burnerTex04 } : { color: 0x171311 }), roughness: 0.3, metalness: 0.55 })),
+    ashMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xbfb8ae, roughness: 0.95 })),
+    grainGoldMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xcfa54e, roughness: 0.68 })),
+    flameGlowMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xfff2a8, emissive: 0xff8c1a, emissiveIntensity: 1.45, roughness: 0.2 })),
+    candleRedMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x9f181c, roughness: 0.42 })),
+    leafDarkMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x1d5228, roughness: 0.56 })),
+    leafMidMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0x2f7438, roughness: 0.52 })),
+    pearlWhiteMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xf8eff2, roughness: 0.52 })),
+    blossomPinkMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xea86ab, roughness: 0.5 })),
+    silverPewterMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xa6a8ab, roughness: 0.28, metalness: 0.88 })),
+    melonMat: trackTMat(new THREE.MeshStandardMaterial({ ...(melonTex04 ? { map: melonTex04 } : { color: 0xc9d4b2 }), roughness: 0.68 })),
+    waterMat: trackTMat(new THREE.MeshStandardMaterial({ ...(waterTex04 ? { map: waterTex04 } : { color: 0x2d6840 }), roughness: 0.45 })),
+    orangeMat: trackTMat(new THREE.MeshStandardMaterial({ color: 0xed9116, roughness: 0.48 })),
+    peachMat: trackTMat(new THREE.MeshStandardMaterial({ ...(peachTex04 ? { map: peachTex04 } : { color: 0xef8d9b }), roughness: 0.54 })),
+  });
+  if (disposeFns) {
+    disposeFns.push(() => {
+      localTableMats.forEach((m) => m.dispose());
+      localTableTexs.forEach((t) => t.dispose());
+    });
   }
-  const candStemGeo = new THREE.CylinderGeometry(0.045, 0.09, 0.52, 10);
-  const candFlameGeo = new THREE.ConeGeometry(0.06, 0.2, 8);
-  const vaseGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.52, 12);
   const budGeo = new THREE.SphereGeometry(0.1, 8, 8);
-  geometries.push(candStemGeo, candFlameGeo, vaseGeo, budGeo);
+  geometries.push(budGeo);
   for (const side of [-1, 1] as const) {
-    // Tall brass candlestick + glowing wax candle flame
-    const cs = new THREE.Mesh(candStemGeo, goldMat);
-    cs.position.set(side * 1.15, topY + 0.26, altarZ + 1.48);
-    const cf = new THREE.Mesh(candFlameGeo, mats.crystalChandelierGlow);
-    cf.position.set(side * 1.15, topY + 0.62, altarZ + 1.48);
-    // Porcelain lotus vase + pink lotus blossoms
-    const vs = new THREE.Mesh(vaseGeo, mats.guanyinCobaltBlue);
-    vs.position.set(side * 2.05, topY + 0.26, altarZ + 1.48);
-    const b1 = new THREE.Mesh(budGeo, mats.lotusPink);
-    b1.position.set(side * 2.05, topY + 0.66, altarZ + 1.48);
-    const b2 = new THREE.Mesh(budGeo, mats.lotusPink);
-    b2.position.set(side * 2.18, topY + 0.58, altarZ + 1.42);
-    b2.scale.setScalar(0.76);
-    parent.add(cs, cf, vs, b1, b2);
-
     // Sculpted flanking fruit offerings on marble pedestals along main ledge
     addBox(parent, geometries, 0.54, 0.09, 0.54, side * 3.55, stH + 1.36, altarZ + 0.78, mats.whiteMarble);
     for (const [ox, oz] of [[-0.1, 0], [0.1, 0], [0, 0.1]]) {
@@ -2352,7 +2687,7 @@ function addGuanyinInteriorPhotoRebuild(
     parent.add(attBase, attRobe, attHead, attHalo);
   }
   colliders.push(
-    localBoxToWorldCollider("COL_#04_ALTAR", anchor, rotYDeg, -4.55, 4.55, altarZ - 1.15, altarZ + 1.85, stH, stH + 2.4, "altar"),
+    localBoxToWorldCollider("COL_#04_ALTAR", anchor, rotYDeg, -4.55, 4.55, altarZ - 1.15, altarZ + 1.38, stH, stH + 2.4, "altar"),
   );
 
   // 7. Refined crimson tack-studded ceremonial barrel floor drum (`朱漆法鼓`) & gilded singing bowl (`大磬`)
@@ -3587,204 +3922,28 @@ function addGrandBodhisattvaSanctuaryInterior(
 
   // --- 9) Rosewood Upturned-Scroll Offering Table (`红木翘头雕花供案`) w/ Brocade Valance ---
   const tZ = altarZ + 2.65; // -1.67m
-  addBox(parent, geometries, 6.6, 0.13, 1.62, 0, stH + 1.04, tZ, rosewoodSatinMat);
-  // Upturned carved cloud-scroll end flanges (`翘头`)
-  for (const side of [-1, 1] as const) {
-    addBox(parent, geometries, 0.24, 0.18, 1.66, side * 3.38, stH + 1.15, tZ, rosewoodSatinMat);
-    addBox(parent, geometries, 0.1, 0.12, 1.68, side * 3.48, stH + 1.21, tZ, goldLeafMat);
-  }
-  // Recessed cabinet base + sturdy corner legs + brass corner mounts
-  addBox(parent, geometries, 6.08, 0.9, 1.38, 0, stH + 0.52, tZ, walnutRichMat);
-  addBox(parent, geometries, 6.24, 0.1, 1.5, 0, stH + 0.05, tZ, darkLacquerMat);
-  for (const lx of [-2.95, 2.95]) {
-    for (const lz of [-0.66, 0.66]) {
-      addBox(parent, geometries, 0.22, 0.96, 0.22, lx, stH + 0.48, tZ + lz, rosewoodSatinMat);
-      addBox(parent, geometries, 0.25, 0.1, 0.25, lx, stH + 0.92, tZ + lz, goldLeafMat);
-      addBox(parent, geometries, 0.25, 0.08, 0.25, lx, stH + 0.09, tZ + lz, goldLeafMat);
-    }
-  }
-  // Embroidered crimson-gold brocade front valance (`案围`)
-  const valPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.78), altarValanceMat);
-  geometries.push(valPlane.geometry);
-  valPlane.position.set(0, stH + 0.58, tZ + 0.7);
-  parent.add(valPlane);
-  colliders.push(
-    localBoxToWorldCollider(`COL_${hallId}_ALTAR_TABLE`, anchor, rotYDeg, -3.4, 3.4, tZ - 0.85, tZ + 0.85, stH, stH + 1.4, "prop"),
-  );
-
-  // Center antique bronze lidded tripod cauldron (`双耳三足宝盖铜香炉`)
-  const cauldronPts = [
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.18, 0.04), new THREE.Vector2(0.32, 0.18),
-    new THREE.Vector2(0.33, 0.34), new THREE.Vector2(0.24, 0.44), new THREE.Vector2(0.29, 0.48),
-    new THREE.Vector2(0.24, 0.50), new THREE.Vector2(0.18, 0.62), new THREE.Vector2(0.06, 0.68),
-    new THREE.Vector2(0, 0.74),
-  ];
-  const cauldronGeo = new THREE.LatheGeometry(cauldronPts, 20);
-  const earGeo = new THREE.TorusGeometry(0.1, 0.024, 8, 16);
-  const legGeo = new THREE.CylinderGeometry(0.042, 0.03, 0.18, 8);
-  geometries.push(cauldronGeo, earGeo, legGeo);
-  const cauldron = new THREE.Mesh(cauldronGeo, bronzeAntiqueMat);
-  cauldron.position.set(0, stH + 1.24, tZ - 0.24);
-  parent.add(cauldron);
-  for (const side of [-1, 1] as const) {
-    const ear = new THREE.Mesh(earGeo, bronzeAntiqueMat);
-    ear.position.set(side * 0.33, stH + 1.56, tZ - 0.24);
-    parent.add(ear);
-  }
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + Math.PI * 0.5;
-    const leg = new THREE.Mesh(legGeo, bronzeAntiqueMat);
-    leg.position.set(Math.cos(a) * 0.2, stH + 1.19, tZ - 0.24 + Math.sin(a) * 0.2);
-    parent.add(leg);
-  }
-
-  // Foreground black-lacquer gilt-inscribed round incense burner + ash mound + 3 glowing incense sticks
-  const fgBurnerGeo = new THREE.CylinderGeometry(0.27, 0.24, 0.34, 20);
-  const fgBandGeo = new THREE.CylinderGeometry(0.274, 0.256, 0.16, 20, 1, true);
-  const fgRimGeo = new THREE.TorusGeometry(0.26, 0.026, 8, 20);
-  const ashGeo = new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45);
-  const stickGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.44, 6);
-  const emberGeo = new THREE.SphereGeometry(0.018, 6, 6);
-  geometries.push(fgBurnerGeo, fgBandGeo, fgRimGeo, ashGeo, stickGeo, emberGeo);
-  const fgBurner = new THREE.Mesh(fgBurnerGeo, darkLacquerMat);
-  fgBurner.position.set(0, stH + 1.27, tZ + 0.36);
-  const fgBand = new THREE.Mesh(fgBandGeo, burnerInscribedMat);
-  fgBand.position.set(0, stH + 1.27, tZ + 0.36);
-  const fgRim = new THREE.Mesh(fgRimGeo, goldLeafMat);
-  fgRim.rotation.x = Math.PI * 0.5;
-  fgRim.position.set(0, stH + 1.44, tZ + 0.36);
-  const ash = new THREE.Mesh(ashGeo, ashMat);
-  ash.position.set(0, stH + 1.38, tZ + 0.36);
-  ash.scale.set(1, 0.4, 1);
-  parent.add(fgBurner, fgBand, fgRim, ash);
-  for (const sx of [-0.07, 0, 0.07]) {
-    const stick = new THREE.Mesh(stickGeo, grainGoldMat);
-    stick.position.set(sx, stH + 1.62, tZ + 0.36);
-    stick.rotation.z = -sx * 0.8;
-    const ember = new THREE.Mesh(emberGeo, flameGlowMat);
-    ember.position.set(sx * 1.35, stH + 1.83, tZ + 0.36);
-    parent.add(stick, ember);
-  }
-
-  // Twin tall lathe-turned bronze candlesticks (`高足铜烛台`) w/ crimson pillar candles & warm glowing flames
-  const csPts = [
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.22, 0), new THREE.Vector2(0.18, 0.1),
-    new THREE.Vector2(0.06, 0.2), new THREE.Vector2(0.09, 0.36), new THREE.Vector2(0.045, 0.54),
-    new THREE.Vector2(0.17, 0.72), new THREE.Vector2(0.14, 0.78), new THREE.Vector2(0.04, 0.78),
-  ];
-  const csGeo = new THREE.LatheGeometry(csPts, 16);
-  const cStickGeo = new THREE.CylinderGeometry(0.042, 0.044, 0.34, 10);
-  const cFlameGeo = new THREE.ConeGeometry(0.036, 0.12, 8);
-  geometries.push(csGeo, cStickGeo, cFlameGeo);
-
-  // Twin tall flared bronze Gu vases (`大铜觚花瓶`) w/ curved arching palm/iris blades & multi-petal lotus/lily blooms!
-  const vasePts = [
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.18, 0), new THREE.Vector2(0.15, 0.22),
-    new THREE.Vector2(0.22, 0.44), new THREE.Vector2(0.14, 0.68), new THREE.Vector2(0.18, 0.9),
-    new THREE.Vector2(0.32, 1.18), new THREE.Vector2(0.28, 1.18),
-  ];
-  const vaseGeo = new THREE.LatheGeometry(vasePts, 20);
-  const irisLeafShape = new THREE.Shape();
-  irisLeafShape.moveTo(-0.045, 0);
-  irisLeafShape.quadraticCurveTo(-0.085, 0.46, 0, 0.96);
-  irisLeafShape.quadraticCurveTo(0.085, 0.46, 0.045, 0);
-  irisLeafShape.closePath();
-  const irisLeafGeo = new THREE.ExtrudeGeometry(irisLeafShape, { depth: 0.015, bevelEnabled: false });
-  const lilyPetalGeo = new THREE.SphereGeometry(0.068, 8, 6);
-  const lilyCoreGeo = new THREE.SphereGeometry(0.032, 6, 6);
-  geometries.push(vaseGeo, irisLeafGeo, lilyPetalGeo, lilyCoreGeo);
-
-  const addLayeredBlossom = (bx: number, by: number, bz: number, mat: THREE.Material) => {
-    for (let p = 0; p < 5; p++) {
-      const a = (p / 5) * Math.PI * 2;
-      const pet = new THREE.Mesh(lilyPetalGeo, mat);
-      pet.scale.set(0.65, 1.35, 0.28);
-      pet.position.set(bx + Math.cos(a) * 0.065, by + Math.sin(a) * 0.055, bz);
-      pet.rotation.z = a - Math.PI * 0.5;
-      parent.add(pet);
-    }
-    const core = new THREE.Mesh(lilyCoreGeo, grainGoldMat);
-    core.position.set(bx, by, bz + 0.02);
-    parent.add(core);
-  };
-
-  for (const side of [-1, 1] as const) {
-    const cx = side * 0.92;
-    const cs = new THREE.Mesh(csGeo, bronzeAntiqueMat);
-    cs.position.set(cx, stH + 1.1, tZ - 0.16);
-    const candle = new THREE.Mesh(cStickGeo, candleRedMat);
-    candle.position.set(cx, stH + 2.02, tZ - 0.16);
-    const flame = new THREE.Mesh(cFlameGeo, flameGlowMat);
-    flame.position.set(cx, stH + 2.26, tZ - 0.16);
-    parent.add(cs, candle, flame);
-
-    const vx = side * 2.42;
-    addBox(parent, geometries, 0.44, 0.08, 0.44, vx, stH + 1.14, tZ - 0.18, darkLacquerMat);
-    const vase = new THREE.Mesh(vaseGeo, bronzeAntiqueMat);
-    vase.position.set(vx, stH + 1.18, tZ - 0.18);
-    parent.add(vase);
-    // Graceful fanned iris/palm blades replacing old low-poly green cones!
-    for (let f = 0; f < 9; f++) {
-      const fanAng = (f - 4) * 0.22;
-      const leaf = new THREE.Mesh(irisLeafGeo, f % 2 === 0 ? leafDarkMat : leafMidMat);
-      leaf.position.set(vx + (f - 4) * 0.025, stH + 2.3, tZ - 0.18 + (f % 2 === 0 ? 0.03 : -0.03));
-      leaf.rotation.set((f % 2 === 0 ? 0.14 : -0.14), (f - 4) * 0.12, fanAng);
-      leaf.scale.set(1, 0.86 + (4 - Math.abs(f - 4)) * 0.07, 1);
-      parent.add(leaf);
-    }
-    // Tall graceful golden amaranth plume arching gently over each vase
-    const plumeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(vx, stH + 2.32, tZ - 0.18),
-      new THREE.Vector3(vx + side * 0.08, stH + 3.05, tZ - 0.14),
-      new THREE.Vector3(vx + side * 0.28, stH + 3.44, tZ - 0.08),
-    ]);
-    const plumeGeo = new THREE.TubeGeometry(plumeCurve, 12, 0.026, 6, false);
-    geometries.push(plumeGeo);
-    parent.add(new THREE.Mesh(plumeGeo, grainGoldMat));
-    for (const [bx, by, mat] of [
-      [-0.18, 2.74, pearlWhiteMat], [0.16, 2.94, blossomPinkMat], [-0.04, 3.16, pearlWhiteMat],
-      [0.1, 2.6, blossomPinkMat], [-0.02, 2.86, pearlWhiteMat],
-    ] as Array<[number, number, THREE.Material]>) {
-      addLayeredBlossom(vx + bx, stH + by, tZ - 0.08, mat);
-    }
-  }
-
-  // Four silver-pewter lathe-turned stemmed fruit bowls (`高足银铜供果盘`: 哈密瓜 / 橘子山 / 寿桃山 / 西瓜)
-  const bowlPts = [
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.14, 0), new THREE.Vector2(0.06, 0.1),
-    new THREE.Vector2(0.055, 0.22), new THREE.Vector2(0.28, 0.30), new THREE.Vector2(0.24, 0.32),
-    new THREE.Vector2(0, 0.26),
-  ];
-  const bowlGeo = new THREE.LatheGeometry(bowlPts, 18);
-  const fruitSmallGeo = new THREE.SphereGeometry(0.046, 10, 8);
-  const fruitBigGeo = new THREE.SphereGeometry(0.105, 14, 12);
-  geometries.push(bowlGeo, fruitSmallGeo, fruitBigGeo);
-  const bowlSpecs: Array<[number, "melon" | "orange" | "peach" | "watermelon"]> = [
-    [-2.02, "melon"], [-1.02, "orange"], [1.02, "peach"], [2.02, "watermelon"],
-  ];
-  for (const [bx, kind] of bowlSpecs) {
-    const bz = tZ + 0.36;
-    const bowl = new THREE.Mesh(bowlGeo, silverPewterMat);
-    bowl.position.set(bx, stH + 1.1, bz);
-    parent.add(bowl);
-    if (kind === "melon" || kind === "watermelon") {
-      const mMesh = new THREE.Mesh(fruitBigGeo, kind === "melon" ? melonMat : waterMat);
-      mMesh.position.set(bx, stH + 1.51, bz);
-      if (kind === "watermelon") mMesh.scale.set(0.95, 1.08, 0.95);
-      parent.add(mMesh);
-    } else {
-      const fm = kind === "orange" ? orangeMat : peachMat;
-      const pyramid: Array<[number, number, number]> = [
-        [-0.1, 0, -0.06], [0.1, 0, -0.06], [0, 0, 0.1], [0.09, 0, 0.08], [-0.09, 0, 0.08],
-        [-0.06, 0.1, 0.02], [0.06, 0.1, 0.02], [0, 0.1, -0.06], [0, 0.2, 0],
-      ];
-      for (const [fx, fy, fz] of pyramid) {
-        const fr = new THREE.Mesh(fruitSmallGeo, fm);
-        fr.position.set(bx + fx, stH + 1.44 + fy, bz + fz);
-        parent.add(fr);
-      }
-    }
-  }
+  addGrandRosewoodOfferingTable(parent, geometries, stH, tZ, hallId, anchor, rotYDeg, colliders, {
+    rosewoodSatinMat,
+    walnutRichMat,
+    darkLacquerMat,
+    goldLeafMat,
+    altarValanceMat,
+    bronzeAntiqueMat,
+    burnerInscribedMat,
+    ashMat,
+    grainGoldMat,
+    flameGlowMat,
+    candleRedMat,
+    leafDarkMat,
+    leafMidMat,
+    pearlWhiteMat,
+    blossomPinkMat,
+    silverPewterMat,
+    melonMat,
+    waterMat,
+    orangeMat,
+    peachMat,
+  });
 
   // --- 10) Flanking Ceremonial Sanctuary Furnishings (matching reference photo!) ---
   // Left foreground square chime/incense cabinet (`铜磬香柜`)
@@ -10150,8 +10309,8 @@ export function buildV92Buildings(
           }
         }
       } else if (entity.id === "#04") {
-        // #04 观音殿: photo-faithful interior (golden concentric dome caisson, sky murals, glowing circular halo, marble altar, red drum, cushions)
-        addGuanyinInteriorPhotoRebuild(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders);
+        // #04 观音殿: photo-faithful interior + #05W-style grand rosewood upturned-scroll offering table
+        addGuanyinInteriorPhotoRebuild(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders, extraDisposeFns);
       } else if (entity.id === "#05") {
         // #05 地藏殿: solemn, refined walnut-and-gold sanctuary interior matching #05W 大文殊殿 with sculpted pure-gold Dizang Bodhisattva
         addGrandBodhisattvaSanctuaryInterior(eGroup, geometries, bw, bd, stH, wallH, mats, entity.anchor, entity.rotYDeg, colliders, "#05", extraDisposeFns);
@@ -10197,9 +10356,8 @@ export function buildV92Buildings(
       }
 
       if (deitySpec.hasOffering) {
-        const tableLocalZ = isGuanyin04
-          ? -bd * 0.24 + 1.48
-          : isWenshu05W || isDizang05 || isPuxian09 || isHall28M
+        const tableLocalZ =
+          isGuanyin04 || isWenshu05W || isDizang05 || isPuxian09 || isHall28M
             ? -bd * 0.24 + 2.65
             : bd * 0.08;
         const tableWorld = localPtToWorld(entity.anchor, entity.rotYDeg, 0, stH, tableLocalZ);

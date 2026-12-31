@@ -521,20 +521,8 @@ export function createV92InteractionSystem(
           maxY: ty + th + 0.05,
           kind: "altar",
         });
-      } else if (spec.kind === "altar" && spec.hallId === "#04") {
-        // #04 观音殿 already has its grand 5.2m saffron-gold embroidered offering table (`绣金桌围`); mount ONLY interactive flames, smoke & offerings flush on top (remove duplicate small red table)!
-        for (const sx of [-1.15, 1.15]) {
-          const flame = buildFlameAssembly(1.15);
-          flame.position.set(sx, 1.76, 0);
-          flame.visible = state.lampsLit;
-          lampFlames.push(flame);
-          sGroup.add(flame);
-        }
-        incenseGroup.position.set(0, 1.59, 0);
-        flowerGroup.position.set(0, 1.18, 0.14);
-        sGroup.add(incenseGroup, flowerGroup);
-      } else if (spec.kind === "altar" && (spec.hallId === "#05W" || spec.hallId === "#05")) {
-        // #05W 大文殊殿 & #05 地藏殿 already have bespoke carved rosewood翘头 altar tables; mount ONLY interactive flames, smoke & offerings flush on top!
+      } else if (spec.kind === "altar" && (spec.hallId === "#04" || spec.hallId === "#05W" || spec.hallId === "#05")) {
+        // #04 观音殿, #05W 大文殊殿 & #05 地藏殿 share bespoke carved rosewood翘头 altar tables; mount ONLY interactive flames, smoke & offerings flush on top!
         for (const sx of [-0.92, 0.92]) {
           const flame = buildFlameAssembly(1.45);
           flame.position.set(sx, 2.28, -0.16);
