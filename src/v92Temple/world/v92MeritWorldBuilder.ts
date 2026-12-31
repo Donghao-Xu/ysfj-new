@@ -1744,53 +1744,57 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       ring.position.set(0, 1.02 + k * 0.025, 0.01);
       bg.add(ring);
     }
-    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.155, 22, 16)), gildedMat);
+    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.155, 14, 10)), gildedMat);
     head.scale.set(0.91, 1.09, 0.94);
     head.position.set(0, 1.20, 0.015);
     bg.add(head);
-    const nose = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.019, 0.068, 7)), gildedMat);
+    const nose = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.019, 0.068, 6)), gildedMat);
     nose.rotation.x = -0.2;
     nose.position.set(0, 1.195, 0.158);
     bg.add(nose);
-    const lip = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 8, 6)), cinnabarMat);
+    const lip = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 7, 5)), cinnabarMat);
     lip.scale.set(1.22, 0.34, 0.48);
     lip.position.set(0, 1.132, 0.148);
     bg.add(lip);
-    const urna = new THREE.Mesh(track(new THREE.SphereGeometry(0.014, 8, 6)), lanternGlowMat);
+    const urna = new THREE.Mesh(track(new THREE.SphereGeometry(0.014, 6, 5)), lanternGlowMat);
     urna.position.set(0, 1.242, 0.162);
     bg.add(urna);
+    const earGeo = track(new THREE.SphereGeometry(0.032, 6, 5));
+    const browGeo = track(new THREE.TorusGeometry(0.032, 0.0055, 4, 8, Math.PI * 0.78));
+    const lashGeo = track(new THREE.TorusGeometry(0.021, 0.004, 4, 8, Math.PI * 0.85));
     for (const sx of [-1, 1] as const) {
-      const brow = new THREE.Mesh(track(new THREE.TorusGeometry(0.032, 0.0055, 5, 10, Math.PI * 0.78)), darkBeamMat);
+      const brow = new THREE.Mesh(browGeo, darkBeamMat);
       brow.rotation.z = Math.PI * 0.11 + sx * -0.05;
       brow.position.set(sx * 0.046, 1.224, 0.146);
       bg.add(brow);
-      const lash = new THREE.Mesh(track(new THREE.TorusGeometry(0.021, 0.004, 5, 10, Math.PI * 0.85)), darkBeamMat);
+      const lash = new THREE.Mesh(lashGeo, darkBeamMat);
       lash.rotation.z = Math.PI * 1.075;
       lash.position.set(sx * 0.046, 1.210, 0.158);
       bg.add(lash);
-      const ear = new THREE.Mesh(track(new THREE.SphereGeometry(0.032, 8, 6)), gildedMat);
+      const ear = new THREE.Mesh(earGeo, gildedMat);
       ear.scale.set(0.42, 2.25, 0.65);
       ear.position.set(sx * 0.146, 1.165, 0.005);
       bg.add(ear);
     }
     const hairCap = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.152, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.54)),
+      track(new THREE.SphereGeometry(0.152, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54)),
       darkBeamMat,
     );
     hairCap.position.set(0, 1.23, 0.01);
-    const ush = new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 12, 10)), darkBeamMat);
+    const ush = new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 10, 8)), darkBeamMat);
     ush.scale.set(1, 0.94, 1);
     ush.position.set(0, 1.385, 0.01);
-    const jewel = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 8, 6)), lanternGlowMat);
+    const jewel = new THREE.Mesh(track(new THREE.SphereGeometry(0.026, 6, 5)), lanternGlowMat);
     jewel.position.set(0, 1.455, 0.01);
     bg.add(hairCap, ush, jewel);
+    const curlGeo = track(new THREE.SphereGeometry(0.019, 5, 4));
     for (let ring = 0; ring < 3; ring++) {
       const rr = 0.142 - ring * 0.034;
       const yr = 1.275 + ring * 0.042;
-      const cnt = 12 - ring * 2;
+      const cnt = 11 - ring * 2;
       for (let ci = 0; ci < cnt; ci++) {
         const ca = (ci / cnt) * Math.PI * 2 + (ring % 2) * (Math.PI / cnt);
-        const curl = new THREE.Mesh(track(new THREE.SphereGeometry(0.019, 6, 5)), darkBeamMat);
+        const curl = new THREE.Mesh(curlGeo, darkBeamMat);
         curl.position.set(Math.sin(ca) * rr, yr, 0.01 + Math.cos(ca) * rr);
         bg.add(curl);
       }
@@ -1819,15 +1823,12 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   innerPlaque.position.set(demoX, demoY + 3.22, demoBackZ + 0.24);
   cliffGroup.add(innerPlaque);
 
-  // 9) Trio of hanging warm silk palace lanterns + warm interior point lights lighting the full 11.6m depth!
+  // 9) Trio of hanging warm silk palace lanterns (lit by pooled dynamic visitorHallLight — zero extra global PointLights!)
   for (const lz of [-3.6, -7.2, -10.2]) {
     addLocalBox(0.05, 0.65, 0.05, demoX, demoY + demoH - 0.55, lz, darkBeamMat);
     const lGlow = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.20, 0.48, 10)), lanternGlowMat);
     lGlow.position.set(demoX, demoY + demoH - 1.04, lz);
     cliffGroup.add(lGlow);
-    const pt = new THREE.PointLight(0xffb862, 2.5, 18, 1.35);
-    pt.position.set(demoX, demoY + 2.55, lz);
-    cliffGroup.add(pt);
   }
 
   // Register walkable interior floor all the way to the deep carved back wall (`local Z = -11.85`)
@@ -2641,16 +2642,13 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     addSculptedCaveBuddha(altarBuddhaHolder, 0, 0, 0, 0.88);
     pv.add(altarBuddhaHolder);
 
-    // Twin warm hanging interior silk lanterns + soft warm golden glow lighting the whole room
+    // Twin warm hanging interior silk lanterns (illuminated by single pooled dynamic visitorHallLight!)
     for (const lz of [-0.85, 0.85]) {
       addPvBox(0.04, 0.52, 0.04, 0, floorTopY + wallH - 0.44, lz, darkBeamMat);
       const il = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.15, 0.38, 10)), lanternGlowMat);
       il.position.set(0, floorTopY + wallH - 0.82, lz);
       pv.add(il);
     }
-    const innerLight = new THREE.PointLight(0xffb862, 2.8, 16, 1.35);
-    innerLight.position.set(0, floorTopY + 2.35, -0.2);
-    pv.add(innerLight);
 
     // Sweeping lower skirt eave roof (solid soffit + extruded gables + ribbed grey-slate clay tiles!)
     const lowerEaveY = floorTopY + wallH;
@@ -2670,11 +2668,6 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       }
       addSlopedRoof(width * 0.92 + 2.0, depth * 0.86 + 2.0, lowerEaveY + upH + 0.14, 0.42, true, upW, upD);
     }
-
-    // Subtle exterior welcome courtyard spill light
-    const extLight = new THREE.PointLight(0xffb45c, 2.1, 14, 1.45);
-    extLight.position.set(0, floorTopY + 2.1, -depth * 0.5 - 1.5);
-    pv.add(extLight);
 
     cliffGroup.add(pv);
 
@@ -2771,6 +2764,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       // Natural slender arching segmented `翠竹丛` clump with varied culm heights & airy leaf sprays
       const bambooLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x3b6330, roughness: 0.86 }));
       const bambooLightMat = track(new THREE.MeshStandardMaterial({ color: 0x4f7a38, roughness: 0.84 }));
+      const bambooSprayGeo = track(new THREE.SphereGeometry(0.48, 8, 6));
       const culmCount = 8 + Math.floor(rand() * 3);
       for (let i = 0; i < culmCount; i++) {
         const a = (i / culmCount) * Math.PI * 2 + (rand() - 0.5) * 0.5;
@@ -2785,13 +2779,13 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
           new THREE.Vector3(bx + leanX * 0.35, planterH + h * 0.45, bz + leanZ * 0.35),
           new THREE.Vector3(bx + leanX, planterH + h, bz + leanZ),
         ]);
-        const culm = new THREE.Mesh(track(new THREE.TubeGeometry(curve, 12, 0.036 + rand() * 0.018, 6, false)), bambooMat);
-        culm.castShadow = true;
+        const culm = new THREE.Mesh(track(new THREE.TubeGeometry(curve, 8, 0.036 + rand() * 0.018, 5, false)), bambooMat);
         bp.add(culm);
         for (const t of [0.62, 0.80, 0.96]) {
           const pt = curve.getPoint(t);
-          const spray = new THREE.Mesh(track(new THREE.SphereGeometry(0.42 + rand() * 0.24, 10, 7)), rand() > 0.4 ? bambooLeafMat : bambooLightMat);
-          spray.scale.set(1.35, 0.46, 1.15);
+          const spray = new THREE.Mesh(bambooSprayGeo, rand() > 0.4 ? bambooLeafMat : bambooLightMat);
+          const ss = 0.85 + rand() * 0.45;
+          spray.scale.set(1.35 * ss, 0.46 * ss, 1.15 * ss);
           spray.position.set(pt.x + (rand() - 0.5) * 0.25, pt.y + 0.12, pt.z + (rand() - 0.5) * 0.25);
           spray.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
           bp.add(spray);
@@ -2802,7 +2796,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     }
 
     // Smoothly shaded rounded organic foliage tuft helper (zero chunky flat-faceted polyhedrons!)
-    const tuftGeo = track(new THREE.SphereGeometry(0.56, 12, 9));
+    const tuftGeo = track(new THREE.SphereGeometry(0.56, 10, 7));
     const leafColors =
       kind === "maple"
         ? [0x587039, 0x7c863a, 0x9c6e35, 0x4b6332] // subtle mountain-temple autumn olive-gold-green palette!
@@ -2878,7 +2872,6 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
         const rz = 0.74 + rand() * 0.50;
         m.scale.set(rx, ry, rz);
         m.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI, (rand() - 0.5) * 0.22);
-        m.castShadow = true;
         bp.add(m);
       }
     }
@@ -2892,7 +2885,6 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
         topPt.z + (rand() - 0.5) * 0.68,
       );
       m.scale.set(0.95 + rand() * 0.38, 0.44 + rand() * 0.18, 0.90 + rand() * 0.36);
-      m.castShadow = true;
       bp.add(m);
     }
     cliffGroup.add(bp);
