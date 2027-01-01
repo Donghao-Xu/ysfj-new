@@ -1475,19 +1475,23 @@ export function createV92MaterialLibrary(
   );
   wallInteriorWarm.envMapIntensity = 0.42;
 
-  // Translucent warm backlit rice-paper window backing (opaque FrontSide w/ soft glowing emissiveMap + sky gleam)
+  // Translucent warm backlit oiled mulberry rice-paper window backing (`透光宣纸`) shared across hall windows
   const windowBacking = trackMat(
     new THREE.MeshStandardMaterial({
       map: windowBackTex,
-      emissive: 0xffd28c,
+      emissive: 0xffd591,
       emissiveMap: windowBackTex,
-      emissiveIntensity: 0.48,
+      emissiveIntensity: 0.56,
       color: 0xffffff,
-      roughness: 0.36,
-      metalness: 0.04,
+      roughness: 0.42,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.74,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
   );
-  windowBacking.envMapIntensity = 0.65;
+  windowBacking.envMapIntensity = 0.72;
 
   // Deep shadowy temple interior backing for crimson `隔扇门` lattice grilles & circular stone medallions
   const darkRecess = trackMat(

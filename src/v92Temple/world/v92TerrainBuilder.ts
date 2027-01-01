@@ -41,6 +41,10 @@ export interface V92TerrainBuildResult {
   boundaryWallLengthM: number;
   treeCount: number;
   updateLod: (camX: number, camY: number, camZ: number) => void;
+  setSeasonState: (
+    season: "spring" | "summer" | "autumn" | "winter",
+    snowCover: number,
+  ) => void;
   dispose: () => void;
 }
 
@@ -84,6 +88,63 @@ function chunkIntersectsBoundary(
   return false;
 }
 
+function createSeasonalTerrainMap(
+  variant: "autumn" | "winter",
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const s = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = variant === "winter" ? "#8a7959" : "#756a49";
+  ctx.fillRect(0, 0, s, s);
+  let seed = 4242;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 600; i++) {
+    const x = rand() * s;
+    const y = rand() * s;
+    const r = 4 + rand() * 20;
+    const shade = rand();
+    if (variant === "winter") {
+      ctx.fillStyle =
+        shade > 0.65
+          ? "rgba(166, 148, 114, 0.22)"
+          : shade > 0.3
+            ? "rgba(110, 96, 68, 0.24)"
+            : "rgba(138, 130, 116, 0.18)";
+    } else {
+      ctx.fillStyle =
+        shade > 0.65
+          ? "rgba(156, 134, 78, 0.20)"
+          : shade > 0.3
+            ? "rgba(96, 86, 60, 0.22)"
+            : "rgba(138, 122, 98, 0.16)";
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = Math.max(1, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+interface TerrainChunkColorState {
+  attr: THREE.BufferAttribute;
+  base: Float32Array;
+  kind: Uint8Array; // 0=forest, 1=valley, 2=outer, 3=pond, 4=highRockMixed
+  rockMix: Float32Array;
+}
+
 function buildChunkMesh(
   minX: number,
   maxX: number,
@@ -95,7 +156,7 @@ function buildChunkMesh(
   bundle: V92ConstructionBundle,
   isActive: boolean,
   material: THREE.MeshStandardMaterial,
-): THREE.Mesh {
+): { mesh: THREE.Mesh; colorState: TerrainChunkColorState } {
   const geo = new THREE.BufferGeometry();
   const cols = segsX + 1;
   const rows = segsZ + 1;
@@ -103,6 +164,8 @@ function buildChunkMesh(
   const positions = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const colors = new Float32Array(vertCount * 3);
+  const kind = new Uint8Array(vertCount);
+  const rockMixArr = new Float32Array(vertCount);
 
   const colValley = new THREE.Color(0x83916d); // warm courtyard moss & earth
   const colForest = new THREE.Color(0x4a6341); // deep mountain forest floor
@@ -130,20 +193,30 @@ function buildChunkMesh(
       uvs[idx * 2 + 1] = z * 0.04;
 
       const inside = isPointInPolygonXZ(x, z, bundle.boundaryVertices);
+      let k = 0;
+      let rm = 0;
       if (!isActive || !inside) {
         tmpCol.copy(colOuter);
+        k = 2;
       } else if (y < -0.15) {
         tmpCol.copy(colPondBed);
+        k = 3;
       } else if (y > 24.0) {
         const rockMix = Math.min(1, (y - 24.0) / 24.0);
-        tmpCol.copy(colForest).lerp(colHighRock, 0.32 + rockMix * 0.62);
+        rm = 0.32 + rockMix * 0.62;
+        tmpCol.copy(colForest).lerp(colHighRock, rm);
+        k = 4;
       } else if (y > 9.0) {
         const rockMix = Math.min(1, (y - 9.0) / 15.0);
-        tmpCol.copy(colForest).lerp(colHighRock, rockMix * 0.42);
+        rm = rockMix * 0.42;
+        tmpCol.copy(colForest).lerp(colHighRock, rm);
+        k = 4;
       } else if (x > -95 && x < 195 && z > -95 && z < 200) {
         tmpCol.copy(colValley);
+        k = 1;
       } else {
         tmpCol.copy(colForest);
+        k = 0;
       }
       // Subtle forest earth shoulder along winding VR21 ancient trail
       if (z >= -226 && z <= -144 && Math.abs(x) < 19) {
@@ -152,8 +225,11 @@ function buildChunkMesh(
       // Subtle tint along V9.3 T06 stone bank transition at VR17E east edge
       if (z >= -92 && z <= -42 && x >= V93_VR17E_EAST_EDGE_X - 0.5 && x <= V93_VR17E_EAST_EDGE_X + 2.0) {
         tmpCol.lerp(colHighRock, 0.55);
+        rm = Math.max(rm, 0.55);
       }
 
+      kind[idx] = k;
+      rockMixArr[idx] = rm;
       colors[idx * 3] = tmpCol.r;
       colors[idx * 3 + 1] = tmpCol.g;
       colors[idx * 3 + 2] = tmpCol.b;
@@ -177,9 +253,10 @@ function buildChunkMesh(
     }
   }
 
+  const colorAttr = new THREE.BufferAttribute(colors, 3);
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute("color", colorAttr);
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -187,7 +264,15 @@ function buildChunkMesh(
   const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
-  return mesh;
+  return {
+    mesh,
+    colorState: {
+      attr: colorAttr,
+      base: new Float32Array(colors),
+      kind,
+      rockMix: rockMixArr,
+    },
+  };
 }
 
 /**
@@ -228,6 +313,16 @@ export function buildV92Terrain(
   const ownedMaterials: THREE.Material[] = [];
   const colliders: V92CollisionBox[] = [];
   const treeLodHandles: V74TreeLodSpeciesHandle[] = [];
+  const chunkColorStates: TerrainChunkColorState[] = [];
+  const baseTerrainMap = mats.terrain.map;
+  let autumnTerrainMap: THREE.CanvasTexture | null = null;
+  let winterTerrainMap: THREE.CanvasTexture | null = null;
+  if (typeof document !== "undefined") {
+    const maxAniso = Math.max(2, mats.terrain.map?.anisotropy ?? 4);
+    autumnTerrainMap = createSeasonalTerrainMap("autumn", maxAniso);
+    winterTerrainMap = createSeasonalTerrainMap("winter", maxAniso);
+    ownedTextures.push(autumnTerrainMap, winterTerrainMap);
+  }
 
   const sampler = new MultiChunkGroundSampler({
     overlapPolicy: "highest-priority-then-elevation",
@@ -261,7 +356,7 @@ export function buildV92Terrain(
       const segsX = isVr21RidgeChunk ? 40 : isActive ? 20 : 8;
       const segsZ = isVr21RidgeChunk ? 36 : isActive ? 18 : 8;
 
-      const mesh = buildChunkMesh(
+      const { mesh, colorState } = buildChunkMesh(
         minX,
         maxX,
         minZ,
@@ -273,6 +368,7 @@ export function buildV92Terrain(
         isActive,
         mats.terrain,
       );
+      chunkColorStates.push(colorState);
       mesh.name = chunkId;
       if (isActive && eligibleRoadWalkables.length > 0) {
         const chunkSurfs = eligibleRoadWalkables.filter((surf) => {
@@ -1707,6 +1803,7 @@ export function buildV92Terrain(
     understoryShrubs.length;
 
   // Browser: mount genuine mature V7.4/V8.1.2 botanical LOD foliage species with wind sway!
+  let bambooCulmMatRef: THREE.MeshStandardMaterial | null = null;
   // Headless Node tests (no document canvas): safely skip texture drawing.
   if (typeof document !== "undefined") {
     const maxAniso = Math.max(2, mats.terrain.map?.anisotropy ?? 4);
@@ -1759,6 +1856,7 @@ export function buildV92Terrain(
       roughness: 0.68,
       metalness: 0.04,
     });
+    bambooCulmMatRef = bambooCulmMat;
     injectWindSwayOnBeforeCompile(bambooCulmMat, 0.14, "v92-bamboo-culm");
     ownedMaterials.push(ginkgoBarkMat, bambooCulmMat);
 
@@ -1861,7 +1959,13 @@ export function buildV92Terrain(
   let lastLodX = Infinity;
   let lastLodY = Infinity;
   let lastLodZ = Infinity;
+  let lastCamX = 0;
+  let lastCamY = 2;
+  let lastCamZ = 188;
   const updateLod = (camX: number, camY: number, camZ: number) => {
+    lastCamX = camX;
+    lastCamY = camY;
+    lastCamZ = camZ;
     const dx = camX - lastLodX;
     const dy = camY - lastLodY;
     const dz = camZ - lastLodZ;
@@ -1884,6 +1988,120 @@ export function buildV92Terrain(
   };
   updateLod(0, 2, 188);
 
+  const colWinterValley = new THREE.Color(0x9b865c);
+  const colWinterForest = new THREE.Color(0x7a6948);
+  const colWinterOuter = new THREE.Color(0x6d5f46);
+  const colWinterRock = new THREE.Color(0x928e85);
+  const colWinterPond = new THREE.Color(0x3a4347);
+  const colAutumnValley = new THREE.Color(0x9c8956);
+  const colAutumnForest = new THREE.Color(0x6e6343);
+  const colAutumnOuter = new THREE.Color(0x61573b);
+  const colSnowTint = new THREE.Color(0xdde6f0);
+  const tmpTerrainCol = new THREE.Color();
+
+  let lastSeasonKey = "summer|0.00";
+  const setSeasonState = (
+    season: "spring" | "summer" | "autumn" | "winter",
+    snowCover: number,
+  ) => {
+    const quantizedSnow = Math.round(Math.max(0, Math.min(1, snowCover)) * 20) / 20;
+    const key = `${season}|${quantizedSnow.toFixed(2)}`;
+    if (key === lastSeasonKey) return;
+    lastSeasonKey = key;
+
+    // 1. Update shared terrain material map (swap to dry ochre-brown winter earth/grass texture)
+    const desiredMap =
+      season === "winter" && winterTerrainMap
+        ? winterTerrainMap
+        : season === "autumn" && autumnTerrainMap
+          ? autumnTerrainMap
+          : baseTerrainMap;
+    if (mats.terrain.map !== desiredMap) {
+      mats.terrain.map = desiredMap;
+      mats.terrain.needsUpdate = true;
+    }
+    mats.terrain.color.setHex(0xffffff);
+
+    // 2. Update all 48 terrain chunk vertex colors so ground, mountain walls, and slopes match season
+    const snowMix = season === "winter" ? Math.min(0.62, quantizedSnow * 0.62) : 0;
+    for (let ci = 0; ci < chunkColorStates.length; ci++) {
+      const cs = chunkColorStates[ci];
+      const arr = cs.attr.array as Float32Array;
+      const base = cs.base;
+      const kind = cs.kind;
+      const rockMix = cs.rockMix;
+      for (let vi = 0; vi < kind.length; vi++) {
+        const o = vi * 3;
+        const k = kind[vi];
+        if (season === "summer") {
+          arr[o] = base[o];
+          arr[o + 1] = base[o + 1];
+          arr[o + 2] = base[o + 2];
+        } else if (season === "spring") {
+          if (k === 3) {
+            arr[o] = base[o];
+            arr[o + 1] = base[o + 1];
+            arr[o + 2] = base[o + 2];
+          } else {
+            const rm = rockMix[vi];
+            const boost = 1 - rm;
+            arr[o] = base[o] * (1 - boost * 0.05);
+            arr[o + 1] = Math.min(1, base[o + 1] * (1 + boost * 0.07));
+            arr[o + 2] = base[o + 2] * (1 - boost * 0.08);
+          }
+        } else if (season === "autumn") {
+          if (k === 3) {
+            tmpTerrainCol.setRGB(base[o], base[o + 1], base[o + 2]);
+          } else if (k === 1) {
+            tmpTerrainCol.copy(colAutumnValley);
+          } else if (k === 2) {
+            tmpTerrainCol.copy(colAutumnOuter);
+          } else if (k === 4) {
+            tmpTerrainCol.copy(colAutumnForest).lerp(colWinterRock, rockMix[vi]);
+          } else {
+            tmpTerrainCol.copy(colAutumnForest);
+          }
+          arr[o] = tmpTerrainCol.r;
+          arr[o + 1] = tmpTerrainCol.g;
+          arr[o + 2] = tmpTerrainCol.b;
+        } else {
+          // Winter: all mossy/green ground, hillsides, and mountain walls turn withered dry yellow-brown + light frost
+          if (k === 3) {
+            tmpTerrainCol.copy(colWinterPond);
+          } else {
+            if (k === 1) tmpTerrainCol.copy(colWinterValley);
+            else if (k === 2) tmpTerrainCol.copy(colWinterOuter);
+            else if (k === 4) tmpTerrainCol.copy(colWinterForest).lerp(colWinterRock, rockMix[vi]);
+            else tmpTerrainCol.copy(colWinterForest);
+            if (snowMix > 0.005) {
+              tmpTerrainCol.lerp(colSnowTint, snowMix);
+            }
+          }
+          arr[o] = tmpTerrainCol.r;
+          arr[o + 1] = tmpTerrainCol.g;
+          arr[o + 2] = tmpTerrainCol.b;
+        }
+      }
+      cs.attr.needsUpdate = true;
+    }
+
+    // 3. Propagate to all LOD tree species and bamboo culms
+    for (let i = 0; i < treeLodHandles.length; i++) {
+      treeLodHandles[i].setSeasonState(season, quantizedSnow);
+    }
+    if (bambooCulmMatRef) {
+      if (season === "spring") bambooCulmMatRef.color.setHex(0x5a8d46);
+      else if (season === "summer") bambooCulmMatRef.color.setHex(0x4f7e42);
+      else if (season === "autumn") bambooCulmMatRef.color.setHex(0x8d8944);
+      else bambooCulmMatRef.color.setHex(0x9a8448);
+    }
+    // Force immediate repacking & instanceColor upload without waiting for player movement
+    lastLodX = Infinity;
+    lastLodY = Infinity;
+    lastLodZ = Infinity;
+    updateLod(lastCamX, lastCamY, lastCamZ);
+  };
+
   return {
     group,
     sampler,
@@ -1894,7 +2112,12 @@ export function buildV92Terrain(
     boundaryWallLengthM,
     treeCount: totalTreeCount,
     updateLod,
+    setSeasonState,
     dispose: () => {
+      if (mats.terrain.map !== baseTerrainMap) {
+        mats.terrain.map = baseTerrainMap;
+        mats.terrain.needsUpdate = true;
+      }
       geometries.forEach((g) => g.dispose());
       ownedTextures.forEach((t) => t.dispose());
       ownedMaterials.forEach((m) => m.dispose());

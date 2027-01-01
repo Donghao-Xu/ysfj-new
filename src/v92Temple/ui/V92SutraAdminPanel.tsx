@@ -36,6 +36,13 @@ import {
   subscribeSutraStore,
 } from "../sutra/v92SutraStore";
 import {
+  getTopCategoryMeta,
+  SUTRA_CONTENT_TYPES,
+  SUTRA_DEITY_LIST,
+  SUTRA_PRACTICE_LIST,
+  SUTRA_TAXONOMY,
+} from "../sutra/v92SutraTaxonomy";
+import {
   getSutraCategoryMeta,
   SUTRA_AUDIO_EXTENSIONS,
   SUTRA_CATEGORY_GROUPS,
@@ -45,9 +52,13 @@ import {
   SUTRA_SHELVES,
   type DigitalSutraRecord,
   type SutraCategory,
+  type SutraContentType,
+  type SutraDeityTag,
   type SutraPageText,
+  type SutraPracticeTag,
   type SutraShelfId,
   type SutraTocItem,
+  type SutraTopCategoryId,
   type SutraVisibility,
 } from "../sutra/v92SutraTypes";
 
@@ -101,6 +112,13 @@ export function V92SutraAdminPanel({
   const [audioTranscript, setAudioTranscript] = useState("");
   const [edition, setEdition] = useState("");
   const [category, setCategory] = useState<SutraCategory>("般若部");
+  const [topCategoryId, setTopCategoryId] = useState<SutraTopCategoryId>("01_经藏");
+  const [subCategoryId, setSubCategoryId] = useState<string>("般若部");
+  const [contentType, setContentType] = useState<SutraContentType>("经典");
+  const [dynasty, setDynasty] = useState("");
+  const [sourceNote, setSourceNote] = useState("");
+  const [deityTags, setDeityTags] = useState<SutraDeityTag[]>([]);
+  const [practiceTags, setPracticeTags] = useState<SutraPracticeTag[]>(["阅读"]);
   const [summary, setSummary] = useState("");
   const [shelfId, setShelfId] = useState<SutraShelfId>("shelf-nw");
   const [shelfSlot, setShelfSlot] = useState("1层甲格");
@@ -273,6 +291,14 @@ export function V92SutraAdminPanel({
           isBuiltin: false,
           createdAt: now,
           updatedAt: now,
+          tradition: "汉传佛教",
+          topCategoryId,
+          subCategoryId,
+          contentType,
+          dynasty: dynasty.trim() || undefined,
+          sourceNote: sourceNote.trim() || undefined,
+          deityTags,
+          practiceTags,
         };
         saveSutras([record, ...sutras]);
         void recordAuditLog({
@@ -356,6 +382,14 @@ export function V92SutraAdminPanel({
         isBuiltin: false,
         createdAt: now,
         updatedAt: now,
+        tradition: "汉传佛教",
+        topCategoryId,
+        subCategoryId,
+        contentType,
+        dynasty: dynasty.trim() || undefined,
+        sourceNote: sourceNote.trim() || undefined,
+        deityTags,
+        practiceTags,
       };
       saveSutras([record, ...sutras]);
       void recordAuditLog({
@@ -987,6 +1021,129 @@ export function V92SutraAdminPanel({
                 />
               </label>
             </div>
+            <div>
+              <label className={`mb-1 block text-[10px] ${subCls}`}>15大类体系分类（汉传佛教）</label>
+              <select
+                value={topCategoryId}
+                onChange={(e) => {
+                  const nextTop = e.target.value as SutraTopCategoryId;
+                  const meta = getTopCategoryMeta(nextTop);
+                  setTopCategoryId(nextTop);
+                  setSubCategoryId(meta.subcategories[0]?.id ?? "");
+                  setCategory(meta.defaultLegacyCategory);
+                  setShelfId(meta.defaultShelfId);
+                }}
+                className={inputCls}
+              >
+                {SUTRA_TAXONOMY.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} {c.label}（{c.subtitle}）
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={`mb-1 block text-[10px] ${subCls}`}>二级子类</label>
+              <select
+                value={subCategoryId}
+                onChange={(e) => setSubCategoryId(e.target.value)}
+                className={inputCls}
+              >
+                {getTopCategoryMeta(topCategoryId).subcategories.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={`mb-1 block text-[10px] ${subCls}`}>文献类型（严分经典/赞偈/咒语/注疏）</label>
+              <select
+                value={contentType}
+                onChange={(e) => setContentType(e.target.value as SutraContentType)}
+                className={inputCls}
+              >
+                {SUTRA_CONTENT_TYPES.map((ct) => (
+                  <option key={ct} value={ct}>
+                    {ct}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={`mb-1 block text-[10px] ${subCls}`}>朝代 / 时期（可选）</label>
+              <input
+                value={dynasty}
+                onChange={(e) => setDynasty(e.target.value)}
+                placeholder="例如：唐代 / 后秦 / 近代"
+                className={inputCls}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={`mb-1 block text-[10px] ${subCls}`}>来源 / 版权说明（可选）</label>
+              <input
+                value={sourceNote}
+                onChange={(e) => setSourceNote(e.target.value)}
+                placeholder="例如：大正藏 T251 公版整理 / 已授权现代讲记"
+                className={inputCls}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={`mb-1 block text-[10px] ${subCls}`}>关联菩萨佛殿（可多选）</label>
+              <div className="flex flex-wrap gap-1">
+                {SUTRA_DEITY_LIST.map((d) => {
+                  const active = deityTags.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() =>
+                        setDeityTags((prev) =>
+                          active ? prev.filter((x) => x !== d.id) : [...prev, d.id],
+                        )
+                      }
+                      className={`cursor-pointer rounded px-2 py-0.5 text-[10px] ${
+                        active
+                          ? isDark
+                            ? "bg-[#c9953c] font-semibold text-[#171f1a]"
+                            : "bg-[#922e25] font-semibold text-white"
+                          : idleBtn
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className={`mb-1 block text-[10px] ${subCls}`}>修学用途标签（可多选）</label>
+              <div className="flex flex-wrap gap-1">
+                {SUTRA_PRACTICE_LIST.map((p) => {
+                  const active = practiceTags.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setPracticeTags((prev) =>
+                          active ? prev.filter((x) => x !== p.id) : [...prev, p.id],
+                        )
+                      }
+                      className={`cursor-pointer rounded px-2 py-0.5 text-[10px] ${
+                        active
+                          ? isDark
+                            ? "bg-[#c9953c] font-semibold text-[#171f1a]"
+                            : "bg-[#922e25] font-semibold text-white"
+                          : idleBtn
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <label className={`mb-1 block text-[10px] ${subCls}`}>简介</label>
               <textarea
@@ -1221,6 +1378,44 @@ export function V92SutraAdminPanel({
                   换封面
                   <input type="file" accept=".png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => handleCoverPick(e, "edit")} />
                 </label>
+              </div>
+              <div>
+                <label className={`mb-1 block text-[10px] ${subCls}`}>15大类体系分类</label>
+                <select
+                  value={editing.topCategoryId ?? "01_经藏"}
+                  onChange={(e) => {
+                    const nextTop = e.target.value as SutraTopCategoryId;
+                    const meta = getTopCategoryMeta(nextTop);
+                    setEditing({
+                      ...editing,
+                      topCategoryId: nextTop,
+                      subCategoryId: meta.subcategories[0]?.id ?? "",
+                    });
+                  }}
+                  className={inputCls}
+                >
+                  {SUTRA_TAXONOMY.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={`mb-1 block text-[10px] ${subCls}`}>文献类型</label>
+                <select
+                  value={editing.contentType ?? "经典"}
+                  onChange={(e) =>
+                    setEditing({ ...editing, contentType: e.target.value as SutraContentType })
+                  }
+                  className={inputCls}
+                >
+                  {SUTRA_CONTENT_TYPES.map((ct) => (
+                    <option key={ct} value={ct}>
+                      {ct}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="sm:col-span-2">
                 <label className={`mb-1 block text-[10px] ${subCls}`}>简介</label>

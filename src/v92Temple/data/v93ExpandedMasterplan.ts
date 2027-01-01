@@ -622,8 +622,8 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   // #03 Forecourt (VR10) & North Processional (VR12) flanking #03 & ±104m #04/#05
   "VR10-W": { widthM: 4.6, waypoints: [[0, 0, -0.5], [-sx, 0, -0.5], [-sx, 0, -16.0]] },
   "VR10-E": { widthM: 4.6, waypoints: [[0, 0, -0.5], [sx, 0, -0.5], [sx, 0, -16.0]] },
-  "VR12-W": { widthM: 4.4, waypoints: [[-sx, 0, -16.0], [-sx, 0, -43.5], [0, 0, -43.5]] },
-  "VR12-E": { widthM: 4.4, waypoints: [[sx, 0, -16.0], [sx, 0, -43.5], [0, 0, -43.5]] },
+  "VR12-W": { widthM: 4.4, waypoints: [[-sx, 0, -16.0], [-sx, 0.3, -43.5], [0, 0.3, -43.5]] },
+  "VR12-E": { widthM: 4.4, waypoints: [[sx, 0, -16.0], [sx, 0.3, -43.5], [0, 0.3, -43.5]] },
 
   // Straight north-south side courtyard avenues (clean T-junctions at ±78, 134 clear of #10/#11 towers!)
   "VR11-W1": { widthM: 4.2, waypoints: [[-78.0, 0, 134], [-78.0, 0, 108], [-ax, 0, 108], [-ax, 0, 78], [-ax, 0, 54.0]] },
@@ -633,19 +633,19 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
   "VR11-RESTW": { widthM: 3.6, waypoints: [[V93_VR16W_X, 0, 78.0], [-196.0, 0, 78.0], [-217.4, 0, 78.0]] },
 
   // Upper terrace links (clear of widened #18 @ -70.8 & #19 @ -110.9, flush with #24 @ -138.8!)
-  "VR13": { widthM: 5.8, waypoints: [[0, 0, -43.5], [0, 0, -45.5], [0, 2.4, -55.5]] },
+  "VR13": { widthM: 5.8, waypoints: [[0, 0.3, -43.5], [0, 0.7, -45.5], [0, 2.4, -55.5]] },
   "VR14-W": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [-38, 2.4, -55.5], [-38, 2.4, -76.0], [-38, 2.4, -138.8], [0, 2.4, -138.8]] },
   "VR14-E": { widthM: 3.2, waypoints: [[0, 2.4, -55.5], [38, 2.4, -55.5], [38, 2.4, -89.0], [38, 2.4, -138.8], [0, 2.4, -138.8]] },
   "VR15N": { widthM: 5.5, waypoints: [[V93_VR16W_X, 2.71, V93_GATE24_Z], [-24, 2.71, V93_GATE24_Z], [24, 2.71, V93_GATE24_Z], [V93_VR17E_X, 2.71, V93_GATE24_Z]] },
 
-  // Expanded East & West Fire Lanes (`VR16W` @ -168, `VR17E` @ +168) — clean 90° corners into VR15N!
+  // Expanded East & West Fire Lanes (`VR16W` @ -168, `VR17E` @ +168) — exact terrain slope [-42.. -54]!
   "VR16W": {
     widthM: 5.5,
     waypoints: [
       [-48.0, 0, 205],
       [V93_VR16W_X, 0, 205],
-      [V93_VR16W_X, 0, -27],
-      [V93_VR16W_X, 1.4, -54],
+      [V93_VR16W_X, 0, -42],
+      [V93_VR16W_X, 2.4, -54],
       [V93_VR16W_X, 2.4, -138],
       [V93_VR16W_X, 2.71, V93_GATE24_Z],
     ],
@@ -656,9 +656,8 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
       [18, 0, 196],
       [18, 0, 210],
       [V93_VR17E_X, 0, 210],
-      [V93_VR17E_X, 0, -29],
-      [V93_VR17E_X, 0, -32],
-      [V93_VR17E_X, 2.4, -76],
+      [V93_VR17E_X, 0, -42],
+      [V93_VR17E_X, 2.4, -54],
       [V93_VR17E_X, 2.4, -138],
       [V93_VR17E_X, 2.71, V93_GATE24_Z],
     ],
@@ -766,29 +765,29 @@ const ROAD_WAYPOINT_OVERRIDES: Record<string, { waypoints: [number, number, numb
     ],
   },
 
-  // Pagoda forest loops (shifted north -46m and out to ±168m!)
+  // Pagoda forest loops (shifted north -46m and out to ±168m!) — exact terrain heights throughout
   "VR19-GATE": { widthM: 3.8, waypoints: [[0, 2.4, -138.8], [0, 3.082, -146.25], [0, 3.392, -154.0]] },
-  "VR19-LOOPE": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [34, 4.0, -156.0], [42, 4.5, -172.0], [30, 5.1, -184.0], [0, 5.314, -185.0]] },
-  "VR19-LOOPW": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [-34, 4.0, -156.0], [-42, 4.5, -172.0], [-30, 5.1, -184.0], [0, 5.314, -185.0]] },
-  "VR19": { waypoints: [[0, 5.314, -185.0], [106, 5.42, -185.0], [V93_VR17E_X, 5.2, -185.0]] },
-  "VR19W": { waypoints: [[0, 5.314, -185.0], [-106, 5.42, -185.0], [V93_VR16W_X, 5.2, -185.0]] },
-  "VR20R1-S1": { waypoints: [[V93_VR17E_X, 2.4, -138.0], [V93_VR17E_X, 3.0, -148.0]] },
-  "VR20R1-S2": { waypoints: [[V93_VR17E_X, 3.0, -148.0], [V93_VR17E_X, 3.55, -158.0]] },
-  "VR20R1-S3": { waypoints: [[V93_VR17E_X, 3.55, -158.0], [V93_VR17E_X, 4.1, -168.0]] },
-  "VR20R1-S4": { waypoints: [[V93_VR17E_X, 4.1, -168.0], [V93_VR17E_X, 4.65, -178.0]] },
-  "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.65, -178.0], [V93_VR17E_X, 5.2, -185.0]] },
+  "VR19-LOOPE": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [34, 3.516, -156.0], [42, 4.508, -172.0], [30, 5.252, -184.0], [0, 5.314, -185.0]] },
+  "VR19-LOOPW": { widthM: 2.6, waypoints: [[0, 3.392, -154.0], [-34, 3.516, -156.0], [-42, 4.508, -172.0], [-30, 5.252, -184.0], [0, 5.314, -185.0]] },
+  "VR19": { widthM: 2.6, waypoints: [[0, 5.314, -185.0], [106, 5.314, -185.0], [V93_VR17E_X, 5.314, -185.0]] },
+  "VR19W": { widthM: 2.6, waypoints: [[0, 5.314, -185.0], [-106, 5.314, -185.0], [V93_VR16W_X, 5.314, -185.0]] },
+  "VR20R1-S1": { waypoints: [[V93_VR17E_X, 2.4, -138.0], [V93_VR17E_X, 3.02, -148.0]] },
+  "VR20R1-S2": { waypoints: [[V93_VR17E_X, 3.02, -148.0], [V93_VR17E_X, 3.64, -158.0]] },
+  "VR20R1-S3": { waypoints: [[V93_VR17E_X, 3.64, -158.0], [V93_VR17E_X, 4.26, -168.0]] },
+  "VR20R1-S4": { waypoints: [[V93_VR17E_X, 4.26, -168.0], [V93_VR17E_X, 4.88, -178.0]] },
+  "VR20R1-S5": { waypoints: [[V93_VR17E_X, 4.88, -178.0], [V93_VR17E_X, 5.314, -185.0]] },
   "VR20M": {
     waypoints: [
-      [V93_VR17E_X, 5.2, -185.0],
-      [106.0, 5.42, -185.0],
+      [V93_VR17E_X, 5.314, -185.0],
+      [106.0, 5.314, -185.0],
       [0, 5.314, -185.0],
     ],
   },
-  "VR20R2-S6": { waypoints: [[V93_VR16W_X, 2.4, -138.0], [V93_VR16W_X, 3.0, -148.0]] },
-  "VR20R2-S7": { waypoints: [[V93_VR16W_X, 3.0, -148.0], [V93_VR16W_X, 3.55, -158.0]] },
-  "VR20R2-S8": { waypoints: [[V93_VR16W_X, 3.55, -158.0], [V93_VR16W_X, 4.1, -168.0]] },
-  "VR20R2-S9": { waypoints: [[V93_VR16W_X, 4.1, -168.0], [V93_VR16W_X, 4.65, -178.0]] },
-  "VR20R2-S10": { waypoints: [[V93_VR16W_X, 4.65, -178.0], [V93_VR16W_X, 5.2, -185.0]] },
+  "VR20R2-S6": { waypoints: [[V93_VR16W_X, 2.4, -138.0], [V93_VR16W_X, 3.02, -148.0]] },
+  "VR20R2-S7": { waypoints: [[V93_VR16W_X, 3.02, -148.0], [V93_VR16W_X, 3.64, -158.0]] },
+  "VR20R2-S8": { waypoints: [[V93_VR16W_X, 3.64, -158.0], [V93_VR16W_X, 4.26, -168.0]] },
+  "VR20R2-S9": { waypoints: [[V93_VR16W_X, 4.26, -168.0], [V93_VR16W_X, 4.88, -178.0]] },
+  "VR20R2-S10": { waypoints: [[V93_VR16W_X, 4.88, -178.0], [V93_VR16W_X, 5.314, -185.0]] },
 
   // Winding Natural Ancient Mountain Trail (`通天云径`) ascending to soaring 58m summit peak!
   "VR21": {

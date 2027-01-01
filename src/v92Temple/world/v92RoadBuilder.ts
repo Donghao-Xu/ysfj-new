@@ -111,10 +111,9 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
     return [
       { ax: 71.0, ay: 0, az: 202, bx: 71.0, by: 0, bz: 212.75, widthM: 4.0, forcePriority: 4 },
       { ax: 69.0, ay: 0, az: 210, bx: 170.75, by: 0, bz: 210, forcePriority: 4 },
-      { ax: 168, ay: 0, az: 212.75, bx: 168, by: 0, bz: -29, forcePriority: 4 },
-      { ax: 168, ay: 0, az: -29, bx: 168, by: 0, bz: -32, forcePriority: 4 },
-      { ax: 168, ay: 0, az: -32, bx: 168, by: 2.4, bz: -76, forcePriority: 4 },
-      { ax: 168, ay: 2.4, az: -76, bx: 168, by: 2.4, bz: -138, forcePriority: 4 },
+      { ax: 168, ay: 0, az: 212.75, bx: 168, by: 0, bz: -42, forcePriority: 4 },
+      { ax: 168, ay: 0, az: -42, bx: 168, by: 2.4, bz: -54, forcePriority: 4 },
+      { ax: 168, ay: 2.4, az: -54, bx: 168, by: 2.4, bz: -138, forcePriority: 4 },
       { ax: 168, ay: 2.4, az: -138, bx: 168, by: 2.71, bz: -143, forcePriority: 4 },
     ];
   }
@@ -197,11 +196,11 @@ function resolveRenderedSegments(road: V92ErrataRoadRecord): RoadSegmentSpec[] {
     return segs;
   }
 
-  // VR13: grand central stairway from VR12 (Z=-43.5) to upper terrace (Y=2.4, Z=-55.5)
+  // VR13: grand central stairway from VR12 (Y=0.3, Z=-43.5) up exact slope to upper terrace (Y=2.4, Z=-55.5)
   if (road.id === "VR13") {
     return [
-      { ax: 0, ay: 0, az: -43.5, bx: 0, by: 0, bz: -45.5 },
-      { ax: 0, ay: 0, az: -45.5, bx: 0, by: 2.4, bz: -55.5, steps: 16, forcePriority: 4 },
+      { ax: 0, ay: 0.3, az: -43.5, bx: 0, by: 0.7, bz: -45.5 },
+      { ax: 0, ay: 0.7, az: -45.5, bx: 0, by: 2.4, bz: -55.5, steps: 16, forcePriority: 4 },
     ];
   }
 
@@ -1102,10 +1101,11 @@ export function buildV92Roads(
     tileMeters = 4.0,
     prio = 1,
     fitWidthU = false,
+    thicknessM = 0.16,
   ) => {
     const w = maxX - minX;
     const d = maxZ - minZ;
-    const geo = new THREE.BoxGeometry(w, 0.16, d);
+    const geo = new THREE.BoxGeometry(w, thicknessM, d);
     const uv = geo.attributes.uv;
     const norm = geo.attributes.normal;
     for (let i = 0; i < uv.count; i++) {
@@ -1117,7 +1117,7 @@ export function buildV92Roads(
     }
     uv.needsUpdate = true;
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set((minX + maxX) * 0.5, y + liftY - 0.08, (minZ + maxZ) * 0.5);
+    mesh.position.set((minX + maxX) * 0.5, y + liftY - thicknessM * 0.5, (minZ + maxZ) * 0.5);
     mesh.receiveShadow = true;
     mesh.userData.roadWalkId = id;
     mesh.userData.roadLiftPrio = id === "WALK_MAIN_IMPERIAL_STRIP" ? 95 : 20;
@@ -1204,9 +1204,9 @@ export function buildV92Roads(
     ["SPUR_#13", "延寿客堂步阶引道", 94.0, 116.2, 28.4, 31.6, 0],
     ["SPUR_#14", "罗汉堂步阶引道", -57.9, -34.0, 28.4, 31.6, 0],
     ["SPUR_#15", "祖堂步阶引道", 34.0, 57.9, 28.4, 31.6, 0],
-    // Full E-W processional flat sections (outer ends connect to sloped VR16W/VR17E via smooth ramps below!)
-    ["SPUR_VR12_W", "北侧西横街连道", -153.25, -64.0, -45.7, -41.3, 0],
-    ["SPUR_VR12_E", "北侧东横街连道", 64.0, 155.25, -45.7, -41.3, 0],
+    // Full E-W processional flat sections matching exact Z=-43.5 terrain height (Y=0.30)!
+    ["SPUR_VR12_W", "北侧西横街连道", -153.25, -64.0, -45.7, -41.3, 0.3],
+    ["SPUR_VR12_E", "北侧东横街连道", 64.0, 155.25, -45.7, -41.3, 0.3],
     // Upper Terrace (#18/#19) + Relocated West Upper Cloister (#20 方丈禅院 / #21 戒堂, both facing east!)
     ["SPUR_#18", "法堂丹墀前坪", -14, 14, -62.2, -55.5, 2.4],
     ["SPUR_#18_W", "法堂西廊连道", -39.6, -13.5, -60.5, -57.1, 2.4],
@@ -1321,7 +1321,8 @@ export function buildV92Roads(
     const az = isEW ? (minZ + maxZ) * 0.5 : minZ;
     const bz = isEW ? (minZ + maxZ) * 0.5 : maxZ;
     const widthM = isEW ? d : w;
-    const mesh = createRoadSlabMesh(ax, y, az, bx, y, bz, widthM, 0.14, liftY, unifiedRoadMat);
+    const spurThick = y > 0.1 ? 0.85 : 0.14;
+    const mesh = createRoadSlabMesh(ax, y, az, bx, y, bz, widthM, spurThick, liftY, unifiedRoadMat);
     mesh.userData.roadWalkId = id;
     mesh.userData.roadLiftPrio = 40;
     mesh.userData.roadBaseY = y;
@@ -1385,28 +1386,32 @@ export function buildV92Roads(
       }),
     );
   };
-  const vr16yAtZ = (z: number) => (z >= -27 ? 0 : z <= -54 ? 1.4 + ((-54 - z) / 84) * 1.0 : ((-27 - z) / 27) * 1.4);
-  const vr17yAtZ = (z: number) => (z >= -32 ? 0 : z <= -76 ? 2.4 : ((-32 - z) / 44) * 2.4);
-  addSlopedSpurRamp("RAMP_VR12_W", "北侧西横街缓坡连道", -165.6, vr16yAtZ(-43.5), -43.5, -153.25, 0, -43.5, 4.4, unifiedRoadMat);
-  addSlopedSpurRamp("RAMP_VR12_E", "北侧东横街缓坡连道", 155.25, 0, -43.5, 165.6, vr17yAtZ(-43.5), -43.5, 4.4, unifiedRoadMat);
-  addSlopedSpurRamp("RAMP_#20_EW", "西上院横街缓坡连道", -165.6, vr16yAtZ(-98.0), -98.0, -153.25, 2.4, -98.0, 3.8, unifiedRoadMat);
-  addSlopedSpurRamp("RAMP_#21_EW", "东上院横街缓坡连道", 155.25, 2.4, -68.5, 165.6, vr17yAtZ(-68.5), -68.5, 3.8, unifiedRoadMat);
+  // Exact terrain slope along VR16W/VR17E (flat 0 for z >= -42, linear ramp [-42..-54] -> flat 2.4 for z <= -54)
+  const vr16yAtZ = (z: number) => (z >= -42 ? 0 : z <= -54 ? 2.4 : ((-42 - z) / 12) * 2.4);
+  const vr17yAtZ = (z: number) => (z >= -42 ? 0 : z <= -54 ? 2.4 : ((-42 - z) / 12) * 2.4);
+  addSlopedSpurRamp("RAMP_VR12_W", "北侧西横街缓坡连道", -168.0, vr16yAtZ(-43.5), -43.5, -153.25, 0.3, -43.5, 4.4, unifiedRoadMat);
+  addSlopedSpurRamp("RAMP_VR12_E", "北侧东横街缓坡连道", 155.25, 0.3, -43.5, 168.0, vr17yAtZ(-43.5), -43.5, 4.4, unifiedRoadMat);
+  addSlopedSpurRamp("RAMP_#20_EW", "西上院横街缓坡连道", -168.0, vr16yAtZ(-98.0), -98.0, -153.25, 2.4, -98.0, 3.8, unifiedRoadMat);
+  addSlopedSpurRamp("RAMP_#21_EW", "东上院横街缓坡连道", 155.25, 2.4, -68.5, 168.0, vr17yAtZ(-68.5), -68.5, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#20_LINK_VR16", "方丈禅院西环道缓坡", -182.0, 2.4, -76.0, -168.0, vr16yAtZ(-76.0), -76.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("RAMP_#21_LINK_VR16", "戒堂西环道缓坡", -182.0, 2.4, -112.0, -168.0, vr16yAtZ(-112.0), -112.0, 3.8, unifiedRoadMat);
   addSlopedSpurRamp("SPUR_#42", "塔林值房石阶连道", 86.0, 2.71, -143.0, 86.0, 3.45, -154.1, 3.0, unifiedRoadMat);
-  // Seamless stone approach connecting VR19 (Pagoda Forest axis, Y=5.314, Z=-185) straight up to JUNC_VR21_BOT / VR21 (Y=5.84, Z=-191.0)!
-  addSlopedSpurRamp("RAMP_VR19_VR21", "塔林北连云径石道", 0, 5.314, -185.0, 0, 5.796, -191.0, 3.2, unifiedRoadMat, 3.6);
-  // Seamless sloped stone ramps from unified VR19/VR19W (Y=5.42, Z=-185.0) straight up onto #27 & #36 pavilion stylobates (Y=6.01, Z=-186.5)!
-  addSlopedSpurRamp("SPUR_#27", "东山竹影亭石坡引道", 106.0, 5.42, -185.0, 106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
-  addSlopedSpurRamp("SPUR_#36", "西山松风亭石坡引道", -106.0, 5.42, -185.0, -106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
+  // Seamless stone approach connecting VR19 hub (Y=5.314, Z=-185) straight up to JUNC_VR21_BOT / VR21 start (treadY=5.846, Z=-191.9)!
+  addSlopedSpurRamp("RAMP_VR19_VR21", "塔林北连云径石道", 0, 5.312, -185.0, 0, 5.802, -191.9, 3.8, unifiedRoadMat, 3.6);
+  // Seamless sloped stone ramps from unified VR19/VR19W (Y=5.314, Z=-185.0) straight up onto #27 & #36 pavilion stylobates (Y=6.01, Z=-186.5)!
+  addSlopedSpurRamp("SPUR_#27", "东山竹影亭石坡引道", 106.0, 5.314, -185.0, 106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
+  addSlopedSpurRamp("SPUR_#36", "西山松风亭石坡引道", -106.0, 5.314, -185.0, -106.0, 6.01, -186.5, 3.2, unifiedRoadMat, 3.6);
 
-  // Seamless stone intersection & corner junction pads (flush heights matching adjacent roads, zero overhanging slab edges!)
-  const junctionPads: Array<[string, string, number, number, number, number, number, number, THREE.MeshStandardMaterial]> = [
-    ["JUNC_VR02W_VR16W", "南院西折道口", -50.2, -45.8, 200.0, 207.2, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.2, vx + 3.2, -39.2, -33.8, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 61.8, 66.2, -38.7, -34.3, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.8 + ex, 70.2 + ex, -38.7, -34.3, 0, 0.024, mats.courtyardPlaza],
-    ["JUNC_VR21_BOT", "通天云径南入口石坪", -3.2, 3.2, -192.6, -189.6, 5.796, 0.042, mats.courtyardPlaza],
+  // Seamless stone intersection & corner junction pads — elevated pads use thick grounded masonry foundations (zero floating slabs!)
+  const junctionPads: Array<[string, string, number, number, number, number, number, number, THREE.MeshStandardMaterial, number]> = [
+    ["JUNC_VR02W_VR16W", "南院西折道口", -50.2, -45.8, 200.0, 207.2, 0, 0.024, mats.courtyardPlaza, 0.16],
+    ["JUNC_VR17E_VR18", "放生池东步道口", vx - 3.2, vx + 3.2, -39.2, -33.8, 0, 0.024, mats.courtyardPlaza, 0.16],
+    ["JUNC_VR18_CORNER1", "放生池北拐角坪", 61.8, 66.2, -38.7, -34.3, 0, 0.024, mats.courtyardPlaza, 0.16],
+    ["JUNC_VR18_CORNER2", "莲池东拐角坪", 65.8 + ex, 70.2 + ex, -38.7, -34.3, 0, 0.024, mats.courtyardPlaza, 0.16],
+    ["JUNC_VR19_CENTER", "塔林北道交汇坪", -2.4, 2.4, -186.6, -183.4, 5.314, 0.042, mats.courtyardPlaza, 1.2],
+    ["JUNC_VR19_E", "塔林东北转角坪", 165.4, 170.6, -186.8, -183.2, 5.314, 0.042, mats.courtyardPlaza, 1.2],
+    ["JUNC_VR19_W", "塔林西北转角坪", -170.6, -165.4, -186.8, -183.2, 5.314, 0.042, mats.courtyardPlaza, 1.2],
+    ["JUNC_VR21_BOT", "通天云径南入口石坪", -2.0, 2.0, -192.4, -190.2, 5.804, 0.042, mats.courtyardPlaza, 1.6],
   ];
   // Enable polygonOffset on shared paving materials to eliminate distant Z-fighting at slab edges
   if (mats.roadPathStone) {
@@ -1417,8 +1422,8 @@ export function buildV92Roads(
   mats.courtyardPlaza.polygonOffset = true;
   mats.courtyardPlaza.polygonOffsetFactor = 1;
   mats.courtyardPlaza.polygonOffsetUnits = 1;
-  for (const [id, label, minX, maxX, minZ, maxZ, y, lift, mat] of junctionPads) {
-    addTiledPlazaApron(id, label, minX, maxX, minZ, maxZ, y, lift, mat, 3.8, 2.2);
+  for (const [id, label, minX, maxX, minZ, maxZ, y, lift, mat, thick] of junctionPads) {
+    addTiledPlazaApron(id, label, minX, maxX, minZ, maxZ, y, lift, mat, 3.8, 2.2, false, thick);
   }
   void addPlazaApron;
 

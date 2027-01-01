@@ -1,3 +1,4 @@
+import { inferTaxonomyForLegacyRecord } from "./v92SutraTaxonomy";
 import {
   getSutraCategoryMeta,
   normalizeSutraCategory,
@@ -111,6 +112,24 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
     shelfSlotLabel: string,
     fullText: string,
     toc: DigitalSutraRecord["toc"],
+    meta?: Partial<
+      Pick<
+        DigitalSutraRecord,
+        | "tradition"
+        | "topCategoryId"
+        | "subCategoryId"
+        | "subSubCategoryId"
+        | "contentType"
+        | "dynasty"
+        | "sourceNote"
+        | "parentCatalogId"
+        | "isExcerpt"
+        | "sectTags"
+        | "deityTags"
+        | "practiceTags"
+        | "catalogId"
+      >
+    >,
   ): DigitalSutraRecord => ({
     id,
     title,
@@ -151,6 +170,9 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
     isBuiltin: true,
     createdAt: now,
     updatedAt: now,
+    tradition: "汉传佛教",
+    sourceNote: "汉传公版经典内置文本 · 仅供参考读诵",
+    ...meta,
   });
 
   return [
@@ -166,6 +188,17 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
       "1层甲格",
       HEART_SUTRA_TEXT,
       [{ id: "h1", title: "全文诵读", charOffset: 0 }],
+      {
+        catalogId: "cat-heart-sutra",
+        topCategoryId: "01_经藏",
+        subCategoryId: "般若部",
+        subSubCategoryId: "心经类",
+        contentType: "经典",
+        dynasty: "唐代",
+        sectTags: ["般若"],
+        deityTags: ["观音菩萨", "文殊菩萨"],
+        practiceTags: ["阅读", "诵经", "禅修"],
+      },
     ),
     makeBuiltin(
       "sutra-diamond",
@@ -184,6 +217,17 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
         { id: "d3", title: "第三品 大乘正宗分", charOffset: DIAMOND_SUTRA_TEXT.indexOf("第三品") },
         { id: "d4", title: "第三十二品 应化非真分", charOffset: DIAMOND_SUTRA_TEXT.indexOf("第三十二品") },
       ],
+      {
+        catalogId: "cat-diamond-sutra",
+        topCategoryId: "01_经藏",
+        subCategoryId: "般若部",
+        subSubCategoryId: "金刚经类",
+        contentType: "经典",
+        dynasty: "后秦",
+        sectTags: ["般若", "禅宗"],
+        deityTags: ["释迦牟尼佛", "文殊菩萨"],
+        practiceTags: ["阅读", "诵经", "禅修"],
+      },
     ),
     makeBuiltin(
       "sutra-pumen",
@@ -200,6 +244,18 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
         { id: "pm1", title: "长行（节录）", charOffset: 0 },
         { id: "pm2", title: "偈颂（节录）", charOffset: PUMEN_SUTRA_TEXT.indexOf("偈颂") },
       ],
+      {
+        catalogId: "cat-pumen-pin",
+        topCategoryId: "01_经藏",
+        subCategoryId: "法华部",
+        contentType: "经典",
+        dynasty: "后秦",
+        parentCatalogId: "cat-lotus-sutra",
+        isExcerpt: true,
+        sectTags: ["法华", "天台宗"],
+        deityTags: ["观音菩萨"],
+        practiceTags: ["阅读", "诵经", "礼忏"],
+      },
     ),
     makeBuiltin(
       "sutra-puxian",
@@ -216,12 +272,24 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
         { id: "px1", title: "十大愿王", charOffset: 0 },
         { id: "px2", title: "回向偈", charOffset: PUXIAN_VOW_TEXT.indexOf("回向偈") },
       ],
+      {
+        catalogId: "cat-puxian-vow",
+        topCategoryId: "01_经藏",
+        subCategoryId: "华严部",
+        contentType: "经典",
+        dynasty: "唐代",
+        parentCatalogId: "cat-huayan-40",
+        isExcerpt: true,
+        sectTags: ["华严", "华严宗", "净土宗"],
+        deityTags: ["普贤菩萨", "阿弥陀佛"],
+        practiceTags: ["阅读", "诵经", "念佛", "回向"],
+      },
     ),
     makeBuiltin(
       "sutra-amitabha",
       "佛说阿弥陀经",
       "后秦 · 鸠摩罗什 译",
-      "净土三经通行本（节录）",
+      "净土五经通行本（节录）",
       "净土部",
       "佛于祇园无问自说西方极乐世界庄严胜景与执持名号之法门。",
       "imperial-gold",
@@ -229,6 +297,16 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
       "1层甲格",
       AMITABHA_SUTRA_TEXT,
       [{ id: "am1", title: "极乐庄严（节录）", charOffset: 0 }],
+      {
+        catalogId: "cat-amitabha",
+        topCategoryId: "01_经藏",
+        subCategoryId: "其他大乘经典",
+        contentType: "经典",
+        dynasty: "后秦",
+        sectTags: ["净土宗"],
+        deityTags: ["阿弥陀佛"],
+        practiceTags: ["阅读", "诵经", "念佛", "回向"],
+      },
     ),
     makeBuiltin(
       "sutra-platform",
@@ -242,6 +320,16 @@ export function createBuiltinSutras(): DigitalSutraRecord[] {
       "1层甲格",
       PLATFORM_SUTRA_TEXT,
       [{ id: "pl1", title: "菩提偈与自性开示", charOffset: 0 }],
+      {
+        catalogId: "cat-platform-sutra",
+        topCategoryId: "05_禅宗典籍",
+        subCategoryId: "禅宗根本典籍",
+        contentType: "注疏",
+        dynasty: "唐代",
+        sectTags: ["禅宗"],
+        deityTags: ["释迦牟尼佛"],
+        practiceTags: ["阅读", "禅修"],
+      },
     ),
   ];
 }
@@ -272,10 +360,21 @@ export function loadSutras(): DigitalSutraRecord[] {
     if (!raw) return createBuiltinSutras();
     const parsed = JSON.parse(raw) as DigitalSutraRecord[];
     if (!Array.isArray(parsed) || parsed.length === 0) return createBuiltinSutras();
-    return parsed.map((item) => ({
-      ...item,
-      category: normalizeSutraCategory(item.category),
-    }));
+    return parsed.map((item) => {
+      const normalizedCat = normalizeSutraCategory(item.category);
+      const inferred = inferTaxonomyForLegacyRecord({ category: normalizedCat, title: item.title });
+      return {
+        ...item,
+        category: normalizedCat,
+        tradition: item.tradition ?? "汉传佛教",
+        topCategoryId: item.topCategoryId ?? inferred.topCategoryId,
+        subCategoryId: item.subCategoryId ?? inferred.subCategoryId,
+        contentType: item.contentType ?? inferred.contentType,
+        deityTags: item.deityTags ?? inferred.deityTags,
+        practiceTags: item.practiceTags ?? inferred.practiceTags,
+        sectTags: item.sectTags ?? inferred.sectTags,
+      };
+    });
   } catch {
     return createBuiltinSutras();
   }
@@ -368,6 +467,12 @@ export function searchSutras(
     if (
       s.authorOrTranslator.toLowerCase().includes(q) ||
       (s.narrator ?? "").toLowerCase().includes(q) ||
+      (s.dynasty ?? "").toLowerCase().includes(q) ||
+      (s.contentType ?? "").toLowerCase().includes(q) ||
+      (s.sourceNote ?? "").toLowerCase().includes(q) ||
+      (s.deityTags ?? []).some((t) => t.toLowerCase().includes(q)) ||
+      (s.practiceTags ?? []).some((t) => t.toLowerCase().includes(q)) ||
+      (s.sectTags ?? []).some((t) => t.toLowerCase().includes(q)) ||
       s.edition.toLowerCase().includes(q) ||
       s.category.toLowerCase().includes(q) ||
       catMeta.group.toLowerCase().includes(q) ||

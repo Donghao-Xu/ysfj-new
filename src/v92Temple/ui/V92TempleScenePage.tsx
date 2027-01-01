@@ -230,6 +230,7 @@ interface Landmark {
   x: number;
   z: number;
   yawDeg: number; // 0 = facing north (-Z) in first-person
+  refY?: number;
 }
 
 const LANDMARKS: Landmark[] = [
@@ -249,6 +250,7 @@ const LANDMARKS: Landmark[] = [
   { id: "bell", label: "钟楼", x: 76, z: 134, yawDeg: -90 },
   { id: "fatang", label: "法堂", x: 0, z: -56.0, yawDeg: 0 },
   { id: "sutra", label: "藏经阁", x: 0, z: -96.0, yawDeg: 0 },
+  { id: "sutra2f", label: "藏经阁二楼", x: -3.6, z: -108.5, yawDeg: 0, refY: 15.63 },
   { id: "rearGate", label: "后山门", x: 0, z: -136.5, yawDeg: 0 },
   { id: "pagoda", label: "塔林", x: 0, z: -156, yawDeg: 0 },
   { id: "pond", label: "莲池水榭", x: 176, z: -52, yawDeg: -90 },
@@ -1548,8 +1550,18 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       prayerPlaquesRefreshRef.current = prayerPlaques.refreshPlaques;
 
       const baseTerrainColorHex = mats.terrain.color.getHex();
-      const baseTerrainColor = new THREE.Color(baseTerrainColorHex);
+      const baseBambooFoliageHex = mats.bambooFoliage.color.getHex();
+      const baseBambooFoliage = new THREE.Color(baseBambooFoliageHex);
+      const baseBambooMossHex = mats.bambooMossStone.color.getHex();
+      const baseBambooMoss = new THREE.Color(baseBambooMossHex);
+      const baseMountainEarthHex = mats.mountainEarth.color.getHex();
+      const baseMountainEarth = new THREE.Color(baseMountainEarthHex);
+      const baseRockStoneHex = mats.rockStone.color.getHex();
+      const baseRockStone = new THREE.Color(baseRockStoneHex);
       const winterSnowTint = new THREE.Color(0xdde6f0);
+      const winterBambooFoliageTint = new THREE.Color(0x8e7238);
+      const winterMossStoneTint = new THREE.Color(0xa69b86);
+      const winterEarthTint = new THREE.Color(0x9a896c);
       const v93Shelters: ShelterRect[] = [];
       for (const box of buildings.occluderBoxes) {
         const spanX = box.max.x - box.min.x;
@@ -1571,6 +1583,10 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         scene.remove(weatherFx.group);
         weatherFx.dispose();
         mats.terrain.color.setHex(baseTerrainColorHex);
+        mats.bambooFoliage.color.setHex(baseBambooFoliageHex);
+        mats.bambooMossStone.color.setHex(baseBambooMossHex);
+        mats.mountainEarth.color.setHex(baseMountainEarthHex);
+        mats.rockStone.color.setHex(baseRockStoneHex);
       });
 
     const allZones = [...roads.zoneNames, ...buildings.zoneNames];
@@ -1783,9 +1799,9 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
 
     const teleportTo = (lm: Landmark) => {
       incenseRig.cancel();
-      const g = walkSystem.sampleGround(lm.x, lm.z);
+      const g = walkSystem.sampleGround(lm.x, lm.z, lm.refY);
       const safe = walkSystem.resolveCollision(lm.x, lm.z, g.y, RADIUS);
-      const safeG = safe.blocked ? walkSystem.sampleGround(safe.x, safe.z) : g;
+      const safeG = safe.blocked ? walkSystem.sampleGround(safe.x, safe.z, lm.refY) : g;
       fp.x = safe.x;
       fp.y = safeG.y;
       fp.z = safe.z;
@@ -2254,9 +2270,25 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       cloudMatLow.color.copy(cloudTintColor);
       cloudMatHigh.color.copy(cloudTintColor).lerp(lightningColor, 0.16);
 
-      mats.terrain.color
-        .copy(baseTerrainColor)
-        .lerp(winterSnowTint, Math.min(0.62, atm.snowCoverFactor * 0.62));
+      terrain.setSeasonState(solar.season, atm.snowCoverFactor);
+      meritWorld.setSeasonState(solar.season, atm.snowCoverFactor);
+      const snowMix = Math.min(0.62, atm.snowCoverFactor * 0.62);
+      if (solar.season === "winter") {
+        mats.bambooFoliage.color.copy(winterBambooFoliageTint).lerp(winterSnowTint, Math.min(0.2, snowMix * 0.35));
+        mats.bambooMossStone.color.copy(winterMossStoneTint).lerp(winterSnowTint, snowMix * 0.55);
+        mats.mountainEarth.color.copy(winterEarthTint).lerp(winterSnowTint, snowMix * 0.65);
+        mats.rockStone.color.copy(baseRockStone).lerp(winterSnowTint, snowMix * 0.5);
+      } else if (solar.season === "autumn") {
+        mats.bambooFoliage.color.copy(baseBambooFoliage).setRGB(0.28, 0.24, 0.08);
+        mats.bambooMossStone.color.copy(baseBambooMoss).lerp(winterEarthTint, 0.25);
+        mats.mountainEarth.color.copy(baseMountainEarth).lerp(winterEarthTint, 0.2);
+        mats.rockStone.color.copy(baseRockStone);
+      } else {
+        mats.bambooFoliage.color.copy(baseBambooFoliage);
+        mats.bambooMossStone.color.copy(baseBambooMoss);
+        mats.mountainEarth.color.copy(baseMountainEarth);
+        mats.rockStone.color.copy(baseRockStone);
+      }
 
       const skyKey = `${atm.zenithHex >> 4}|${atm.midSkyHex >> 4}|${atm.horizonHex >> 4}|${atm.groundHex >> 4}`;
       if (forceSkyRebuild || skyKey !== lastSkyKey) {
@@ -2657,11 +2689,13 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
           setNearbySeat(nearestSeat);
         }
 
-        // #19 藏经阁 bookshelf proximity detection (shows shelf name + sutra titles!)
+        // #19 藏经阁 bookshelf proximity detection (1F & 2F floor-aware!)
         let foundShelf: SutraShelfId | null = null;
         if (zn.includes("藏经阁") && fp.y >= 2.2) {
+          const curFloor: 1 | 2 = fp.y >= 11.0 ? 2 : 1;
           let bestShelfDistSq = Infinity;
           for (const sh of SUTRA_SHELVES) {
+            if (sh.floor !== curFloor) continue;
             const dx = fp.x - sh.localX;
             const dz = fp.z - (V93_HALL19_Z + sh.localZ);
             const dSq = dx * dx + dz * dz;
@@ -3220,7 +3254,12 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
       })()}
 
       {/* Context-aware proximity temple interaction, wishing pavilion, fortune-stick stand, seating & hinged door prompt */}
-      {!overviewMode && !seatedSpot && (nearby || nearbyDoor || nearbyFortune || nearbyWishRack || nearbySeat || nearbyShelfId || nearbyCliffDoor) && (() => {
+      {!overviewMode && !seatedSpot && (() => {
+        const doorSoloDef = nearbyDoor ? getSoloRoomByDoor(nearbyDoor.door.spec.id) : null;
+        const showNearbyDoor = Boolean(nearbyDoor && (doorSoloDef || !nearbyDoor.door.isOpen));
+        if (!nearby && !showNearbyDoor && !nearbyFortune && !nearbyWishRack && !nearbySeat && !nearbyShelfId && !nearbyCliffDoor) {
+          return null;
+        }
         const myUid = getCurrentActorUid();
         const seatMode = nearbySeat && nearbySeat.kind === "sit" ? getMeditationModeLabel(nearbySeat.hallId) : null;
         const seatSoloDef = nearbySeat && seatMode === "solo" ? getSoloRoomByBuilding(nearbySeat.hallId) : null;
@@ -3228,7 +3267,6 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
         const seatLockedByOther = Boolean(
           seatSoloState && isRoomEffectivelyOccupied(seatSoloState, nowTickMs) && seatSoloState.occupantUid !== myUid,
         );
-        const doorSoloDef = nearbyDoor ? getSoloRoomByDoor(nearbyDoor.door.spec.id) : null;
         const doorSoloState = doorSoloDef ? retreatRooms[doorSoloDef.roomId] : undefined;
         const doorLockedByOther = Boolean(
           doorSoloState && isRoomEffectivelyOccupied(doorSoloState, nowTickMs) && doorSoloState.occupantUid !== myUid,
@@ -3264,7 +3302,7 @@ export function V92TempleScenePage({ onOpenDiagnostics }: V92TempleScenePageProp
                     : "多人静修 [C]"}
             </button>
           )}
-          {nearbyDoor && (Boolean(getSoloRoomByDoor(nearbyDoor.door.spec.id)) || !nearbyDoor.door.isOpen) && (
+          {showNearbyDoor && nearbyDoor && (
             <button
               type="button"
               disabled={doorLockedByOther}

@@ -1512,36 +1512,65 @@ export function createV74TreeLodSpecies(
           g = Math.min(1, g * 1.14);
           b *= 0.92;
         } else if (season === "autumn") {
-          r = Math.min(1, r * 1.2);
-          g *= 0.95;
-          b *= 0.78;
+          r = Math.min(1, r * 2.1 + 0.12);
+          g = g * 0.78;
+          b = b * 0.48;
         } else if (season === "winter") {
-          r *= 0.68;
-          g *= 0.74;
-          b *= 0.72;
+          const dry = 0.88 + hashSeed(i, 67) * 0.24;
+          r = Math.min(1, 0.92 * dry);
+          g = Math.min(1, 0.34 * dry);
+          b = Math.min(1, 0.12 * dry);
         }
       } else if (seasonKind === "shrub") {
         if (season === "spring") {
           r *= 0.94;
           g = Math.min(1, g * 1.16);
         } else if (season === "autumn") {
-          r = Math.min(1, r * 1.45);
-          g *= 0.72;
-          b *= 0.48;
+          r = Math.min(1, 0.88);
+          g = g * 0.62;
+          b = b * 0.34;
         } else if (season === "winter") {
-          r = 0.46 + hashSeed(i, 91) * 0.12;
-          g = 0.36 + hashSeed(i, 91) * 0.08;
-          b = 0.28 + hashSeed(i, 91) * 0.06;
+          const w = hashSeed(i, 91);
+          r = 0.72 + w * 0.22;
+          g = 0.24 + w * 0.08;
+          b = 0.09 + w * 0.04;
         }
       } else {
-        // Evergreen conifers (pine / fir / cypress) retain cold deep evergreen foliage
+        // Conifers (pine / fir / cypress): textures are strongly green-dominant (G ≈ 1.5–1.9x R in linear space),
+        // so winter/autumn must raise R strongly over G to render truly yellowed/withered foliage.
         if (season === "spring") {
           g = Math.min(1, g * 1.07);
+        } else if (season === "autumn") {
+          const a = hashSeed(i, 37);
+          r = Math.min(1, 0.56 + a * 0.34);
+          g = Math.min(1, 0.36 - a * 0.05);
+          b = 0.15 + a * 0.04;
         } else if (season === "winter") {
-          r *= 0.78;
-          g *= 0.84;
-          b *= 0.88;
+          const v = hashSeed(i, 53);
+          if (v < 0.48) {
+            // Dry yellowed golden needles
+            r = 0.90 + v * 0.18;
+            g = 0.33 + v * 0.08;
+            b = 0.11 + v * 0.04;
+          } else if (v < 0.84) {
+            // Withered tawny-brown ochre
+            r = 0.78 + (v - 0.48) * 0.32;
+            g = 0.24 + (v - 0.48) * 0.08;
+            b = 0.09 + (v - 0.48) * 0.03;
+          } else {
+            // Dry muted straw-olive
+            r = 0.66;
+            g = 0.29;
+            b = 0.12;
+          }
         }
+      }
+
+      if (season === "winter" && snowCover > 0.05 && !useBareBranches) {
+        const frost = Math.min(0.18, snowCover * 0.18);
+        r = r * (1 - frost) + 0.78 * frost;
+        g = g * (1 - frost) + 0.74 * frost;
+        b = b * (1 - frost) + 0.68 * frost;
       }
 
       packedColors[i * 3] = Math.max(0, Math.min(1, r));

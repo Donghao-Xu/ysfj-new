@@ -1,4 +1,11 @@
-export type SutraShelfId = "shelf-nw" | "shelf-ne" | "shelf-west" | "shelf-east";
+export type SutraShelfId =
+  | "shelf-nw"
+  | "shelf-ne"
+  | "shelf-west"
+  | "shelf-east"
+  | "shelf-2f-n"
+  | "shelf-2f-w"
+  | "shelf-2f-e";
 
 export type SutraCategoryGroup = "经藏" | "律论" | "宗派仪轨" | "其它";
 
@@ -32,6 +39,76 @@ export interface SutraCategoryMeta {
   defaultShelfId: SutraShelfId;
 }
 
+export type SutraTradition = "汉传佛教";
+
+export type SutraContentType =
+  | "经典"
+  | "赞偈"
+  | "圣号"
+  | "陀罗尼"
+  | "仪轨"
+  | "注疏"
+  | "白话译解"
+  | "史传"
+  | "文化资料";
+
+export type SutraTopCategoryId =
+  | "01_经藏"
+  | "02_律藏"
+  | "03_论藏"
+  | "04_净土经典"
+  | "05_禅宗典籍"
+  | "06_天台宗典籍"
+  | "07_华严宗典籍"
+  | "08_法相宗与三论宗典籍"
+  | "09_菩萨经典"
+  | "10_密教与陀罗尼"
+  | "11_祖师著述"
+  | "12_经论注疏与讲记"
+  | "13_佛教史传"
+  | "14_仪轨与日常课诵"
+  | "15_佛教文化与辅助资料";
+
+export type SutraDeityTag =
+  | "释迦牟尼佛"
+  | "弥勒菩萨"
+  | "观音菩萨"
+  | "文殊菩萨"
+  | "普贤菩萨"
+  | "地藏菩萨"
+  | "药师佛"
+  | "阿弥陀佛"
+  | "虚空藏菩萨"
+  | "大势至菩萨"
+  | "其他菩萨";
+
+export type SutraPracticeTag =
+  | "阅读"
+  | "诵经"
+  | "念佛"
+  | "禅修"
+  | "礼忏"
+  | "法会"
+  | "回向";
+
+export type SutraSectTag =
+  | "阿含"
+  | "般若"
+  | "法华"
+  | "华严"
+  | "宝积"
+  | "大集"
+  | "涅槃"
+  | "净土宗"
+  | "禅宗"
+  | "天台宗"
+  | "华严宗"
+  | "法相宗"
+  | "三论宗"
+  | "律宗"
+  | "密教"
+  | "史传文化";
+
 export type SutraVisibility = "public" | "admin-only";
 
 export type SutraFileKind = "pdf" | "txt" | "audio";
@@ -44,6 +121,7 @@ export type SutraReaderFont = "serif" | "kai" | "sans" | "song";
 
 export interface SutraShelfMeta {
   id: SutraShelfId;
+  floor: 1 | 2;
   label: string;
   subtitle: string;
   /** Local coordinates inside #19 藏经阁 where visitors stand in front of the shelf */
@@ -55,15 +133,17 @@ export interface SutraShelfMeta {
 export const SUTRA_SHELVES: SutraShelfMeta[] = [
   {
     id: "shelf-nw",
-    label: "北壁西柜",
-    subtitle: "阿含 · 本缘 · 般若 · 宝积",
+    floor: 1,
+    label: "一楼北壁西柜",
+    subtitle: "阿含 · 般若 · 宝积 · 论藏",
     localX: -6.8,
     localZ: -6.4,
     radiusM: 5.8,
   },
   {
     id: "shelf-ne",
-    label: "北壁东柜",
+    floor: 1,
+    label: "一楼北壁东柜",
     subtitle: "法华 · 华严 · 涅槃 · 大集",
     localX: 6.8,
     localZ: -6.4,
@@ -71,19 +151,48 @@ export const SUTRA_SHELVES: SutraShelfMeta[] = [
   },
   {
     id: "shelf-west",
-    label: "西壁经橱",
-    subtitle: "经集(地藏) · 净土 · 密教",
+    floor: 1,
+    label: "一楼西壁经橱",
+    subtitle: "净土 · 菩萨 · 密教陀罗尼",
     localX: -12.6,
     localZ: 0.4,
     radiusM: 6.2,
   },
   {
     id: "shelf-east",
-    label: "东壁经橱",
-    subtitle: "律部 · 论藏 · 禅宗 · 忏仪",
+    floor: 1,
+    label: "一楼东壁经橱",
+    subtitle: "律藏 · 禅宗 · 仪轨课诵",
     localX: 12.6,
     localZ: 0.4,
     radiusM: 6.2,
+  },
+  {
+    id: "shelf-2f-n",
+    floor: 2,
+    label: "二楼北壁珍柜",
+    subtitle: "天台 · 华严 · 法相 · 三论宗",
+    localX: -3.2,
+    localZ: -4.2,
+    radiusM: 6.0,
+  },
+  {
+    id: "shelf-2f-w",
+    floor: 2,
+    label: "二楼西壁经橱",
+    subtitle: "历代祖师著述 · 净土禅宗",
+    localX: -12.2,
+    localZ: 0,
+    radiusM: 5.8,
+  },
+  {
+    id: "shelf-2f-e",
+    floor: 2,
+    label: "二楼东壁经橱",
+    subtitle: "经论注疏 · 佛教史传 · 文化",
+    localX: 3.4,
+    localZ: -4.0,
+    radiusM: 5.2,
   },
 ];
 
@@ -100,7 +209,7 @@ export const SUTRA_CATEGORY_META: SutraCategoryMeta[] = [
     id: "阿含部",
     group: "经藏",
     label: "阿含部",
-    examples: "四阿含、《法句经》等根本圣典",
+    examples: "四阿含、《善生经》《玉耶女经》等早期圣典",
     defaultShelfId: "shelf-nw",
   },
   {
@@ -114,63 +223,63 @@ export const SUTRA_CATEGORY_META: SutraCategoryMeta[] = [
     id: "般若部",
     group: "经藏",
     label: "般若部",
-    examples: "《心经》《金刚经》《大般若经》",
+    examples: "《心经》《金刚经》《大般若经》《放光般若经》",
     defaultShelfId: "shelf-nw",
   },
   {
     id: "法华部",
     group: "经藏",
     label: "法华部",
-    examples: "《妙法莲华经》《普门品》《无量义经》",
+    examples: "《妙法莲华经》《正法华经》《普门品》",
     defaultShelfId: "shelf-ne",
   },
   {
     id: "华严部",
     group: "经藏",
     label: "华严部",
-    examples: "《华严经》《普贤菩萨行愿品》",
+    examples: "《六十华严》《八十华严》《四十华严》《普贤行愿品》",
     defaultShelfId: "shelf-ne",
   },
   {
     id: "宝积部",
     group: "经藏",
     label: "宝积部",
-    examples: "《大宝积经》《维摩诘经》《胜鬘经》",
+    examples: "《大宝积经》《无量寿经》《维摩诘经》《胜鬘经》",
     defaultShelfId: "shelf-nw",
   },
   {
     id: "涅槃部",
     group: "经藏",
     label: "涅槃部",
-    examples: "《大般涅槃经》《佛遗教经》",
+    examples: "《大般涅槃经》《大般泥洹经》《佛说遗教经》",
     defaultShelfId: "shelf-ne",
   },
   {
     id: "大集部",
     group: "经藏",
     label: "大集部",
-    examples: "《大集经》《大乘大集地藏十轮经》",
+    examples: "《大方等大集经》《十轮经》《月藏经》《日藏经》",
     defaultShelfId: "shelf-ne",
   },
   {
     id: "经集部",
     group: "经藏",
     label: "经集部",
-    examples: "《地藏菩萨本愿经》《药师经》《圆觉经》《楞严经》《盂兰盆经》",
+    examples: "《楞严经》《楞伽经》《圆觉经》《药师经》《地藏经》",
     defaultShelfId: "shelf-west",
   },
   {
     id: "净土部",
     group: "经藏",
     label: "净土部",
-    examples: "《阿弥陀经》《无量寿经》《观无量寿经》",
+    examples: "净土五经、《往生论》《观经四帖疏》《阿弥陀经要解》",
     defaultShelfId: "shelf-west",
   },
   {
     id: "密教陀罗尼",
     group: "经藏",
     label: "密教陀罗尼",
-    examples: "《大悲咒》《楞严咒》《药师咒》及真言仪轨",
+    examples: "《大悲咒》《楞严咒》《药师咒》及陀罗尼经典",
     defaultShelfId: "shelf-west",
   },
   // 律论
@@ -178,29 +287,29 @@ export const SUTRA_CATEGORY_META: SutraCategoryMeta[] = [
     id: "律部",
     group: "律论",
     label: "律部",
-    examples: "《四分律》《梵网经菩萨戒》《沙弥律仪》",
+    examples: "《四分律》《梵网经》《菩萨戒本》《行事钞》",
     defaultShelfId: "shelf-east",
   },
   {
     id: "论藏",
     group: "律论",
     label: "论藏",
-    examples: "《大智度论》《中论》《瑜伽师地论》《大乘起信论》",
-    defaultShelfId: "shelf-east",
+    examples: "《中论》《大智度论》《瑜伽师地论》《成唯识论》《俱舍论》",
+    defaultShelfId: "shelf-nw",
   },
   // 宗派仪轨
   {
     id: "禅宗语录",
     group: "宗派仪轨",
     label: "禅宗语录",
-    examples: "《六祖法宝坛经》《临济录》《五灯会元》《高僧传》",
+    examples: "《六祖法宝坛经》《景德传灯录》《临济录》《五灯会元》",
     defaultShelfId: "shelf-east",
   },
   {
     id: "忏仪课诵",
     group: "宗派仪轨",
     label: "忏仪课诵",
-    examples: "早晚课诵、《梁皇宝忏》《地藏忏》《大悲忏》及法会仪轨",
+    examples: "早晚课诵、礼佛忏悔、法会仪轨、赞偈与回向文",
     defaultShelfId: "shelf-east",
   },
   // 其它
@@ -208,7 +317,7 @@ export const SUTRA_CATEGORY_META: SutraCategoryMeta[] = [
     id: "其它典籍",
     group: "其它",
     label: "其它典籍",
-    examples: "入门导读、居士文集、注疏参考等",
+    examples: "经论注疏、高僧传记、佛教词典、故事公案与艺术资料",
     defaultShelfId: "shelf-east",
   },
 ];
@@ -310,6 +419,20 @@ export interface DigitalSutraRecord {
   isBuiltin: boolean;
   createdAt: number;
   updatedAt: number;
+  // Optional 15-category Chinese Buddhist canon taxonomy metadata (backwards-compatible)
+  tradition?: SutraTradition;
+  topCategoryId?: SutraTopCategoryId;
+  subCategoryId?: string;
+  subSubCategoryId?: string;
+  contentType?: SutraContentType;
+  dynasty?: string;
+  sourceNote?: string;
+  parentCatalogId?: string;
+  isExcerpt?: boolean;
+  sectTags?: SutraSectTag[];
+  deityTags?: SutraDeityTag[];
+  practiceTags?: SutraPracticeTag[];
+  catalogId?: string;
 }
 
 export interface SutraReadingProgress {
@@ -339,4 +462,3 @@ export const SUTRA_MAX_TXT_BYTES = 10 * 1024 * 1024;
 export const SUTRA_MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 export const SUTRA_AUDIO_EXTENSIONS = [".mp3", ".wav", ".aac", ".ogg", ".m4a"];
 export const SUTRA_MAX_COVER_BYTES = 3 * 1024 * 1024;
-

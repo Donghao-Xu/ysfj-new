@@ -21,8 +21,12 @@ export interface V92DoorSpec {
   bifold?: boolean;
   /** True 6-panel carved lattice door (`六联门`): 3 identical equal-width leaves per side (outer 1 frames jamb, inner 2 fold cleanly inward accordion-style). */
   sixPanel?: boolean;
+  /** True 8-panel grand lattice door (`八联门`): 4 identical equal-width leaves per side (outer 1 frames jamb, inner 3 fold flat tight behind jamb leaf). */
+  eightPanel?: boolean;
   /** Tight inward accordion fold (88° / -168°) for continuous connected multi-bay door screens so leaves never clip adjacent bays. */
   bifoldTight?: boolean;
+  /** Ultra-flat accordion fold (168°/-168° for 6-panel, 171°/-171°/+171° for 8-panel) so inner leaves tuck flat behind outer jamb leaves with minimal inward projection. */
+  flatFold?: boolean;
   /** Architectural hierarchy door style: grand studded, carved vermilion diamond-flower lattice (`朱红雕花菱纹隔扇门`), imperial blue hexagonal lattice (`石青六角菱花隔扇门`), traditional framed lattice (`隔扇门`), crimson palace lattice (`红漆格扇门`), or lighter wood panel. */
   style?: "grand" | "carved-lattice" | "imperial-blue-lattice" | "lattice" | "palace-lattice" | "panel";
 }
@@ -38,6 +42,8 @@ export interface V92DoorState {
   rightFoldPivot?: THREE.Group;
   leftFold2Pivot?: THREE.Group;
   rightFold2Pivot?: THREE.Group;
+  leftFold3Pivot?: THREE.Group;
+  rightFold3Pivot?: THREE.Group;
   leftCollider: V92CollisionBox;
   rightCollider: V92CollisionBox;
   /** World-space doorway normal (+Z rotated by rotYDeg) */
@@ -113,7 +119,7 @@ function computeLeafCollider(
  *   leaving the full clear width & panoramic nave sightline completely unobstructed.
  */
 function applyDoorTransform(door: V92DoorState) {
-  const { spec, openAmount, leftPivot, rightPivot, leftFoldPivot, rightFoldPivot, leftFold2Pivot, rightFold2Pivot, leftCollider, rightCollider } = door;
+  const { spec, openAmount, leftPivot, rightPivot, leftFoldPivot, rightFoldPivot, leftFold2Pivot, rightFold2Pivot, leftFold3Pivot, rightFold3Pivot, leftCollider, rightCollider } = door;
   const rad = THREE.MathUtils.degToRad(spec.rotYDeg);
   const leafW = spec.widthM * 0.5 - 0.002;
   const thick = spec.thicknessM ?? 0.1;
@@ -128,13 +134,65 @@ function applyDoorTransform(door: V92DoorState) {
   const rightHingeX = cx + halfW * c;
   const rightHingeZ = cz - halfW * s;
 
+  if (spec.eightPanel && leftFoldPivot && rightFoldPivot && leftFold2Pivot && rightFold2Pivot && leftFold3Pivot && rightFold3Pivot) {
+    // True 8-panel hinged accordion door (`八联门`):
+    // Closed (0): [L1][L2][L3][L4] | [R4][R3][R2][R1] — 8 equal-width leaves flush edge-to-edge.
+    // Open   (1): outer [L1]/[R1] frame jambs while inner trios fold razor-flat inward behind them (171°/-171°/+171°)!
+    const panelW = (spec.widthM - 0.004) / 8;
+    const fAng = spec.flatFold !== false ? 171 : 162;
+    const fold1 = openAmount * THREE.MathUtils.degToRad(fAng);
+    const fold2 = openAmount * THREE.MathUtils.degToRad(-fAng);
+    const fold3 = openAmount * THREE.MathUtils.degToRad(fAng);
+
+    const leftOuterAngle = 0;
+    const rightOuterAngle = Math.PI;
+    leftPivot.rotation.y = leftOuterAngle;
+    rightPivot.rotation.y = rightOuterAngle;
+    leftFoldPivot.rotation.y = swingDir < 0 ? fold1 : -fold1;
+    rightFoldPivot.rotation.y = swingDir < 0 ? -fold1 : fold1;
+    leftFold2Pivot.rotation.y = swingDir < 0 ? fold2 : -fold2;
+    rightFold2Pivot.rotation.y = swingDir < 0 ? -fold2 : fold2;
+    leftFold3Pivot.rotation.y = swingDir < 0 ? fold3 : -fold3;
+    rightFold3Pivot.rotation.y = swingDir < 0 ? -fold3 : fold3;
+
+    const computeEightPanelBox = (
+      out: V92CollisionBox,
+      hx: number,
+      hz: number,
+      outerAng: number,
+      rel1: number,
+      rel2: number,
+      rel3: number,
+    ) => {
+      const oc = Math.cos(outerAng), os = Math.sin(outerAng);
+      const p1x = hx + panelW * oc, p1z = hz - panelW * os;
+      const c1 = Math.cos(outerAng + rel1), s1 = Math.sin(outerAng + rel1);
+      const p2x = p1x + panelW * c1, p2z = p1z - panelW * s1;
+      const c2 = Math.cos(outerAng + rel1 + rel2), s2 = Math.sin(outerAng + rel1 + rel2);
+      const p3x = p2x + panelW * c2, p3z = p2z - panelW * s2;
+      const c3 = Math.cos(outerAng + rel1 + rel2 + rel3), s3 = Math.sin(outerAng + rel1 + rel2 + rel3);
+      const p4x = p3x + panelW * c3, p4z = p3z - panelW * s3;
+      const pad = thick * 0.5 + 0.06;
+      out.minX = Math.min(hx, p1x, p2x, p3x, p4x) - pad;
+      out.maxX = Math.max(hx, p1x, p2x, p3x, p4x) + pad;
+      out.minZ = Math.min(hz, p1z, p2z, p3z, p4z) - pad;
+      out.maxZ = Math.max(hz, p1z, p2z, p3z, p4z) + pad;
+      out.minY = cy;
+      out.maxY = cy + spec.heightM;
+    };
+    computeEightPanelBox(leftCollider, leftHingeX, leftHingeZ, rad + leftOuterAngle, leftFoldPivot.rotation.y, leftFold2Pivot.rotation.y, leftFold3Pivot.rotation.y);
+    computeEightPanelBox(rightCollider, rightHingeX, rightHingeZ, rad + rightOuterAngle, rightFoldPivot.rotation.y, rightFold2Pivot.rotation.y, rightFold3Pivot.rotation.y);
+    return;
+  }
+
   if (spec.sixPanel && leftFoldPivot && rightFoldPivot && leftFold2Pivot && rightFold2Pivot) {
     // True 6-panel hinged accordion door (`六联门`):
     // Closed (0): [L1][L2][L3] | [R3][R2][R1] — 6 identical equal-width leaves flush edge-to-edge.
-    // Open   (1): outer [L1]/[R1] stay framing jambs while inner pairs [L2+L3] and [R2+R3] fold cleanly inward (88° / +152°, zero clip with L1/R1!).
+    // Open   (1): outer [L1]/[R1] stay framing jambs while inner pairs [L2+L3] and [R2+R3] fold flat tight behind them!
     const panelW = (spec.widthM - 0.004) / 6;
-    const fold1 = openAmount * THREE.MathUtils.degToRad(88);
-    const fold2 = openAmount * THREE.MathUtils.degToRad(152);
+    const useFlat = spec.flatFold !== false;
+    const fold1 = openAmount * THREE.MathUtils.degToRad(useFlat ? 168 : 88);
+    const fold2 = openAmount * THREE.MathUtils.degToRad(useFlat ? -168 : 152);
 
     const leftOuterAngle = 0;
     const rightOuterAngle = Math.PI;
@@ -162,7 +220,7 @@ function applyDoorTransform(door: V92DoorState) {
       const c2 = Math.cos(outerAng + rel1 + rel2), s2 = Math.sin(outerAng + rel1 + rel2);
       const p3x = p2x + panelW * c2;
       const p3z = p2z - panelW * s2;
-      const pad = thick * 0.5 + 0.07;
+      const pad = thick * 0.5 + 0.06;
       out.minX = Math.min(hx, p1x, p2x, p3x) - pad;
       out.maxX = Math.max(hx, p1x, p2x, p3x) + pad;
       out.minZ = Math.min(hz, p1z, p2z, p3z) - pad;
@@ -278,29 +336,45 @@ export function createCarvedLatticeDoorMaterials(): {
 
   // Shared helper: intricate `三交六椀菱花` carved vermilion struts over chosen translucent paper backing
   const drawDiamondLatticePattern = (ctx: CanvasRenderingContext2D, w: number, h: number, backlit: boolean) => {
+    ctx.clearRect(0, 0, w, h);
     if (backlit) {
-      // Warm sunlit translucent oiled mulberry paper (`透光宣纸`) glowing gently behind carved red lattice!
+      // Warm sunlit genuinely translucent oiled mulberry paper (`透光宣纸`) behind opaque carved wood lattice!
+      ctx.globalAlpha = 0.62;
       const bg = ctx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0.0, "#c8a164");
-      bg.addColorStop(0.42, "#f2dca8");
-      bg.addColorStop(0.68, "#ebd094");
-      bg.addColorStop(1.0, "#b88e52");
+      bg.addColorStop(0.0, "#cfab6c");
+      bg.addColorStop(0.42, "#f6e2b0");
+      bg.addColorStop(0.68, "#eed49a");
+      bg.addColorStop(1.0, "#bf9659");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
       const halo = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.05, w * 0.5, h * 0.48, w * 0.62);
-      halo.addColorStop(0.0, "rgba(255, 248, 222, 0.52)");
-      halo.addColorStop(0.6, "rgba(246, 212, 144, 0.16)");
-      halo.addColorStop(1.0, "rgba(104, 66, 30, 0.30)");
+      halo.addColorStop(0.0, "rgba(255, 250, 228, 0.72)");
+      halo.addColorStop(0.6, "rgba(246, 214, 148, 0.25)");
+      halo.addColorStop(1.0, "rgba(104, 66, 30, 0.22)");
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, w, h);
+      // Fine mulberry paper fibers
+      ctx.strokeStyle = "rgba(255, 248, 225, 0.28)";
+      ctx.lineWidth = 1.1;
+      for (let f = 0; f < 46; f++) {
+        const fx = (f * 37) % w;
+        const fy = (f * 53) % h;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx + ((f % 3) - 1) * 28, fy + 10);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     } else {
-      // Softly glowing muted amber-shadowed rice paper backing for entrance door `隔心`
+      // Softly glowing semi-transparent amber rice paper (`透光门纱`) so depth/light shows through every carved door!
+      ctx.globalAlpha = 0.56;
       const bg = ctx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0.0, "#5e3d24");
-      bg.addColorStop(0.5, "#8a603a");
-      bg.addColorStop(1.0, "#4c311d");
+      bg.addColorStop(0.0, "#9e7248");
+      bg.addColorStop(0.48, "#d4a66d");
+      bg.addColorStop(1.0, "#855b36");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
     }
     const cells = 4;
     const step = w / cells;
@@ -407,14 +481,16 @@ export function createCarvedLatticeDoorMaterials(): {
 
   const frameMat = new THREE.MeshStandardMaterial({ color: 0xa43b34, roughness: 0.62, metalness: 0.04 });
   const latticeMat = new THREE.MeshStandardMaterial({
-    ...(latTex ? { map: latTex, emissiveMap: latTex, emissive: 0xffc67d, emissiveIntensity: 0.24 } : { color: 0x5c3622 }),
-    roughness: 0.52, metalness: 0.05,
+    ...(latTex ? { map: latTex, emissiveMap: latTex, emissive: 0xffd088, emissiveIntensity: 0.32 } : { color: 0x7c5030 }),
+    roughness: 0.46, metalness: 0.04,
+    transparent: true, opacity: 0.96, side: THREE.DoubleSide,
   });
   const windowLatticeMat = new THREE.MeshStandardMaterial({
-    ...(winLatTex ? { map: winLatTex, emissiveMap: winLatTex, emissive: 0xffd28c, emissiveIntensity: 0.44 } : { color: 0xd9b377 }),
-    roughness: 0.36, metalness: 0.05,
+    ...(winLatTex ? { map: winLatTex, emissiveMap: winLatTex, emissive: 0xffd896, emissiveIntensity: 0.52 } : { color: 0xd9b377 }),
+    roughness: 0.34, metalness: 0.03,
+    transparent: true, opacity: 0.96, side: THREE.DoubleSide,
   });
-  windowLatticeMat.envMapIntensity = 0.6;
+  windowLatticeMat.envMapIntensity = 0.68;
   const wainscotMat = new THREE.MeshStandardMaterial({
     ...(wainTex ? { map: wainTex } : { color: 0xa63b34 }),
     roughness: 0.58, metalness: 0.14,
@@ -465,12 +541,15 @@ export function createImperialBlueLatticeDoorMaterials(): {
 
   // Mineral-blue hexagonal snowflake/star lattice (`石青六角三交六椀菱花`) w/ warm translucent backlit ground
   const latTex = makeTex(512, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalAlpha = 0.56;
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0.0, "#4e647a");
-    bg.addColorStop(0.5, "#8ca4b8");
-    bg.addColorStop(1.0, "#435668");
+    bg.addColorStop(0.0, "#6c87a0");
+    bg.addColorStop(0.5, "#b5cde0");
+    bg.addColorStop(1.0, "#617c96");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
     const stepX = w / 4;
     const stepY = stepX * 0.866;
     const rows = Math.ceil(h / stepY) + 2;
@@ -655,8 +734,9 @@ export function createImperialBlueLatticeDoorMaterials(): {
 
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x82241f, roughness: 0.56, metalness: 0.06 });
   const latticeMat = new THREE.MeshStandardMaterial({
-    ...(latTex ? { map: latTex } : { color: 0x35648f }),
-    roughness: 0.62, metalness: 0.08,
+    ...(latTex ? { map: latTex, emissiveMap: latTex, emissive: 0xbfd8f0, emissiveIntensity: 0.28 } : { color: 0x4f7ca6 }),
+    roughness: 0.48, metalness: 0.06,
+    transparent: true, opacity: 0.96, side: THREE.DoubleSide,
   });
   const waistMat = new THREE.MeshStandardMaterial({
     ...(waistTex ? { map: waistTex } : { color: 0xd4a442 }),
@@ -744,7 +824,13 @@ export function createV92DoorSystem(
     const style: "grand" | "carved-lattice" | "imperial-blue-lattice" | "lattice" | "palace-lattice" | "panel" =
       spec.style ?? (spec.widthM >= 4.2 ? "grand" : spec.widthM >= 2.3 ? "lattice" : "panel");
     const fullLeafW = Math.max(0.45, spec.widthM * 0.5 - 0.002);
-    const leafW = spec.sixPanel ? Math.max(0.45, (spec.widthM - 0.004) / 6) : spec.bifold ? fullLeafW * 0.5 : fullLeafW;
+    const leafW = spec.eightPanel
+      ? Math.max(0.4, (spec.widthM - 0.004) / 8)
+      : spec.sixPanel
+        ? Math.max(0.42, (spec.widthM - 0.004) / 6)
+        : spec.bifold
+          ? fullLeafW * 0.5
+          : fullLeafW;
     const leafH = Math.max(1.8, spec.heightM - 0.004);
     const thick = spec.thicknessM ?? (style === "grand" ? 0.16 : style === "palace-lattice" || style === "carved-lattice" || style === "imperial-blue-lattice" ? 0.1 : style === "lattice" ? 0.08 : 0.065);
 
@@ -1048,7 +1134,7 @@ export function createV92DoorSystem(
     const ibm = style === "imperial-blue-lattice" ? getImperialBlueMats() : null;
     const panelMat = ibm ? ibm.frameMat : cm ? cm.frameMat : style === "panel" ? mats.plasterWarm : mats.cinnabarWood;
     const trimMat = ibm ? ibm.frameMat : cm ? cm.frameMat : style === "palace-lattice" ? mats.cinnabarWood : mats.darkTimber;
-    const latticeMat = ibm ? ibm.latticeMat : cm ? cm.latticeMat : style === "palace-lattice" ? mats.darkRecess : mats.latticeWindow;
+    const latticeMat = ibm ? ibm.latticeMat : cm ? cm.latticeMat : mats.latticeWindow;
 
     const leafSubGeos: THREE.BufferGeometry[] = [];
     const leafSubMats: THREE.Material[] = [];
@@ -1112,7 +1198,46 @@ export function createV92DoorSystem(
     let rightFoldPivot: THREE.Group | undefined;
     let leftFold2Pivot: THREE.Group | undefined;
     let rightFold2Pivot: THREE.Group | undefined;
-    if (spec.sixPanel) {
+    let leftFold3Pivot: THREE.Group | undefined;
+    let rightFold3Pivot: THREE.Group | undefined;
+    if (spec.eightPanel) {
+      leftFoldPivot = new THREE.Group();
+      leftFoldPivot.name = `DOOR_LF_${spec.id}`;
+      leftFoldPivot.position.set(leafW, 0, 0);
+      populateLeaf(leftFoldPivot);
+
+      leftFold2Pivot = new THREE.Group();
+      leftFold2Pivot.name = `DOOR_LF2_${spec.id}`;
+      leftFold2Pivot.position.set(leafW, 0, 0);
+      populateLeaf(leftFold2Pivot);
+
+      leftFold3Pivot = new THREE.Group();
+      leftFold3Pivot.name = `DOOR_LF3_${spec.id}`;
+      leftFold3Pivot.position.set(leafW, 0, 0);
+      populateLeaf(leftFold3Pivot);
+      addAstragal(leftFold3Pivot);
+      leftFold2Pivot.add(leftFold3Pivot);
+      leftFoldPivot.add(leftFold2Pivot);
+      leftPivot.add(leftFoldPivot);
+
+      rightFoldPivot = new THREE.Group();
+      rightFoldPivot.name = `DOOR_RF_${spec.id}`;
+      rightFoldPivot.position.set(leafW, 0, 0);
+      populateLeaf(rightFoldPivot);
+
+      rightFold2Pivot = new THREE.Group();
+      rightFold2Pivot.name = `DOOR_RF2_${spec.id}`;
+      rightFold2Pivot.position.set(leafW, 0, 0);
+      populateLeaf(rightFold2Pivot);
+
+      rightFold3Pivot = new THREE.Group();
+      rightFold3Pivot.name = `DOOR_RF3_${spec.id}`;
+      rightFold3Pivot.position.set(leafW, 0, 0);
+      populateLeaf(rightFold3Pivot);
+      rightFold2Pivot.add(rightFold3Pivot);
+      rightFoldPivot.add(rightFold2Pivot);
+      rightPivot.add(rightFoldPivot);
+    } else if (spec.sixPanel) {
       leftFoldPivot = new THREE.Group();
       leftFoldPivot.name = `DOOR_LF_${spec.id}`;
       leftFoldPivot.position.set(leafW, 0, 0);
@@ -1157,7 +1282,7 @@ export function createV92DoorSystem(
     doorRoot.add(leftPivot, rightPivot);
     group.add(doorRoot);
 
-    const sweepPad = spec.sixPanel || spec.bifold ? spec.widthM * 0.78 + 0.35 : spec.widthM * 0.55 + 0.25;
+    const sweepPad = spec.eightPanel || spec.sixPanel || spec.bifold ? spec.widthM * 0.78 + 0.35 : spec.widthM * 0.55 + 0.25;
     const sweepBounds = {
       minX: spec.worldCenter[0] - sweepPad,
       maxX: spec.worldCenter[0] + sweepPad,
@@ -1199,6 +1324,8 @@ export function createV92DoorSystem(
       rightFoldPivot,
       leftFold2Pivot,
       rightFold2Pivot,
+      leftFold3Pivot,
+      rightFold3Pivot,
       leftCollider,
       rightCollider,
       normalX: Math.sin(rad),

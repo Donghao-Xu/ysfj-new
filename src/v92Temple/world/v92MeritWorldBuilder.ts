@@ -60,6 +60,10 @@ export interface V92MeritWorldHandle {
     authCtx?: CliffDoorAuthContext,
   ) => NearbyCliffDoor | null;
   getCliffDoorTeleport: (doorNumber: number) => { x: number; z: number; yawDeg: number };
+  setSeasonState: (
+    season: "spring" | "summer" | "autumn" | "winter",
+    snowCover: number,
+  ) => void;
   update: (dt: number, camX: number, camZ: number) => void;
   dispose: () => void;
 }
@@ -217,10 +221,14 @@ function makeAgedIrregularFlagstoneMaps(
 }
 
 /**
- * Generates seamless organic weathered alpine granite rock texture matching PLAT01 mats.rockStone (#75736b).
- * Uses soft blotchy multi-scale mineral grain & curved fracture hints (zero concrete formwork stripes!).
+ * Generates seamless organic mountain slope texture matching mats.terrain seasonal palettes.
+ * variant "summer" matches #5f7053 moss; "autumn" matches #756a49; "winter" matches #8a7959 withered dry earth.
  */
-function makeCliffRockMaps(size = 256, seed = 4207): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+function makeCliffRockMaps(
+  size = 256,
+  seed = 4207,
+  variant: "summer" | "autumn" | "winter" = "summer",
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
   const rand = mulberry32(seed);
   const c = document.createElement("canvas");
   c.width = size;
@@ -236,7 +244,11 @@ function makeCliffRockMaps(size = 256, seed = 4207): { map: THREE.CanvasTexture;
   const d = img.data;
   const bd = bimg.data;
 
-  // Periodic multi-frequency granite mineral noise around exact mats.rockStone RGB (117, 115, 107)
+  const baseR = variant === "winter" ? 138 : variant === "autumn" ? 117 : 95;
+  const baseG = variant === "winter" ? 121 : variant === "autumn" ? 106 : 112;
+  const baseB = variant === "winter" ? 89 : variant === "autumn" ? 73 : 83;
+
+  // Periodic multi-frequency noise centered on drawTerrainNoise seasonal base
   const p = (Math.PI * 2) / size;
   const ph1 = rand() * Math.PI * 2;
   const ph2 = rand() * Math.PI * 2;
@@ -249,16 +261,23 @@ function makeCliffRockMaps(size = 256, seed = 4207): { map: THREE.CanvasTexture;
       const n2 = Math.cos(tx * 5 - ty * 3 + ph2) * 0.28 + Math.sin(ty * 6 + tx * 2 + ph3) * 0.22;
       const n3 = Math.sin(tx * 13 + ty * 11 + ph3) * 0.14;
       const grain = (((Math.sin(px * 12.9898 + py * 78.233 + seed) * 43758.5453) % 1) + 1) % 1 - 0.5;
-      // Subtle organic crack darkening along wavy low-frequency contours
       const warp = Math.sin(tx * 2 + ty + ph1) * 0.45 + Math.cos(tx * 3 - ty * 2 + ph3) * 0.35;
-      const crack = Math.max(0, 1 - Math.abs(warp) * 8.5) * 0.18;
-      // Gentle patchy olive-moss weathering pockets
-      const mossPatch = Math.max(0, Math.sin(tx * 2 - ty * 2 + ph2) * Math.cos(ty * 3 + ph1) - 0.45) * 0.35;
+      const crack = Math.max(0, 1 - Math.abs(warp) * 8.5) * 0.14;
+      const mossPatch = Math.max(0, Math.sin(tx * 2 - ty * 2 + ph2) * Math.cos(ty * 3 + ph1) - 0.42) * 0.36;
 
-      const delta = (n1 * 12 + n2 * 9 + n3 * 6 + grain * 10) - crack * 26;
-      const rr = Math.max(0, Math.min(255, Math.round(117 + delta - mossPatch * 22)));
-      const gg = Math.max(0, Math.min(255, Math.round(115 + delta + mossPatch * 8)));
-      const bb = Math.max(0, Math.min(255, Math.round(107 + delta - mossPatch * 26)));
+      const delta = (n1 * 11 + n2 * 8 + n3 * 5 + grain * 9) - crack * 20;
+      const rr = Math.max(
+        0,
+        Math.min(255, Math.round(baseR + delta + (variant === "winter" ? -mossPatch * 10 : variant === "autumn" ? mossPatch * 8 : -mossPatch * 16))),
+      );
+      const gg = Math.max(
+        0,
+        Math.min(255, Math.round(baseG + delta + (variant === "winter" ? -mossPatch * 12 : variant === "autumn" ? -mossPatch * 4 : mossPatch * 12))),
+      );
+      const bb = Math.max(
+        0,
+        Math.min(255, Math.round(baseB + delta - mossPatch * 14)),
+      );
 
       const idx = (py * size + px) * 4;
       d[idx] = rr;
@@ -266,7 +285,7 @@ function makeCliffRockMaps(size = 256, seed = 4207): { map: THREE.CanvasTexture;
       d[idx + 2] = bb;
       d[idx + 3] = 255;
 
-      const bh = Math.max(0, Math.min(255, Math.round(128 + delta * 2.1 - crack * 60)));
+      const bh = Math.max(0, Math.min(255, Math.round(128 + delta * 1.9 - crack * 52)));
       bd[idx] = bd[idx + 1] = bd[idx + 2] = bh;
       bd[idx + 3] = 255;
     }
@@ -274,22 +293,46 @@ function makeCliffRockMaps(size = 256, seed = 4207): { map: THREE.CanvasTexture;
   ctx.putImageData(img, 0, 0);
   bctx.putImageData(bimg, 0, 0);
 
-  // Soft feathered organic lichen/rock dappling circles (no sharp edges or straight lines!)
+  // Soft feathered organic dappling matching drawTerrainNoise seasonal palette
   for (let i = 0; i < 64; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 10 + rand() * 34;
     const gr = ctx.createRadialGradient(x, y, 2, x, y, r);
     const tone = rand();
-    if (tone < 0.38) {
-      gr.addColorStop(0, "rgba(92, 90, 83, 0.20)");
-      gr.addColorStop(1, "rgba(92, 90, 83, 0)");
-    } else if (tone < 0.72) {
-      gr.addColorStop(0, "rgba(134, 131, 121, 0.16)");
-      gr.addColorStop(1, "rgba(134, 131, 121, 0)");
+    if (variant === "winter") {
+      if (tone < 0.35) {
+        gr.addColorStop(0, "rgba(110, 96, 68, 0.24)");
+        gr.addColorStop(1, "rgba(110, 96, 68, 0)");
+      } else if (tone < 0.68) {
+        gr.addColorStop(0, "rgba(166, 148, 114, 0.18)");
+        gr.addColorStop(1, "rgba(166, 148, 114, 0)");
+      } else {
+        gr.addColorStop(0, "rgba(138, 130, 116, 0.16)");
+        gr.addColorStop(1, "rgba(138, 130, 116, 0)");
+      }
+    } else if (variant === "autumn") {
+      if (tone < 0.35) {
+        gr.addColorStop(0, "rgba(96, 86, 60, 0.22)");
+        gr.addColorStop(1, "rgba(96, 86, 60, 0)");
+      } else if (tone < 0.68) {
+        gr.addColorStop(0, "rgba(156, 134, 78, 0.16)");
+        gr.addColorStop(1, "rgba(156, 134, 78, 0)");
+      } else {
+        gr.addColorStop(0, "rgba(138, 122, 98, 0.14)");
+        gr.addColorStop(1, "rgba(138, 122, 98, 0)");
+      }
     } else {
-      gr.addColorStop(0, "rgba(74, 88, 62, 0.15)");
-      gr.addColorStop(1, "rgba(74, 88, 62, 0)");
+      if (tone < 0.35) {
+        gr.addColorStop(0, "rgba(74, 92, 62, 0.22)");
+        gr.addColorStop(1, "rgba(74, 92, 62, 0)");
+      } else if (tone < 0.68) {
+        gr.addColorStop(0, "rgba(130, 146, 108, 0.16)");
+        gr.addColorStop(1, "rgba(130, 146, 108, 0)");
+      } else {
+        gr.addColorStop(0, "rgba(128, 122, 108, 0.14)");
+        gr.addColorStop(1, "rgba(128, 122, 108, 0)");
+      }
     }
     ctx.fillStyle = gr;
     ctx.beginPath();
@@ -491,9 +534,15 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   };
 
   // --- Procedural Textured Materials (Granite Cliff, Irregular Aged Flagstones, Timber, Bronze) ---
-  const cliffMaps = makeCliffRockMaps(512, 4207);
+  const cliffMaps = makeCliffRockMaps(512, 4207, "summer");
+  const cliffAutumnMaps = makeCliffRockMaps(256, 4207, "autumn");
+  const cliffWinterMaps = makeCliffRockMaps(256, 4207, "winter");
   track(cliffMaps.map);
   track(cliffMaps.bumpMap);
+  track(cliffAutumnMaps.map);
+  track(cliffAutumnMaps.bumpMap);
+  track(cliffWinterMaps.map);
+  track(cliffWinterMaps.bumpMap);
 
   const plazaMaps = makeAgedIrregularFlagstoneMaps(512, 9103, 5.2, 2.8);
   track(plazaMaps.map);
@@ -503,41 +552,60 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   track(pathMaps.map);
   track(pathMaps.bumpMap);
 
-  // Strictly unified native alpine granite matching PLAT01 mats.rockStone (#75736b) — zero color seam!
+  // Seasonal foliage registry updated by setSeasonState()
+  const seasonalFoliageMats: Array<{
+    mat: THREE.MeshStandardMaterial;
+    base: THREE.Color;
+    kind: "evergreen" | "bamboo" | "maple" | "ginkgo" | "moss";
+    seed: number;
+  }> = [];
+  const registerFoliageMat = (
+    mat: THREE.MeshStandardMaterial,
+    kind: "evergreen" | "bamboo" | "maple" | "ginkgo" | "moss",
+    seed = seasonalFoliageMats.length,
+  ) => {
+    seasonalFoliageMats.push({ mat, base: mat.color.clone(), kind, seed });
+    return mat;
+  };
+
+  // Matched directly to mats.terrain forest slope (terrainTex #5f7053 * colForest #4a6341) — seamless with left mountain!
+  const cliffStoneBaseColor = new THREE.Color(0x4a6341);
+  const cliffDarkBaseColor = new THREE.Color(0x425641);
+  const cliffLightBaseColor = new THREE.Color(0x526a48);
   const cliffStoneMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: cliffStoneBaseColor.clone(),
       map: cliffMaps.map,
       bumpMap: cliffMaps.bumpMap,
-      bumpScale: 0.14,
-      roughness: 0.95,
-      metalness: 0.0,
-    }),
-  );
-  cliffStoneMat.envMapIntensity = 0.22;
-  const cliffDarkMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xf1efe9,
-      map: cliffMaps.map,
-      bumpMap: cliffMaps.bumpMap,
-      bumpScale: 0.16,
+      bumpScale: 0.12,
       roughness: 0.96,
       metalness: 0.0,
     }),
   );
-  cliffDarkMat.envMapIntensity = 0.22;
-  const cliffLightMat = track(
+  cliffStoneMat.envMapIntensity = 0.9;
+  const cliffDarkMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: cliffDarkBaseColor.clone(),
       map: cliffMaps.map,
       bumpMap: cliffMaps.bumpMap,
-      bumpScale: 0.12,
-      roughness: 0.95,
+      bumpScale: 0.14,
+      roughness: 0.96,
       metalness: 0.0,
     }),
   );
-  cliffLightMat.envMapIntensity = 0.22;
-  const caveRecessMat = track(new THREE.MeshStandardMaterial({ color: 0x45443f, roughness: 0.97, metalness: 0.0 }));
+  cliffDarkMat.envMapIntensity = 0.9;
+  const cliffLightMat = track(
+    new THREE.MeshStandardMaterial({
+      color: cliffLightBaseColor.clone(),
+      map: cliffMaps.map,
+      bumpMap: cliffMaps.bumpMap,
+      bumpScale: 0.10,
+      roughness: 0.96,
+      metalness: 0.0,
+    }),
+  );
+  cliffLightMat.envMapIntensity = 0.9;
+  const caveRecessMat = track(new THREE.MeshStandardMaterial({ color: 0x262d21, roughness: 0.97, metalness: 0.0 }));
   // Cave room facades share the EXACT native cliff rock material so rooms appear carved straight out of the mountain!
   const cellWallMat = cliffStoneMat;
   const plankWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x5d3e28, roughness: 0.89, metalness: 0.04 }));
@@ -716,10 +784,21 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       metalness: 0.04,
     }),
   );
-  const mossMat = track(new THREE.MeshStandardMaterial({ color: 0x39502d, roughness: 0.96, metalness: 0.0 }));
+  const mossMat = registerFoliageMat(
+    track(new THREE.MeshStandardMaterial({ color: 0x39502d, roughness: 0.96, metalness: 0.0 })),
+    "moss",
+  );
   const pineBarkMat = track(new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.93 }));
-  const pineNeedleMat = track(new THREE.MeshStandardMaterial({ color: 0x2a4526, roughness: 0.89 }));
-  const cypressNeedleMat = track(new THREE.MeshStandardMaterial({ color: 0x32502f, roughness: 0.90 }));
+  const pineNeedleMat = registerFoliageMat(
+    track(new THREE.MeshStandardMaterial({ color: 0x2a4526, roughness: 0.89 })),
+    "evergreen",
+    1,
+  );
+  const cypressNeedleMat = registerFoliageMat(
+    track(new THREE.MeshStandardMaterial({ color: 0x32502f, roughness: 0.90 })),
+    "evergreen",
+    2,
+  );
   const caveFloorMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xa59f94,
@@ -1461,7 +1540,10 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
 
   const cinnabarMat = track(new THREE.MeshStandardMaterial({ color: 0x7c291e, roughness: 0.62, metalness: 0.06 }));
   const saffronMat = track(new THREE.MeshStandardMaterial({ color: 0xc9922c, roughness: 0.88 }));
-  const bambooMat = track(new THREE.MeshStandardMaterial({ color: 0x456b34, roughness: 0.86 }));
+  const bambooMat = registerFoliageMat(
+    track(new THREE.MeshStandardMaterial({ color: 0x456b34, roughness: 0.86 })),
+    "bamboo",
+  );
 
   const demoX = -32.0;
   const demoY = CLIFF_FOOT_PLAZA_Y; // 6.0
@@ -2762,8 +2844,14 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
 
     if (kind === "bamboo") {
       // Natural slender arching segmented `翠竹丛` clump with varied culm heights & airy leaf sprays
-      const bambooLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x3b6330, roughness: 0.86 }));
-      const bambooLightMat = track(new THREE.MeshStandardMaterial({ color: 0x4f7a38, roughness: 0.84 }));
+      const bambooLeafMat = registerFoliageMat(
+        track(new THREE.MeshStandardMaterial({ color: 0x3b6330, roughness: 0.86 })),
+        "bamboo",
+      );
+      const bambooLightMat = registerFoliageMat(
+        track(new THREE.MeshStandardMaterial({ color: 0x4f7a38, roughness: 0.84 })),
+        "bamboo",
+      );
       const bambooSprayGeo = track(new THREE.SphereGeometry(0.48, 8, 6));
       const culmCount = 8 + Math.floor(rand() * 3);
       for (let i = 0; i < culmCount; i++) {
@@ -2801,7 +2889,13 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
       kind === "maple"
         ? [0x587039, 0x7c863a, 0x9c6e35, 0x4b6332] // subtle mountain-temple autumn olive-gold-green palette!
         : [0x2c4b27, 0x355830, 0x264223, 0x3f6436];
-    const leafMats = leafColors.map((hex) => track(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.88 })));
+    const leafMats = leafColors.map((hex, li) =>
+      registerFoliageMat(
+        track(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.88 })),
+        kind === "maple" ? "maple" : "evergreen",
+        li,
+      ),
+    );
 
     const height = kind === "maple" ? 3.8 + rand() * 0.8 : 4.2 + rand() * 1.1;
     const sweepAng = rand() * Math.PI * 2;
@@ -3024,7 +3118,10 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
   const trunkGeo = track(new THREE.CylinderGeometry(0.2, 0.34, 3.2, 7));
   const trunkMat = track(new THREE.MeshStandardMaterial({ color: 0x5c402d, roughness: 0.92 }));
   const crownConeGeo = track(new THREE.ConeGeometry(1.75, 4.2, 8));
-  const ginkgoLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x8ea044, roughness: 0.85 }));
+  const ginkgoLeafMat = registerFoliageMat(
+    track(new THREE.MeshStandardMaterial({ color: 0x8ea044, roughness: 0.85 })),
+    "ginkgo",
+  );
   const tabletGeo = track(new THREE.PlaneGeometry(1.15, 0.58));
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, MAX_TREES);
@@ -3236,6 +3333,112 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     }
   };
 
+  const winterSnowTint = new THREE.Color(0xdde6f0);
+  const frostTint = new THREE.Color(0xcbd3d8);
+  const cliffAutumnStone = new THREE.Color(0x6e6343);
+  const cliffAutumnDark = new THREE.Color(0x61573b);
+  const cliffAutumnLight = new THREE.Color(0x7a6f4c);
+  const cliffWinterStone = new THREE.Color(0x7a6948);
+  const cliffWinterDark = new THREE.Color(0x6d5f46);
+  const cliffWinterLight = new THREE.Color(0x8c7954);
+  let lastSeasonKey = "summer|0.00";
+  const setSeasonState = (
+    season: "spring" | "summer" | "autumn" | "winter",
+    snowCover: number,
+  ) => {
+    const quantizedSnow = Math.round(Math.max(0, Math.min(1, snowCover)) * 20) / 20;
+    const key = `${season}|${quantizedSnow.toFixed(2)}`;
+    if (key === lastSeasonKey) return;
+    lastSeasonKey = key;
+
+    // Keep cliffside monastery rock texture & tint synced exactly with v92TerrainBuilder mountain walls
+    const desiredCliffMap =
+      season === "winter"
+        ? cliffWinterMaps.map
+        : season === "autumn"
+          ? cliffAutumnMaps.map
+          : cliffMaps.map;
+    if (cliffStoneMat.map !== desiredCliffMap) {
+      cliffStoneMat.map = desiredCliffMap;
+      cliffDarkMat.map = desiredCliffMap;
+      cliffLightMat.map = desiredCliffMap;
+      cliffStoneMat.needsUpdate = true;
+      cliffDarkMat.needsUpdate = true;
+      cliffLightMat.needsUpdate = true;
+    }
+    if (season === "winter") {
+      const terrainSnowMix = Math.min(0.62, quantizedSnow * 0.62);
+      cliffStoneMat.color.copy(cliffWinterStone).lerp(winterSnowTint, terrainSnowMix);
+      cliffDarkMat.color.copy(cliffWinterDark).lerp(winterSnowTint, terrainSnowMix);
+      cliffLightMat.color.copy(cliffWinterLight).lerp(winterSnowTint, terrainSnowMix);
+      caveRecessMat.color.setHex(0x2e2a23);
+    } else if (season === "autumn") {
+      cliffStoneMat.color.copy(cliffAutumnStone);
+      cliffDarkMat.color.copy(cliffAutumnDark);
+      cliffLightMat.color.copy(cliffAutumnLight);
+      caveRecessMat.color.setHex(0x2d2a22);
+    } else if (season === "spring") {
+      cliffStoneMat.color.copy(cliffStoneBaseColor).multiplyScalar(1.0);
+      cliffStoneMat.color.g = Math.min(1, cliffStoneBaseColor.g * 1.07);
+      cliffDarkMat.color.copy(cliffDarkBaseColor);
+      cliffDarkMat.color.g = Math.min(1, cliffDarkBaseColor.g * 1.07);
+      cliffLightMat.color.copy(cliffLightBaseColor);
+      cliffLightMat.color.g = Math.min(1, cliffLightBaseColor.g * 1.07);
+      caveRecessMat.color.setHex(0x262d21);
+    } else {
+      cliffStoneMat.color.copy(cliffStoneBaseColor);
+      cliffDarkMat.color.copy(cliffDarkBaseColor);
+      cliffLightMat.color.copy(cliffLightBaseColor);
+      caveRecessMat.color.setHex(0x262d21);
+    }
+
+    for (const entry of seasonalFoliageMats) {
+      const c = entry.mat.color.copy(entry.base);
+      const varMod = 0.92 + ((entry.seed * 37) % 10) * 0.025;
+      if (season === "spring") {
+        c.setRGB(c.r * 0.94, Math.min(1, c.g * 1.12), c.b * 0.92);
+      } else if (season === "autumn") {
+        if (entry.kind === "ginkgo" || entry.kind === "maple") {
+          c.setRGB(Math.min(1, c.r * 1.48 + 0.08), Math.min(1, c.g * 1.02), c.b * 0.42);
+        } else if (entry.kind === "bamboo") {
+          c.setRGB(Math.min(1, c.r * 1.32 + 0.04), c.g * 0.94, c.b * 0.66);
+        } else {
+          c.setRGB(Math.min(1, c.r * 1.32), Math.min(1, c.g * 0.98), c.b * 0.80);
+        }
+      } else if (season === "winter") {
+        if (entry.kind === "ginkgo" || entry.kind === "maple") {
+          c.setRGB(
+            Math.min(1, 0.34 * varMod),
+            Math.min(1, 0.24 * varMod),
+            Math.min(1, 0.10 * varMod),
+          );
+        } else if (entry.kind === "bamboo") {
+          c.setRGB(
+            Math.min(1, c.r * 1.68 * varMod + 0.09),
+            Math.min(1, c.g * 0.88 * varMod),
+            Math.min(1, c.b * 0.48 * varMod),
+          );
+        } else if (entry.kind === "moss") {
+          c.setRGB(
+            Math.min(1, c.r * 1.34 + 0.05),
+            Math.min(1, c.g * 0.88),
+            Math.min(1, c.b * 0.66),
+          );
+        } else {
+          // Evergreen pines / cypresses / shrubs turn visibly withered yellow-olive / tawny brown
+          c.setRGB(
+            Math.min(1, c.r * 2.1 * varMod + 0.12),
+            Math.min(1, c.g * 1.02 * varMod + 0.03),
+            Math.min(1, c.b * 0.56 * varMod),
+          );
+        }
+        if (quantizedSnow > 0.05) {
+          c.lerp(frostTint, Math.min(0.18, quantizedSnow * 0.18));
+        }
+      }
+    }
+  };
+
   const dispose = () => {
     doorNodes.forEach((n) => n.plateTex.dispose());
     treeLabelTexes.forEach((t) => t.dispose());
@@ -3253,6 +3456,7 @@ export function buildV92MeritWorld(getTerrainY: (x: number, z: number) => number
     toggleDoor,
     findNearestCliffDoor,
     getCliffDoorTeleport,
+    setSeasonState,
     update,
     dispose,
   };

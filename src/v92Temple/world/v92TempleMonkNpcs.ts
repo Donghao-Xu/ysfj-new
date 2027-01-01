@@ -315,6 +315,177 @@ function buildMeditatingMonk(
 }
 
 /**
+ * Builds a realistic adult-proportioned monk seated on a 0.475m bench in front of a 0.81m reading desk
+ * (`坐案理经僧`), hands resting naturally over the tabletop organizing open sutra manuscripts & scrolls.
+ */
+function buildReadingMonk(
+  palette: PalettePreset,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  shared: {
+    featureMat: THREE.Material;
+    goldMat: THREE.Material;
+    beadMat: THREE.Material;
+    shadowMat: THREE.Material;
+  },
+): {
+  root: THREE.Group;
+  upperPivot: THREE.Group;
+  headGroup: THREE.Group;
+  sortHandPivot: THREE.Group;
+} {
+  const mats = buildMonkMaterialSet(palette, trackMat);
+  const root = new THREE.Group();
+
+  // Subtle contact shadows beneath feet
+  const shadowGeo = trackGeo(new THREE.CircleGeometry(0.18, 16));
+  for (const side of [-1, 1] as const) {
+    const sh = new THREE.Mesh(shadowGeo, shared.shadowMat);
+    sh.rotation.x = -Math.PI * 0.5;
+    sh.position.set(side * 0.13, 0.004, 0.41);
+    root.add(sh);
+  }
+
+  // Cloth monk shoes & vertical lower legs (`小腿`), feet flat on floor (y=0), knees tucked under 0.71m table edge
+  const shoeGeo = trackGeo(new THREE.BoxGeometry(0.105, 0.075, 0.22));
+  const calfGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.06, 0.39, 12));
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.088, 0.32, 6, 12));
+  for (const side of [-1, 1] as const) {
+    const shoe = new THREE.Mesh(shoeGeo, mats.inner);
+    shoe.position.set(side * 0.13, 0.038, 0.44);
+    root.add(shoe);
+
+    const calf = new THREE.Mesh(calfGeo, mats.robe);
+    calf.position.set(side * 0.13, 0.255, 0.39);
+    calf.rotation.x = -0.05;
+    root.add(calf);
+
+    // Thighs rest flush atop 0.475m bench seat stretching forward toward desk
+    const thigh = new THREE.Mesh(thighGeo, mats.robe);
+    thigh.position.set(side * 0.125, 0.505, 0.20);
+    thigh.rotation.x = Math.PI * 0.5;
+    root.add(thigh);
+  }
+
+  // Flowing seated robe skirt draped naturally across bench seat & back edge
+  const seatWrap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.14, 0.36)), mats.robe);
+  seatWrap.position.set(0, 0.535, 0.04);
+  root.add(seatWrap);
+  const backSkirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.22, 0.12)), mats.robe);
+  backSkirt.position.set(0, 0.40, -0.11);
+  root.add(backSkirt);
+
+  // Upper torso pivot sitting upright on bench (shoulders ~1.08m, crown ~1.43m — true seated adult ratio!)
+  const upperPivot = new THREE.Group();
+  upperPivot.position.set(0, 0.56, -0.02);
+  upperPivot.rotation.x = 0.14;
+  root.add(upperPivot);
+
+  const torsoPts = [
+    new THREE.Vector2(0.18, 0.0),
+    new THREE.Vector2(0.195, 0.16),
+    new THREE.Vector2(0.22, 0.34),
+    new THREE.Vector2(0.24, 0.48),
+    new THREE.Vector2(0.205, 0.55),
+    new THREE.Vector2(0.125, 0.59),
+    new THREE.Vector2(0.068, 0.61),
+  ];
+  const torso = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(torsoPts, 24)), mats.robe);
+  torso.scale.set(1.12, 1.0, 0.80);
+  upperPivot.add(torso);
+
+  // Crossed inner collar (`中单交领`) + saffron kasaya (`袈裟`) + clasp ring
+  const collarL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.22, 0.025)), mats.inner);
+  collarL.position.set(-0.042, 0.47, 0.155);
+  collarL.rotation.set(-0.22, -0.25, -0.45);
+  upperPivot.add(collarL);
+  const collarR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.22, 0.025)), mats.sash);
+  collarR.position.set(0.042, 0.47, 0.155);
+  collarR.rotation.set(-0.22, 0.25, 0.45);
+  upperPivot.add(collarR);
+
+  const sashBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.052, 8, 28)), mats.sash);
+  sashBand.position.set(0, 0.34, 0.01);
+  sashBand.rotation.set(0.18, 0.0, 0.76);
+  sashBand.scale.set(1.04, 0.96, 0.84);
+  upperPivot.add(sashBand);
+
+  const clasp = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.032, 0.008, 8, 18)), shared.goldMat);
+  clasp.position.set(-0.135, 0.45, 0.16);
+  clasp.rotation.set(0.16, -0.48, 0);
+  upperPivot.add(clasp);
+
+  // Draped mala beads
+  const beadGeo = trackGeo(new THREE.SphereGeometry(0.012, 8, 6));
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14;
+    const ang = Math.PI * (0.1 + t * 0.8);
+    const drop = Math.sin(ang);
+    const bead = new THREE.Mesh(beadGeo, i === 7 ? shared.goldMat : shared.beadMat);
+    bead.position.set(Math.cos(ang) * 0.12, 0.53 - drop * 0.18, 0.135 + drop * 0.05);
+    upperPivot.add(bead);
+  }
+
+  // Left arm & steadying hand resting cleanly on the left margin of the open sutra (world y=0.855, z=3.998)
+  const upperArmGeo = trackGeo(new THREE.CapsuleGeometry(0.068, 0.24, 6, 10));
+  const forearmGeo = trackGeo(new THREE.CapsuleGeometry(0.056, 0.26, 6, 10));
+  const leftUpper = new THREE.Mesh(upperArmGeo, mats.robe);
+  leftUpper.position.set(-0.245, 0.43, 0.12);
+  leftUpper.rotation.set(-0.98, 0.08, -0.14);
+  upperPivot.add(leftUpper);
+
+  const leftFore = new THREE.Mesh(forearmGeo, mats.robe);
+  leftFore.position.set(-0.195, 0.39, 0.42);
+  leftFore.rotation.set(1.52, -0.18, -0.14);
+  upperPivot.add(leftFore);
+
+  const leftHand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.044, 10, 8)), mats.skin);
+  leftHand.scale.set(0.95, 0.45, 1.38);
+  leftHand.position.set(-0.155, 0.384, 0.60);
+  upperPivot.add(leftHand);
+
+  // Right arm & animated sorting hand reaching gently across the open sutra booklet
+  const rightUpper = new THREE.Mesh(upperArmGeo, mats.robe);
+  rightUpper.position.set(0.245, 0.43, 0.12);
+  rightUpper.rotation.set(-0.98, -0.08, 0.14);
+  upperPivot.add(rightUpper);
+
+  const sortHandPivot = new THREE.Group();
+  sortHandPivot.position.set(0.21, 0.39, 0.24);
+  upperPivot.add(sortHandPivot);
+
+  const rightFore = new THREE.Mesh(forearmGeo, mats.robe);
+  rightFore.position.set(-0.045, 0.0, 0.18);
+  rightFore.rotation.set(1.52, 0.20, 0.14);
+  sortHandPivot.add(rightFore);
+
+  const rightHand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.044, 10, 8)), mats.skin);
+  rightHand.scale.set(0.95, 0.45, 1.38);
+  rightHand.position.set(-0.085, -0.006, 0.37);
+  sortHandPivot.add(rightHand);
+
+  // Neck & calm sculpted monk head tilted gently downward reading the sutra
+  const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.056, 0.07, 0.12, 14)), mats.skin);
+  neck.position.set(0, 0.635, 0.015);
+  upperPivot.add(neck);
+
+  const headGroup = buildMonkHead(trackGeo, mats.skin, shared.featureMat, true);
+  headGroup.position.set(0, 0.775, 0.03);
+  headGroup.rotation.x = 0.24;
+  upperPivot.add(headGroup);
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh && obj !== root) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+  });
+
+  return { root, upperPivot, headGroup, sortHandPivot };
+}
+
+/**
  * Builds a solid opaque standing courtyard monk (`执役僧`) performing daily monastic chores:
  * - `"sweep"`: holding a bamboo broom (`竹扫帚`) sweeping back and forth across flagstones
  * - `"buckets"`: carrying twin wooden water buckets on a curved bamboo shoulder pole (`扁担水桶`)
@@ -598,6 +769,12 @@ export function createV92TempleMonkNpcs(
   }
 
   const meditators: AnimatedMeditator[] = [];
+  const readers: Array<{
+    upperPivot: THREE.Group;
+    headGroup: THREE.Group;
+    sortHandPivot: THREE.Group;
+    phase: number;
+  }> = [];
   const workers: AnimatedWorker[] = [];
   const placedHallIds = new Set<string>();
 
@@ -636,9 +813,40 @@ export function createV92TempleMonkNpcs(
           ? -2.2
           : -1.65;
 
-    const mx = standPos[0] + rightX * sideOffset * sideSign + fwdX * fwdOffset;
-    const mz = standPos[2] + rightZ * sideOffset * sideSign + fwdZ * fwdOffset;
+    let mx = standPos[0] + rightX * sideOffset * sideSign + fwdX * fwdOffset;
+    let mz = standPos[2] + rightZ * sideOffset * sideSign + fwdZ * fwdOffset;
     const my = standPos[1];
+    let monkRotY = Math.atan2(targetPos[0] - mx, targetPos[2] - mz);
+
+    // #19 藏经阁: seat a realistically proportioned monk ON the north bench of the west reading table
+    // (left side when entering main door!) organizing open sutras & scrolls directly on the 0.81m tabletop.
+    if (hallId === "#19") {
+      mx = standPos[0] - 11.4;
+      mz = standPos[2] + (4.2 - 0.84 - 15.6 * 0.24);
+      const palette = MONK_PALETTES[idx % MONK_PALETTES.length];
+      const builtRead = buildReadingMonk(palette, trackGeo, trackMat, shared);
+      builtRead.root.name = "MONK_READING_#19";
+      builtRead.root.position.set(mx, my, mz);
+      builtRead.root.rotation.y = 0; // face +Z across the reading table toward incoming visitors
+      group.add(builtRead.root);
+      colliders.push({
+        id: "COL_MONK_#19",
+        minX: mx - 0.34,
+        maxX: mx + 0.34,
+        minZ: mz - 0.32,
+        maxZ: mz + 0.32,
+        minY: my,
+        maxY: my + 1.44,
+        kind: "prop",
+      });
+      readers.push({
+        upperPivot: builtRead.upperPivot,
+        headGroup: builtRead.headGroup,
+        sortHandPivot: builtRead.sortHandPivot,
+        phase: idx * 0.91,
+      });
+      return;
+    }
 
     const palette = MONK_PALETTES[idx % MONK_PALETTES.length];
     const built = buildMeditatingMonk(palette, trackGeo, trackMat, shared);
@@ -653,7 +861,7 @@ export function createV92TempleMonkNpcs(
     built.root.name = `MONK_MEDITATE_${hallId}`;
     built.root.position.set(mx, my, mz);
     // Face directly toward the Buddha altar / statue
-    built.root.rotation.y = Math.atan2(targetPos[0] - mx, targetPos[2] - mz);
+    built.root.rotation.y = monkRotY;
     group.add(built.root);
 
     const colHalf = 0.42 * hallScale;
@@ -739,6 +947,18 @@ export function createV92TempleMonkNpcs(
       m.upperPivot.position.y = 0.21 + b * 0.008;
       m.upperPivot.rotation.x = 0.015 * Math.sin(elapsed * 0.65 + m.phase);
       m.headGroup.rotation.x = 0.03 + 0.018 * Math.sin(elapsed * 0.55 + m.phase + 0.6);
+    }
+
+    // Calm scripture-organizing motion for the #19 reading desk monk
+    for (let i = 0; i < readers.length; i++) {
+      const r = readers[i];
+      const b = Math.sin(elapsed * 0.95 + r.phase);
+      r.upperPivot.position.y = 0.56 + b * 0.006;
+      r.upperPivot.rotation.x = 0.14 + Math.sin(elapsed * 0.55 + r.phase) * 0.02;
+      r.headGroup.rotation.x = 0.24 + Math.sin(elapsed * 0.48 + r.phase + 0.4) * 0.035;
+      r.headGroup.rotation.y = Math.sin(elapsed * 0.36 + r.phase) * 0.11;
+      r.sortHandPivot.rotation.y = Math.sin(elapsed * 0.92 + r.phase) * 0.13;
+      r.sortHandPivot.rotation.x = Math.sin(elapsed * 1.4 + r.phase) * 0.04;
     }
 
     // Gentle chore loops for courtyard sweeping/carrying monks
